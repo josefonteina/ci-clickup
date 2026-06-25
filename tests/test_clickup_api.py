@@ -55,10 +55,10 @@ def test_create_task_returns_task_id(client):
     with patch('requests.Session.request', return_value=mock_response(task_data)):
         task_id = client.create_task(
             list_id="list_xyz",
-            name="Tarea 2: Conciliación",
+            name="Tarea 2: Conciliación [ENE 2026]",
             assignee_ids=[111],
-            start_ms=1735689600000,
-            recur={"period": 1, "type": "month"},
+            start_ms=1767225600000,
+            due_ms=1769731199000,
             private=True,
             custom_fields=[],
         )

@@ -46,30 +46,48 @@ class ClickUpClient:
         return self._post(f"/space/{space_id}/folder", {"name": name})["id"]
 
     def create_list(self, folder_id: str, name: str) -> str:
-        payload = {"name": name, "status": "PENDIENTE", "statuses": STATUSES}
-        return self._post(f"/folder/{folder_id}/list", payload)["id"]
+        lists = self._get(f"/folder/{folder_id}/list").get("lists", [])
+        for l in lists:
+            if l["name"] == name:
+                return l["id"]
+        return self._post(f"/folder/{folder_id}/list", {"name": name, "statuses": STATUSES})["id"]
 
     def create_custom_field(self, list_id: str, name: str, field_type: str) -> str:
-        payload = {"name": name, "type": field_type, "required": False}
-        return self._post(f"/list/{list_id}/field", payload)["id"]
+        existing = self._get(f"/list/{list_id}/field").get("fields", [])
+        for f in existing:
+            if f["name"] == name:
+                return f["id"]
+        return self._post(f"/list/{list_id}/field", {"name": name, "type": field_type, "required": False})["field"]["id"]
 
     def set_field_value(self, task_id: str, field_id: str, value) -> None:
         self._post(f"/task/{task_id}/field/{field_id}", {"value": value})
 
     def create_task(self, list_id: str, name: str, assignee_ids: list,
-                    start_ms: int, recur: dict, private: bool,
-                    custom_fields: list) -> str:
+                    start_ms: int, due_ms: int, private: bool,
+                    custom_fields: list, description: str = "") -> str:
         payload = {
             "name": name,
+            "description": description,
             "assignees": assignee_ids,
             "start_date": start_ms,
             "start_date_time": True,
-            "recur": recur,
+            "due_date": due_ms,
+            "due_date_time": True,
             "private": private,
             "custom_fields": custom_fields,
             "status": "PENDIENTE",
         }
         return self._post(f"/list/{list_id}/task", payload)["id"]
+
+    def get_open_tasks(self, list_id: str) -> list:
+        tasks, page = [], 0
+        while True:
+            batch = self._get(f"/list/{list_id}/task?include_closed=false&page={page}").get("tasks", [])
+            tasks.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        return tasks
 
     def add_watcher(self, task_id: str, user_id: int) -> None:
         self._put(f"/task/{task_id}", {"watchers": {"add": [user_id]}})
@@ -78,10 +96,7 @@ class ClickUpClient:
         return self._post(f"/task/{task_id}/checklist", {"name": name})["checklist"]["id"]
 
     def add_checklist_item(self, task_id: str, checklist_id: str, item_name: str) -> None:
-        self._post(
-            f"/task/{task_id}/checklist/{checklist_id}/checklist_item",
-            {"name": item_name}
-        )
+        self._post(f"/checklist/{checklist_id}/checklist_item", {"name": item_name})
 
     def create_doc(self, workspace_id: str, folder_id: str, name: str) -> str:
         payload = {
