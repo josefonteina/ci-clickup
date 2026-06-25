@@ -1,4 +1,5 @@
 import argparse
+import calendar
 import os
 from datetime import datetime, timezone
 from dotenv import load_dotenv
@@ -9,12 +10,6 @@ from clickup_api import ClickUpClient
 
 load_dotenv()
 
-FREQUENCY_TO_RECUR = {
-    "Diario":    {"period": 1, "type": "day"},
-    "Mensual":   {"period": 1, "type": "month"},
-    "Semestral": {"period": 6, "type": "month"},
-}
-
 CUSTOM_FIELDS_DEF = [
     ("TIPO DE TAREA",   "short_text"),
     ("ÁREA DE CONTROL", "short_text"),
@@ -23,6 +18,17 @@ CUSTOM_FIELDS_DEF = [
     ("EVIDENCIA",       "number"),
     ("COMENTARIOS",     "text"),
 ]
+
+def calc_due_ms(año: int, mes: int, frecuencia: str) -> int:
+    """Fecha de vencimiento del primer período."""
+    if frecuencia == "Diario":
+        due = datetime(año, mes, 1, 23, 59, 59, tzinfo=timezone.utc)
+    elif frecuencia == "Semestral":
+        due = datetime(año, 6, 30, 23, 59, 59, tzinfo=timezone.utc)
+    else:  # Mensual
+        last_day = calendar.monthrange(año, mes)[1]
+        due = datetime(año, mes, last_day, 23, 59, 59, tzinfo=timezone.utc)
+    return int(due.timestamp() * 1000)
 
 def build_custom_field_values(task: dict, field_ids: dict) -> list:
     return [
@@ -36,7 +42,7 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
     tasks = parse_excel(excel_path)
     empresa_tasks = [t for t in tasks if t["empresa"] == empresa]
     if not empresa_tasks:
-        print(f"No hay tareas para la empresa '{empresa}' en el Excel.")
+        print(f"No hay tareas para '{empresa}' en el Excel.")
         return
 
     print(f"\n{'[DRY RUN] ' if dry_run else ''}Empresa: {empresa} | Año: {año} | Tareas: {len(empresa_tasks)}\n")
@@ -44,7 +50,7 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
     if dry_run:
         for t in empresa_tasks:
             print(f"  * Tarea {t['cod']}: {t['nombre']}")
-            print(f"    Area: {t['area']} | Tipo: {t['tipo']} | Frecuencia: {t['frecuencia']}")
+            print(f"    Frecuencia: {t['frecuencia']} | Área: {t['area']}")
             print(f"    Responsables: {', '.join(t['correos'])}")
             print(f"    Criterios: {' / '.join(t['criterios'])}")
             print()
@@ -54,8 +60,6 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
     space_id    = os.environ["CLICKUP_SPACE_ID"]
     team_id     = os.environ["CLICKUP_TEAM_ID"]
     admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
-
-    start_ms = int(datetime(año, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
     client = ClickUpClient(api_key)
 
@@ -77,7 +81,8 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
     for field_name, field_type in CUSTOM_FIELDS_DEF:
         fid = client.create_custom_field(list_id, field_name, field_type)
         field_ids[field_name] = fid
-        print(f"  Campo creado: {field_name} ({field_type})")
+
+    start_ms = int(datetime(año, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
     created = 0
     errors = []
@@ -90,29 +95,25 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
         if missing:
             print(f"  [WARN] Correos no encontrados: {missing}")
 
-        recur = FREQUENCY_TO_RECUR.get(t["frecuencia"], {"period": 1, "type": "month"})
+        due_ms = calc_due_ms(año, 1, t["frecuencia"])
         cf_values = build_custom_field_values(t, field_ids)
 
         try:
+            description = build_doc_content(t, empresa)
             task_id = client.create_task(
                 list_id=list_id,
                 name=task_name,
                 assignee_ids=assignee_ids,
                 start_ms=start_ms,
-                recur=recur,
+                due_ms=due_ms,
                 private=True,
                 custom_fields=cf_values,
+                description=description,
             )
-
             client.add_watcher(task_id, admin_id)
-
             checklist_id = client.create_checklist(task_id, "CRITERIOS")
             for criterio in t["criterios"]:
                 client.add_checklist_item(task_id, checklist_id, criterio)
-
-            doc_content = build_doc_content(t, empresa)
-            doc_id = client.create_doc(team_id, folder_id, task_name)
-            client.create_doc_page(doc_id, task_name, doc_content)
 
             print(f"  [OK] Tarea creada (ID: {task_id})")
             created += 1
@@ -132,7 +133,7 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
 def main():
     parser = argparse.ArgumentParser(description="Crear tareas de Control Interno en ClickUp")
     parser.add_argument("--empresa", required=True)
-    parser.add_argument("--año", type=int, required=True)
+    parser.add_argument("--año",  type=int, required=True)
     parser.add_argument("--excel", required=True)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
