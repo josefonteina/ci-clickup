@@ -88,7 +88,7 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
         assignee_ids = [members[e] for e in t["correos"] if e in members]
         missing = [e for e in t["correos"] if e not in members]
         if missing:
-            print(f"  ⚠ Correos no encontrados: {missing}")
+            print(f"  [WARN] Correos no encontrados: {missing}")
 
         recur = FREQUENCY_TO_RECUR.get(t["frecuencia"], {"period": 1, "type": "month"})
         cf_values = build_custom_field_values(t, field_ids)
@@ -114,12 +114,12 @@ def run(empresa: str, año: int, excel_path: str, dry_run: bool = False):
             doc_id = client.create_doc(team_id, folder_id, task_name)
             client.create_doc_page(doc_id, task_name, doc_content)
 
-            print(f"  ✓ Tarea creada (ID: {task_id})")
+            print(f"  [OK] Tarea creada (ID: {task_id})")
             created += 1
 
         except Exception as e:
             msg = f"ERROR en '{task_name}': {e}"
-            print(f"  ✗ {msg}")
+            print(f"  [ERROR] {msg}")
             errors.append(msg)
 
     print(f"\n{'='*50}")
