@@ -1,0 +1,3 @@
+usage: renovar_tareas.py [-h] --empresa EMPRESA [--año AÑO] --excel EXCEL
+                         [--desde DESDE]
+renovar_tareas.py: error: unrecognized arguments: --a\u251c\u2592o 2026

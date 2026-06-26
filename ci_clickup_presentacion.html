@@ -1,0 +1,675 @@
+<title>CI ClickUp — Control Interno APOLO IMPORT SA</title>
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:     #F3F5EF;
+  --sur:    #FFFFFF;
+  --text:   #191C16;
+  --text2:  #596057;
+  --g900:   #142016;
+  --g700:   #1E4020;
+  --g500:   #2D6B30;
+  --g300:   #6ABF6E;
+  --g100:   #C5E8C6;
+  --bdr:    #CEDAD0;
+  --sans:   'Segoe UI', system-ui, -apple-system, sans-serif;
+  --serif:  'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --mono:   'Cascadia Code', 'Consolas', 'Lucida Console', monospace;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.6;
+  font-size: 16px;
+}
+
+/* ── HERO ── */
+.hero {
+  min-height: 100vh;
+  background: var(--g900);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 5rem 2rem;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  background-size: 52px 52px;
+  pointer-events: none;
+}
+.hero-eyebrow {
+  font-family: var(--mono);
+  font-size: .68rem;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--g300);
+  margin-bottom: 1.75rem;
+  position: relative;
+}
+.hero-title {
+  font-family: var(--serif);
+  font-size: clamp(4.5rem, 14vw, 10rem);
+  font-weight: 700;
+  color: #fff;
+  line-height: .92;
+  text-wrap: balance;
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+.hero-sub {
+  font-size: clamp(.9rem, 2vw, 1.15rem);
+  color: rgba(255,255,255,.45);
+  max-width: 46ch;
+  text-wrap: balance;
+  margin-bottom: 4.5rem;
+  position: relative;
+}
+.stats {
+  display: flex;
+  gap: 3.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  position: relative;
+}
+.stat { display: flex; flex-direction: column; align-items: center; }
+.stat-n {
+  font-family: var(--serif);
+  font-size: clamp(2.75rem, 5vw, 3.75rem);
+  font-weight: 700;
+  color: var(--g300);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-l {
+  font-size: .65rem;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: rgba(255,255,255,.3);
+  margin-top: .4rem;
+}
+
+/* ── SECTION LAYOUT ── */
+.sec { padding: 5.5rem 2rem; }
+.sec-inner { max-width: 1060px; margin: 0 auto; }
+.sec-dark  { background: var(--g900); }
+.sec-white { background: var(--sur); }
+
+.lbl {
+  font-family: var(--mono);
+  font-size: .62rem;
+  letter-spacing: .28em;
+  text-transform: uppercase;
+  color: var(--g500);
+  margin-bottom: .8rem;
+  display: block;
+}
+.sec-dark .lbl { color: var(--g300); }
+
+.sh {
+  font-family: var(--serif);
+  font-size: clamp(1.9rem, 4.5vw, 2.9rem);
+  font-weight: 700;
+  line-height: 1.12;
+  text-wrap: balance;
+  margin-bottom: .8rem;
+}
+.sec-dark .sh { color: #fff; }
+
+.sl {
+  font-size: 1rem;
+  color: var(--text2);
+  max-width: 56ch;
+  margin-bottom: 3rem;
+}
+.sec-dark .sl { color: rgba(255,255,255,.42); }
+
+/* ── FEATURE CARDS ── */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1.25rem;
+}
+.card {
+  background: var(--sur);
+  border: 1px solid var(--bdr);
+  border-left: 4px solid var(--g500);
+  padding: 1.6rem 1.5rem 1.6rem 1.3rem;
+}
+.card-n {
+  font-family: var(--mono);
+  font-size: .62rem;
+  color: var(--g500);
+  letter-spacing: .1em;
+  margin-bottom: .8rem;
+}
+.card-t {
+  font-size: .95rem;
+  font-weight: 600;
+  margin-bottom: .45rem;
+}
+.card-b {
+  font-size: .85rem;
+  color: var(--text2);
+  line-height: 1.5;
+}
+.card-b code {
+  font-family: var(--mono);
+  font-size: .8rem;
+  color: var(--g500);
+}
+
+/* ── FLOW DIAGRAM ── */
+.flow-wrap { overflow-x: auto; padding: .5rem 0 1rem; }
+.flow { display: flex; align-items: stretch; min-width: 680px; }
+.fs {
+  background: var(--sur);
+  border: 1px solid var(--bdr);
+  padding: 1.2rem 1.35rem;
+  flex: 1;
+  min-width: 0;
+}
+.fs.ac {
+  background: var(--g700);
+  border-color: var(--g500);
+}
+.fs-tag {
+  font-family: var(--mono);
+  font-size: .58rem;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--g500);
+  margin-bottom: .35rem;
+}
+.fs.ac .fs-tag { color: var(--g300); }
+.fs-name { font-size: .88rem; font-weight: 700; color: var(--text); }
+.fs.ac .fs-name { color: #fff; }
+.fs-sub { font-size: .75rem; color: var(--text2); margin-top: .2rem; }
+.fs.ac .fs-sub { color: rgba(255,255,255,.42); }
+.fa {
+  display: flex;
+  align-items: center;
+  padding: 0 .45rem;
+  color: var(--g300);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+/* ── CLICKUP TREE ── */
+.tree {
+  font-family: var(--mono);
+  font-size: .84rem;
+  background: var(--g700);
+  border: 1px solid rgba(255,255,255,.1);
+  padding: 1.75rem 2rem;
+  overflow-x: auto;
+  color: rgba(255,255,255,.78);
+  line-height: 1.9;
+}
+.tree-row { display: flex; align-items: baseline; gap: .3rem; }
+.tr-pre  { color: rgba(255,255,255,.2); user-select: none; }
+.tr-fold { color: #fff; font-weight: 700; }
+.tr-list { color: var(--g100); }
+.tr-ct   { color: rgba(255,255,255,.28); margin-left: .6rem; }
+
+/* ── TABS ── */
+.tabs-c .tabs {
+  display: flex;
+  border-bottom: 2px solid rgba(255,255,255,.12);
+  margin-bottom: 2rem;
+}
+.tab-btn {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  padding: .65rem 1.5rem;
+  font: 600 .875rem/1 var(--sans);
+  color: rgba(255,255,255,.38);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+  letter-spacing: .04em;
+}
+.tab-btn:hover { color: rgba(255,255,255,.75); }
+.tab-btn.active { color: var(--g300); border-bottom-color: var(--g300); }
+.tab-btn:focus-visible { outline: 2px solid var(--g300); outline-offset: 2px; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ── TASK ROWS ── */
+.tlist { display: flex; flex-direction: column; gap: .55rem; }
+.trow {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.08);
+  padding: .85rem 1.2rem;
+}
+.tcod {
+  font-family: var(--mono);
+  font-size: .68rem;
+  color: rgba(255,255,255,.28);
+  width: 3.5rem;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tname { flex: 1; font-size: .875rem; font-weight: 500; color: rgba(255,255,255,.82); min-width: 0; }
+.badge {
+  font-size: .62rem;
+  font-weight: 700;
+  padding: .18rem .55rem;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  flex-shrink: 0;
+}
+.b-d { background: rgba(106,191,110,.18); color: var(--g300); }
+.b-m { background: rgba(100,160,230,.18); color: #90CAF9; }
+.b-s { background: rgba(200,130,230,.18); color: #CE93D8; }
+.tper {
+  font-family: var(--mono);
+  font-size: .72rem;
+  color: rgba(255,255,255,.3);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── SCHEDULE BLOCKS ── */
+.sched {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0;
+  border: 1px solid var(--bdr);
+}
+.sched-item {
+  padding: 1.75rem;
+  border-right: 1px solid var(--bdr);
+}
+.sched-item:last-child { border-right: none; }
+.s-freq {
+  font-family: var(--mono);
+  font-size: .62rem;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+  color: var(--g500);
+  margin-bottom: .55rem;
+  display: block;
+}
+.s-rule { font-size: .98rem; font-weight: 700; margin-bottom: .45rem; }
+.s-note { font-size: .825rem; color: var(--text2); line-height: 1.5; }
+.s-note code { font-family: var(--mono); font-size: .78rem; color: var(--g500); }
+
+/* ── CODE BLOCKS ── */
+.cblock {
+  background: var(--g900);
+  border-left: 4px solid var(--g500);
+  padding: 1.5rem 1.6rem;
+  overflow-x: auto;
+  margin-top: .75rem;
+}
+.cblock code {
+  font-family: var(--mono);
+  font-size: .8rem;
+  color: rgba(255,255,255,.7);
+  line-height: 1.85;
+  white-space: pre;
+  display: block;
+}
+.cblock .cm { color: rgba(255,255,255,.25); }
+.cblock .kw { color: var(--g300); }
+.cblock .st { color: #80CBC4; }
+.clabel {
+  font: 600 .78rem/1 var(--sans);
+  color: var(--text2);
+  margin-top: 2rem;
+  margin-bottom: .45rem;
+  display: block;
+}
+
+/* ── DIVIDER ── */
+hr.rule { border: none; border-top: 1px solid var(--bdr); }
+
+/* ── FOOTER ── */
+.foot {
+  background: var(--g900);
+  padding: 3rem 2rem;
+  text-align: center;
+  border-top: 1px solid rgba(255,255,255,.06);
+}
+.foot p {
+  font-family: var(--mono);
+  font-size: .62rem;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,.18);
+}
+
+/* ── SCROLL REVEAL ── */
+.rv {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity .55s ease, transform .55s ease;
+}
+.rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1; transform: none; transition: none; }
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 640px) {
+  .stats { gap: 2rem; }
+  .trow  { flex-wrap: wrap; gap: .4rem; }
+  .tper  { width: 100%; }
+  .sched { grid-template-columns: 1fr; }
+  .sched-item { border-right: none; border-bottom: 1px solid var(--bdr); }
+  .sched-item:last-child { border-bottom: none; }
+}
+</style>
+
+<!-- ═══ HERO ═══ -->
+<section class="hero">
+  <p class="hero-eyebrow">APOLO IMPORT SA &middot; Control Interno &middot; 2026</p>
+  <h1 class="hero-title">CI<br>ClickUp</h1>
+  <p class="hero-sub">Sistema automatizado que convierte un Excel de controles de auditoría en tareas vivas en ClickUp, sin intervención manual.</p>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-n" data-target="138">0</span>
+      <span class="stat-l">Tareas en ClickUp</span>
+    </div>
+    <div class="stat">
+      <span class="stat-n" data-target="3">0</span>
+      <span class="stat-l">Sucursales</span>
+    </div>
+    <div class="stat">
+      <span class="stat-n" data-target="7">0</span>
+      <span class="stat-l">Controles únicos</span>
+    </div>
+    <div class="stat">
+      <span class="stat-n" data-target="22">0</span>
+      <span class="stat-l">Días hábiles junio</span>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ QUÉ HACE ═══ -->
+<section class="sec">
+  <div class="sec-inner">
+    <span class="lbl rv">El sistema</span>
+    <h2 class="sh rv">Del Excel a ClickUp,<br>completamente automatizado.</h2>
+    <p class="sl rv">Cada control del plan anual se convierte en tareas discretas por período. El sistema corre diariamente, crea lo que falta y nunca duplica.</p>
+    <div class="cards rv">
+      <div class="card">
+        <p class="card-n">01 &mdash; Períodos</p>
+        <p class="card-t">Una tarea por período</p>
+        <p class="card-b">Cada día hábil, mes o semestre genera su propia tarea. Las vencidas aparecen en rojo en ClickUp dando visibilidad inmediata de atrasos.</p>
+      </div>
+      <div class="card">
+        <p class="card-n">02 &mdash; Idempotencia</p>
+        <p class="card-t">Sin duplicados, siempre</p>
+        <p class="card-b">Antes de crear, compara contra todas las tareas existentes (abiertas y cerradas). Puede correr mil veces sin efecto secundario.</p>
+      </div>
+      <div class="card">
+        <p class="card-n">03 &mdash; Días hábiles</p>
+        <p class="card-t">Omite domingos y feriados</p>
+        <p class="card-b">Los controles diarios saltan automáticamente los domingos y los 13 feriados nacionales de Paraguay registrados en <code>feriados.json</code>.</p>
+      </div>
+      <div class="card">
+        <p class="card-n">04 &mdash; Sucursales</p>
+        <p class="card-t">Una lista por sucursal</p>
+        <p class="card-b">Cada sucursal tiene su lista <code>PANEL&nbsp;YYYY&nbsp;-&nbsp;SUCURSAL</code>. Agregar una nueva es tan simple como agregar filas en el Excel.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ═══ ARQUITECTURA ═══ -->
+<section class="sec sec-white">
+  <div class="sec-inner">
+    <span class="lbl rv">Arquitectura</span>
+    <h2 class="sh rv">Pipeline de datos</h2>
+    <p class="sl rv">Cinco módulos Python con responsabilidades claras. El orquestador decide qué crear; el cliente API ejecuta sin conocer la lógica de negocio.</p>
+
+    <div class="flow-wrap rv">
+      <div class="flow">
+        <div class="fs">
+          <p class="fs-tag">Entrada</p>
+          <p class="fs-name">ci_clickup.xlsx</p>
+          <p class="fs-sub">Plan de controles anual</p>
+        </div>
+        <div class="fa">›</div>
+        <div class="fs">
+          <p class="fs-tag">Parser</p>
+          <p class="fs-name">excel_parser.py</p>
+          <p class="fs-sub">Normaliza columnas, retorna list[dict]</p>
+        </div>
+        <div class="fa">›</div>
+        <div class="fs ac">
+          <p class="fs-tag">Orquestador</p>
+          <p class="fs-name">renovar_tareas.py</p>
+          <p class="fs-sub">Genera períodos, detecta faltantes</p>
+        </div>
+        <div class="fa">›</div>
+        <div class="fs">
+          <p class="fs-tag">API Client</p>
+          <p class="fs-name">clickup_api.py</p>
+          <p class="fs-sub">REST ClickUp v2, paginado</p>
+        </div>
+        <div class="fa">›</div>
+        <div class="fs">
+          <p class="fs-tag">Destino</p>
+          <p class="fs-name">ClickUp</p>
+          <p class="fs-sub">Tareas, checklists, campos</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="rv" style="margin-top:2.25rem; background:var(--bg); border:1px solid var(--bdr); padding:1.25rem 1.5rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1.25rem;">
+      <div>
+        <p style="font:700 .82rem/1 var(--sans); color:var(--g500); margin-bottom:.4rem;">doc_builder.py</p>
+        <p style="font-size:.8rem; color:var(--text2); line-height:1.5;">Construye la descripción markdown por empresa: Metodología · Premisas · Evidencia requerida.</p>
+      </div>
+      <div>
+        <p style="font:700 .82rem/1 var(--sans); color:var(--g500); margin-bottom:.4rem;">create_tasks.py</p>
+        <p style="font-size:.8rem; color:var(--text2); line-height:1.5;">Setup inicial: crea el folder, las listas PANEL YYYY - SUCURSAL y los campos personalizados.</p>
+      </div>
+      <div>
+        <p style="font:700 .82rem/1 var(--sans); color:var(--g500); margin-bottom:.4rem;">feriados.json</p>
+        <p style="font-size:.8rem; color:var(--text2); line-height:1.5;">Feriados nacionales Paraguay 2026–2027. Extensible por año.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ═══ ESTRUCTURA CLICKUP ═══ -->
+<section class="sec sec-dark">
+  <div class="sec-inner">
+    <span class="lbl rv">Estructura en ClickUp</span>
+    <h2 class="sh rv">PANEL 2026 por sucursal</h2>
+    <p class="sl rv">Un folder por empresa, una lista por sucursal dentro de PANEL YYYY. Cada responsable ve solo sus tareas; el admin ve todo vía watcher.</p>
+
+    <div class="tree rv">
+      <div class="tree-row"><span class="tr-fold">&#128193; APOLO IMPORT SA</span></div>
+      <div class="tree-row"><span class="tr-pre">&#x251C;&#x2500; </span><span class="tr-list">&#128203; PANEL 2026 &mdash; CDE</span><span class="tr-ct">68 tareas &middot; 5 controles</span></div>
+      <div class="tree-row"><span class="tr-pre">&#x251C;&#x2500; </span><span class="tr-list">&#128203; PANEL 2026 &mdash; MATRIZ</span><span class="tr-ct">2 tareas &middot; 2 controles</span></div>
+      <div class="tree-row"><span class="tr-pre">&#x2514;&#x2500; </span><span class="tr-list">&#128203; PANEL 2026 &mdash; VILLA ELISA</span><span class="tr-ct">68 tareas &middot; 5 controles</span></div>
+    </div>
+
+    <div style="margin-top:2.5rem;" class="rv">
+      <div class="tabs-c">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="t-cde">CDE</button>
+          <button class="tab-btn" data-tab="t-mat">MATRIZ</button>
+          <button class="tab-btn" data-tab="t-ve">VILLA ELISA</button>
+        </div>
+
+        <div class="tab-panel active" id="t-cde">
+          <div class="tlist">
+            <div class="trow"><span class="tcod">Cod 51</span><span class="tname">Verificación de Arqueos de Tesorería</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 61</span><span class="tname">Verificación de cierres de cajeros</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 73</span><span class="tname">Verificación de Jaulas de Vuelta de Reparto</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 74</span><span class="tname">Auditoría de Carga</span><span class="badge b-m">Mensual</span><span class="tper">1 período</span></div>
+            <div class="trow"><span class="tcod">Cod 71</span><span class="tname">Inventario de facturas, notas de créditos y recibos</span><span class="badge b-s">Semestral</span><span class="tper">1 período</span></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="t-mat">
+          <div class="tlist">
+            <div class="trow"><span class="tcod">Cod 2</span><span class="tname">Conciliación Cuentas Banco sistema vs. Cuentas Banco externo</span><span class="badge b-m">Mensual</span><span class="tper">1 período</span></div>
+            <div class="trow"><span class="tcod">Cod 29</span><span class="tname">Pagos de IPS</span><span class="badge b-m">Mensual</span><span class="tper">1 período</span></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="t-ve">
+          <div class="tlist">
+            <div class="trow"><span class="tcod">Cod 51</span><span class="tname">Verificación de Arqueos de Tesorería</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 61</span><span class="tname">Verificación de cierres de cajeros</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 73</span><span class="tname">Verificación de Jaulas de Vuelta de Reparto</span><span class="badge b-d">Diario</span><span class="tper">22 períodos</span></div>
+            <div class="trow"><span class="tcod">Cod 74</span><span class="tname">Auditoría de Carga</span><span class="badge b-m">Mensual</span><span class="tper">1 período</span></div>
+            <div class="trow"><span class="tcod">Cod 71</span><span class="tname">Inventario de facturas, notas de créditos y recibos</span><span class="badge b-s">Semestral</span><span class="tper">1 período</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ AUTOMATIZACIÓN ═══ -->
+<section class="sec">
+  <div class="sec-inner">
+    <span class="lbl rv">Automatización</span>
+    <h2 class="sh rv">Corre solo, todos los días</h2>
+    <p class="sl rv">Windows Task Scheduler ejecuta <code style="font-family:var(--mono);font-size:.9rem;color:var(--g500)">renovar_diario.bat</code> cada mañana a las 07:00. Solo crea lo que falta; lo existente se omite sin modificar.</p>
+
+    <div class="sched rv">
+      <div class="sched-item">
+        <span class="s-freq">Diario</span>
+        <p class="s-rule">Un tarea por día hábil</p>
+        <p class="s-note">Omite domingos y 13 feriados nacionales de Paraguay. Nombre: <code>2026-06-26</code>. Due date: fin del día.</p>
+      </div>
+      <div class="sched-item">
+        <span class="s-freq">Mensual</span>
+        <p class="s-rule">Una tarea por mes</p>
+        <p class="s-note">Se crea al llegar el primer día del mes. Nombre: <code>Junio 2026</code>. Due date: último día del mes.</p>
+      </div>
+      <div class="sched-item">
+        <span class="s-freq">Semestral</span>
+        <p class="s-rule">Dos tareas por año</p>
+        <p class="s-note">H1 = enero–junio. H2 = julio–diciembre. Nombres: <code>H1 2026</code>, <code>H2 2026</code>.</p>
+      </div>
+      <div class="sched-item">
+        <span class="s-freq">Feriados Paraguay</span>
+        <p class="s-rule">13 fechas en 2026</p>
+        <p class="s-note">Registrados en <code>feriados.json</code>. Extensible agregando años. También cubre 2027.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="rule">
+
+<!-- ═══ COMANDOS ═══ -->
+<section class="sec sec-white">
+  <div class="sec-inner">
+    <span class="lbl rv">Uso</span>
+    <h2 class="sh rv">Comandos principales</h2>
+    <p class="sl rv">Todo desde la CLI. Siempre dry-run primero para ver qué se va a crear.</p>
+
+    <div class="rv">
+      <span class="clabel">Setup inicial &mdash; crea folder, listas por sucursal y todas las tareas</span>
+      <div class="cblock">
+        <code><span class="cm"># Vista previa sin tocar ClickUp</span>
+python create_tasks.py <span class="kw">--empresa</span> <span class="st">"APOLO IMPORT SA"</span> <span class="kw">--año</span> 2026 <span class="kw">--excel</span> ci_clickup.xlsx <span class="kw">--dry-run</span>
+
+<span class="cm"># Ejecución real (elimina lista vieja, crea PANEL 2026 - MATRIZ / CDE / VILLA ELISA)</span>
+python create_tasks.py <span class="kw">--empresa</span> <span class="st">"APOLO IMPORT SA"</span> <span class="kw">--año</span> 2026 <span class="kw">--excel</span> ci_clickup.xlsx <span class="kw">--desde</span> <span class="st">2026-06-01</span>
+
+<span class="cm"># Solo una sucursal específica</span>
+python create_tasks.py <span class="kw">--empresa</span> <span class="st">"APOLO IMPORT SA"</span> <span class="kw">--año</span> 2026 <span class="kw">--excel</span> ci_clickup.xlsx <span class="kw">--sucursal</span> <span class="st">CDE</span></code>
+      </div>
+    </div>
+
+    <div class="rv">
+      <span class="clabel">Renovación diaria &mdash; corre automáticamente, itera todas las sucursales</span>
+      <div class="cblock">
+        <code>python renovar_tareas.py <span class="kw">--empresa</span> <span class="st">"APOLO IMPORT SA"</span> <span class="kw">--año</span> 2026 <span class="kw">--excel</span> ci_clickup.xlsx</code>
+      </div>
+    </div>
+
+    <div class="rv">
+      <span class="clabel">Agregar sucursal nueva &mdash; solo agrega filas al Excel y ejecuta con --keep-old</span>
+      <div class="cblock">
+        <code><span class="cm"># Agregar filas con SUCURSAL = "NUEVA SUC" en ci_clickup.xlsx, luego:</span>
+python create_tasks.py <span class="kw">--empresa</span> <span class="st">"APOLO IMPORT SA"</span> <span class="kw">--año</span> 2026 <span class="kw">--excel</span> ci_clickup.xlsx <span class="kw">--sucursal</span> <span class="st">"NUEVA SUC"</span> <span class="kw">--keep-old</span></code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ FOOTER ═══ -->
+<footer class="foot">
+  <p>Control Interno &middot; APOLO IMPORT SA &middot; CI ClickUp &middot; 2026</p>
+</footer>
+
+<script>
+(function () {
+  // ── Counter animation ──────────────────────────────────
+  document.querySelectorAll('.stat-n[data-target]').forEach(function (el, i) {
+    var target = parseInt(el.dataset.target, 10);
+    var delay  = 350 + i * 130;
+    var dur    = 1300;
+    setTimeout(function () {
+      var t0 = Date.now();
+      (function tick() {
+        var p    = Math.min((Date.now() - t0) / dur, 1);
+        var ease = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(ease * target);
+        if (p < 1) requestAnimationFrame(tick);
+      })();
+    }, delay);
+  });
+
+  // ── Tabs ───────────────────────────────────────────────
+  document.querySelectorAll('.tabs-c').forEach(function (c) {
+    c.querySelectorAll('.tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        c.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+        c.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.remove('active'); });
+        btn.classList.add('active');
+        var panel = c.querySelector('#' + btn.dataset.tab);
+        if (panel) panel.classList.add('active');
+      });
+    });
+  });
+
+  // ── Scroll reveal ──────────────────────────────────────
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    document.querySelectorAll('.rv').forEach(function (el) { el.classList.add('in'); });
+    return;
+  }
+  var obs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (e.isIntersecting) { e.target.classList.add('in'); obs.unobserve(e.target); }
+    });
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.rv').forEach(function (el) { obs.observe(el); });
+})();
+</script>
