@@ -89,6 +89,17 @@ class ClickUpClient:
             page += 1
         return tasks
 
+    def get_all_tasks(self, list_id: str) -> list:
+        """Retorna todas las tareas incluyendo cerradas (COMPLETADA), paginado."""
+        tasks, page = [], 0
+        while True:
+            batch = self._get(f"/list/{list_id}/task?include_closed=true&page={page}").get("tasks", [])
+            tasks.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        return tasks
+
     def add_watcher(self, task_id: str, user_id: int) -> None:
         self._put(f"/task/{task_id}", {"watchers": {"add": [user_id]}})
 
