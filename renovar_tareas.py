@@ -20,9 +20,11 @@ solos a medida que llega su fecha de inicio.
 
 import argparse
 import calendar
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from dotenv import load_dotenv
 
 from excel_parser import parse_excel
@@ -45,6 +47,26 @@ CUSTOM_FIELDS_DEF = [
     ("EVIDENCIA",       "number"),
     ("COMENTARIOS",     "text"),
 ]
+
+
+# ---------------------------------------------------------------------------
+# Feriados
+# ---------------------------------------------------------------------------
+
+def _load_feriados(año: int) -> set:
+    """Carga los feriados del año desde feriados.json (mismo directorio)."""
+    path = Path(__file__).parent / "feriados.json"
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        datetime.strptime(d, "%Y-%m-%d").date()
+        for d in data.get(str(año), [])
+    }
+
+def _es_dia_habil(day: datetime, feriados: set) -> bool:
+    """True si el dia no es domingo ni feriado nacional."""
+    return day.weekday() != 6 and day.date() not in feriados
 
 
 # ---------------------------------------------------------------------------
@@ -85,13 +107,14 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
     periods = []
 
     if frecuencia == "Diario":
-        # Optimizacion: iterar desde 'desde', no desde Jan 1
+        feriados = _load_feriados(año)
         day = desde.replace(hour=0, minute=0, second=0, microsecond=0)
         if day.year < año:
             day = datetime(año, 1, 1, tzinfo=timezone.utc)
         while day.date() <= limit.date():
-            end = day.replace(hour=23, minute=59, second=59)
-            periods.append((day, end))
+            if _es_dia_habil(day, feriados):
+                end = day.replace(hour=23, minute=59, second=59)
+                periods.append((day, end))
             day += timedelta(days=1)
 
     elif frecuencia == "Mensual":
