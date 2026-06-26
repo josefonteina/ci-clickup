@@ -1,18 +1,28 @@
+# -*- coding: utf-8 -*-
 """
-Renovar tareas de Control Interno en ClickUp.
+Renovar tareas de Control Interno.
 
-Corre diariamente via Task Scheduler. Para cada tarea definida en el Excel:
-- Si ya existe una tarea ABIERTA con ese nombre → no hace nada (la tarea está en curso).
-- Si NO existe tarea abierta → la crea para el período actual (fue completada o falta).
+Crea una tarea por cada periodo (dia/mes/semestre) desde el 1 de enero del
+año indicado hasta hoy. Las tareas ya existentes (abiertas o cerradas) no
+se duplican. ClickUp marca automaticamente en rojo las que superan su due date.
 
-Así, cuando alguien completa una tarea, al día siguiente aparece automáticamente la nueva.
-No requiere configuración manual en ClickUp. Funciona para cualquier cantidad de tareas.
+Nomenclatura de nombres:
+  Diario   -> "Tarea 61: Verificacion cierres - 2026-06-26"
+  Mensual  -> "Tarea 2:  Conciliacion Banco    - Enero 2026"
+  Semestral-> "Tarea 71: Inventario facturas   - H1 2026"
+
+Uso:
+  python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+
+Puede correrse diariamente via Task Scheduler: los periodos nuevos se crean
+solos a medida que llega su fecha de inicio.
 """
 
 import argparse
 import calendar
 import os
-from datetime import datetime, timezone
+import sys
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 from excel_parser import parse_excel
@@ -21,127 +31,213 @@ from clickup_api import ClickUpClient
 
 load_dotenv()
 
+MONTHS_ES = {
+    1: "Enero", 2: "Febrero",   3: "Marzo",     4: "Abril",
+    5: "Mayo",  6: "Junio",     7: "Julio",      8: "Agosto",
+    9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
+}
+
 CUSTOM_FIELDS_DEF = [
     ("TIPO DE TAREA",   "short_text"),
-    ("ÁREA DE CONTROL", "short_text"),
+    ("AREA DE CONTROL", "short_text"),
     ("COD. TAREA",      "number"),
     ("FRECUENCIA",      "short_text"),
     ("EVIDENCIA",       "number"),
     ("COMENTARIOS",     "text"),
 ]
 
-def current_period(frecuencia: str):
-    """Retorna (start_ms, due_ms) para el período actual según frecuencia."""
-    now = datetime.now(timezone.utc)
+
+# ---------------------------------------------------------------------------
+# Helpers de periodos (importables desde create_tasks.py)
+# ---------------------------------------------------------------------------
+
+def period_label(frecuencia: str, period_start: datetime) -> str:
+    """Etiqueta legible del periodo para incluir en el nombre de la tarea."""
+    if frecuencia == "Diario":
+        return period_start.strftime("%Y-%m-%d")
+    if frecuencia == "Mensual":
+        return f"{MONTHS_ES[period_start.month]} {period_start.year}"
+    if frecuencia == "Semestral":
+        h = 1 if period_start.month <= 6 else 2
+        return f"H{h} {period_start.year}"
+    return ""
+
+
+def generate_periods(frecuencia: str, año: int, until: datetime,
+                     desde: datetime = None) -> list[tuple]:
+    """
+    Genera periodos que se SUPERPONEN con el rango [desde, until].
+
+    desde: fecha de inicio (default: 01/01/año).
+           Solo se incluyen periodos cuyo fin >= desde Y cuyo inicio <= until.
+           Ej: desde=01/06 incluye el semestre H1 (ene-jun) aunque empiece en enero,
+               porque H1 todavia esta activo en junio.
+    """
+    if desde is None:
+        desde = datetime(año, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+
+    year_end = datetime(año, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    limit    = min(until, year_end)
+
+    def overlaps(p_start, p_end):
+        return p_end >= desde and p_start <= limit
+
+    periods = []
 
     if frecuencia == "Diario":
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        end   = now.replace(hour=23, minute=59, second=59, microsecond=0)
+        # Optimizacion: iterar desde 'desde', no desde Jan 1
+        day = desde.replace(hour=0, minute=0, second=0, microsecond=0)
+        if day.year < año:
+            day = datetime(año, 1, 1, tzinfo=timezone.utc)
+        while day.date() <= limit.date():
+            end = day.replace(hour=23, minute=59, second=59)
+            periods.append((day, end))
+            day += timedelta(days=1)
+
+    elif frecuencia == "Mensual":
+        for month in range(1, 13):
+            start = datetime(año, month, 1, 0, 0, 0, tzinfo=timezone.utc)
+            last_day = calendar.monthrange(año, month)[1]
+            end = datetime(año, month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+            if overlaps(start, end):
+                periods.append((start, end))
 
     elif frecuencia == "Semestral":
-        if now.month <= 6:
-            start = datetime(now.year, 1, 1, tzinfo=timezone.utc)
-            end   = datetime(now.year, 6, 30, 23, 59, 59, tzinfo=timezone.utc)
-        else:
-            start = datetime(now.year, 7, 1, tzinfo=timezone.utc)
-            end   = datetime(now.year, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+        for start, end in [
+            (datetime(año, 1, 1, tzinfo=timezone.utc),
+             datetime(año, 6, 30, 23, 59, 59, tzinfo=timezone.utc)),
+            (datetime(año, 7, 1, tzinfo=timezone.utc),
+             datetime(año, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+        ]:
+            if overlaps(start, end):
+                periods.append((start, end))
 
-    else:  # Mensual y cualquier otro
-        start    = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        last_day = calendar.monthrange(now.year, now.month)[1]
-        end      = now.replace(day=last_day, hour=23, minute=59, second=59, microsecond=0)
+    return periods
 
-    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+# ---------------------------------------------------------------------------
+# Core
+# ---------------------------------------------------------------------------
 
 def build_custom_field_values(task: dict, field_ids: dict) -> list:
     return [
         {"id": field_ids["TIPO DE TAREA"],   "value": task["tipo"]},
-        {"id": field_ids["ÁREA DE CONTROL"], "value": task["area"]},
+        {"id": field_ids["AREA DE CONTROL"], "value": task["area"]},
         {"id": field_ids["COD. TAREA"],      "value": task["cod"]},
         {"id": field_ids["FRECUENCIA"],      "value": task["frecuencia"]},
     ]
 
-def run(empresa: str, año: int, excel_path: str):
-    api_key     = os.environ["CLICKUP_API_KEY"]
-    space_id    = os.environ["CLICKUP_SPACE_ID"]
-    team_id     = os.environ["CLICKUP_TEAM_ID"]
-    admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
 
-    client = ClickUpClient(api_key)
+def run(empresa: str, año: int, excel_path: str,
+        desde: datetime = None,
+        client: ClickUpClient = None, members: dict = None,
+        admin_id: int = None, list_id: str = None, field_ids: dict = None):
+    """
+    Crea tareas para todos los periodos faltantes desde 01/01/año hasta hoy.
+    Si se pasan client/members/admin_id/list_id/field_ids los reutiliza
+    (llamado desde create_tasks.py). Si no, los obtiene del entorno.
+    """
+    if not all([client, members, admin_id, list_id, field_ids]):
+        api_key     = os.environ["CLICKUP_API_KEY"]
+        space_id    = os.environ["CLICKUP_SPACE_ID"]
+        team_id     = os.environ["CLICKUP_TEAM_ID"]
+        admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
 
-    members  = client.get_members(team_id)
-    admin_id = members.get(admin_email)
-    if not admin_id:
-        raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
+        client   = ClickUpClient(api_key)
+        members  = client.get_members(team_id)
+        admin_id = members.get(admin_email)
+        if not admin_id:
+            raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
 
-    folder_id = client.get_or_create_folder(space_id, empresa)
-    list_id   = client.create_list(folder_id, f"CONTROLES {año}")
+        folder_id = client.get_or_create_folder(space_id, empresa)
+        list_id   = client.create_list(folder_id, f"CONTROLES {año}")
 
-    field_ids = {}
-    for field_name, field_type in CUSTOM_FIELDS_DEF:
-        field_ids[field_name] = client.create_custom_field(list_id, field_name, field_type)
+        field_ids = {}
+        for fname, ftype in CUSTOM_FIELDS_DEF:
+            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
 
-    # Nombres de tareas actualmente abiertas (PENDIENTE o EN PROCESO)
-    open_tasks = client.get_open_tasks(list_id)
-    open_names = {t["name"] for t in open_tasks}
+    now = datetime.now(timezone.utc)
 
-    tasks = parse_excel(excel_path)
+    # Todas las tareas (abiertas + cerradas) para detectar duplicados por nombre
+    all_tasks      = client.get_all_tasks(list_id)
+    existing_names = {t["name"] for t in all_tasks}
+
+    tasks         = parse_excel(excel_path)
     empresa_tasks = [t for t in tasks if t["empresa"] == empresa]
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-    print(f"\n[{now_str}] Empresa: {empresa} | Lista: CONTROLES {año} | Definiciones: {len(empresa_tasks)}\n")
+    print(f"\n[{now_str}] {empresa} | CONTROLES {año} | Definiciones: {len(empresa_tasks)}\n")
 
     created = skipped = errors = 0
-    for t in empresa_tasks:
-        task_name = f"Tarea {t['cod']}: {t['nombre']}"
 
-        if task_name in open_names:
-            print(f"  [--] '{task_name}' ya está abierta, sin cambios.")
-            skipped += 1
+    for t in empresa_tasks:
+        base_name = f"Tarea {t['cod']}: {t['nombre']}"
+        periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
+
+        to_create = [
+            (s, e) for s, e in periods
+            if f"{base_name} - {period_label(t['frecuencia'], s)}" not in existing_names
+        ]
+
+        if not to_create:
+            print(f"  [--] '{base_name}': {len(periods)} periodos, todos existentes.")
+            skipped += len(periods)
             continue
 
-        # No hay tarea abierta → crear para el período actual
-        start_ms, due_ms = current_period(t["frecuencia"])
+        print(f"  '{base_name}'  [{t['frecuencia']}]")
+        print(f"    Periodos totales: {len(periods)} | A crear: {len(to_create)}")
+
         assignee_ids = [members[e] for e in t["correos"] if e in members]
-        missing = [e for e in t["correos"] if e not in members]
+        missing      = [e for e in t["correos"] if e not in members]
         if missing:
-            print(f"  [WARN] Correos no encontrados: {missing}")
+            print(f"    [WARN] Correos no encontrados: {missing}")
 
         cf_values   = build_custom_field_values(t, field_ids)
         description = build_doc_content(t, empresa)
 
-        try:
-            task_id = client.create_task(
-                list_id=list_id,
-                name=task_name,
-                assignee_ids=assignee_ids,
-                start_ms=start_ms,
-                due_ms=due_ms,
-                private=True,
-                custom_fields=cf_values,
-                description=description,
-            )
-            client.add_watcher(task_id, admin_id)
-            checklist_id = client.create_checklist(task_id, "CRITERIOS")
-            for criterio in t["criterios"]:
-                client.add_checklist_item(task_id, checklist_id, criterio)
+        for period_start, period_end in to_create:
+            label     = period_label(t["frecuencia"], period_start)
+            task_name = f"{base_name} - {label}"
+            try:
+                task_id = client.create_task(
+                    list_id=list_id,
+                    name=task_name,
+                    assignee_ids=assignee_ids,
+                    start_ms=int(period_start.timestamp() * 1000),
+                    due_ms=int(period_end.timestamp() * 1000),
+                    private=True,
+                    custom_fields=cf_values,
+                    description=description,
+                )
+                client.add_watcher(task_id, admin_id)
+                checklist_id = client.create_checklist(task_id, "CRITERIOS")
+                for criterio in t["criterios"]:
+                    client.add_checklist_item(task_id, checklist_id, criterio)
 
-            print(f"  [OK] '{task_name}' creada (ID: {task_id})")
-            created += 1
+                print(f"    [OK] {task_name}")
+                created += 1
+                existing_names.add(task_name)
 
-        except Exception as e:
-            print(f"  [ERROR] '{task_name}': {e}")
-            errors += 1
+            except Exception as e:
+                print(f"    [ERROR] {task_name}: {e}")
+                errors += 1
 
-    print(f"\nResumen: {created} creadas | {skipped} activas sin cambios | {errors} errores.\n")
+    print(f"\nResumen: {created} creadas | {skipped} ya existentes | {errors} errores.\n")
+
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Renovar tareas de Control Interno")
     parser.add_argument("--empresa", required=True)
-    parser.add_argument("--año",    type=int, required=True)
-    parser.add_argument("--excel",  required=True)
+    parser.add_argument("--año",     type=int, default=datetime.now().year)
+    parser.add_argument("--excel",   required=True)
+    parser.add_argument("--desde",   default=None,
+                        help="Fecha de inicio YYYY-MM-DD (default: 01/01/año)")
     args = parser.parse_args()
-    run(args.empresa, args.año, args.excel)
+    desde = (datetime.strptime(args.desde, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+             if args.desde else None)
+    run(args.empresa, args.año, args.excel, desde=desde)
+
 
 if __name__ == "__main__":
     main()
