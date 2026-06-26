@@ -49,6 +49,13 @@ CUSTOM_FIELDS_DEF = [
     ("COMENTARIOS",     "text"),
 ]
 
+RESULTADO_FIELD_NAME = "RESULTADO"
+RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
+
+
+def criterios_field_name(cod) -> str:
+    return f"CRITERIOS T{cod}"
+
 
 # ---------------------------------------------------------------------------
 # Feriados
@@ -152,102 +159,90 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
     ]
 
 
-def run(empresa: str, año: int, excel_path: str, sucursal: str,
-        desde: datetime = None,
+def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
         admin_id: int = None, list_id: str = None, field_ids: dict = None):
     """
-    Crea tareas para todos los periodos faltantes de UNA sucursal.
-    Requiere que client/members/admin_id/list_id/field_ids ya estén listos
-    (los construye main() o create_tasks.py antes de llamar aquí).
+    Crea tareas para todos los periodos faltantes de UNA definición de tarea.
+    Requiere que client/members/admin_id/list_id/field_ids ya estén listos.
     """
     if not all([client, members is not None, admin_id, list_id, field_ids]):
         raise ValueError("run() requiere client, members, admin_id, list_id y field_ids.")
 
-    now = datetime.now(timezone.utc)
+    t       = tarea_def
+    empresa = t["empresa"]
+    now     = datetime.now(timezone.utc)
 
     all_tasks      = client.get_all_tasks(list_id)
-    existing_names = {t["name"] for t in all_tasks}
+    existing_names = {task["name"] for task in all_tasks}
 
-    tasks         = parse_excel(excel_path)
-    sucursal_tasks = [
-        t for t in tasks
-        if t["empresa"] == empresa and t["sucursal"] == sucursal
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
+
+    to_create = [
+        (s, e) for s, e in periods
+        if f"{base_name} - {period_label(t['frecuencia'], s)}" not in existing_names
     ]
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-    list_label = f"PANEL {año} - {sucursal}"
-    print(f"\n[{now_str}] {list_label} | Definiciones: {len(sucursal_tasks)}\n")
+    print(f"\n[{now_str}] '{base_name}' [{t['frecuencia']}]")
+    print(f"  Periodos totales: {len(periods)} | A crear: {len(to_create)}")
 
-    created = skipped = errors = 0
+    if not to_create:
+        print(f"  [--] Todos los periodos ya existen.")
+        return
 
-    for t in sucursal_tasks:
-        base_name = f"Tarea {t['cod']}: {t['nombre']}"
-        periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
+    assignee_ids = [members[e] for e in t["correos"] if e in members]
+    missing      = [e for e in t["correos"] if e not in members]
+    if missing:
+        print(f"  [WARN] Correos no encontrados: {missing}")
 
-        to_create = [
-            (s, e) for s, e in periods
-            if f"{base_name} - {period_label(t['frecuencia'], s)}" not in existing_names
-        ]
+    cf_values   = build_custom_field_values(t, field_ids)
+    description = build_doc_content(t, empresa)
+    created = errors = 0
 
-        if not to_create:
-            print(f"  [--] '{base_name}': {len(periods)} periodos, todos existentes.")
-            skipped += len(periods)
-            continue
+    for period_start, period_end in to_create:
+        label     = period_label(t["frecuencia"], period_start)
+        task_name = f"{base_name} - {label}"
+        try:
+            task_id = client.create_task(
+                list_id=list_id,
+                name=task_name,
+                assignee_ids=assignee_ids,
+                start_ms=int(period_start.timestamp() * 1000),
+                due_ms=int(period_end.timestamp() * 1000),
+                private=True,
+                custom_fields=cf_values,
+                description=description,
+            )
+            client.add_watcher(task_id, admin_id)
+            print(f"  [OK] {task_name}")
+            created += 1
+            existing_names.add(task_name)
 
-        print(f"  '{base_name}'  [{t['frecuencia']}]")
-        print(f"    Periodos totales: {len(periods)} | A crear: {len(to_create)}")
+        except Exception as e:
+            print(f"  [ERROR] {task_name}: {e}")
+            errors += 1
 
-        assignee_ids = [members[e] for e in t["correos"] if e in members]
-        missing      = [e for e in t["correos"] if e not in members]
-        if missing:
-            print(f"    [WARN] Correos no encontrados: {missing}")
-
-        cf_values   = build_custom_field_values(t, field_ids)
-        description = build_doc_content(t, empresa)
-
-        for period_start, period_end in to_create:
-            label     = period_label(t["frecuencia"], period_start)
-            task_name = f"{base_name} - {label}"
-            try:
-                task_id = client.create_task(
-                    list_id=list_id,
-                    name=task_name,
-                    assignee_ids=assignee_ids,
-                    start_ms=int(period_start.timestamp() * 1000),
-                    due_ms=int(period_end.timestamp() * 1000),
-                    private=True,
-                    custom_fields=cf_values,
-                    description=description,
-                )
-                client.add_watcher(task_id, admin_id)
-                checklist_id = client.create_checklist(task_id, "CRITERIOS")
-                for criterio in t["criterios"]:
-                    client.add_checklist_item(task_id, checklist_id, criterio)
-
-                print(f"    [OK] {task_name}")
-                created += 1
-                existing_names.add(task_name)
-
-            except Exception as e:
-                print(f"    [ERROR] {task_name}: {e}")
-                errors += 1
-
-    print(f"  Resumen: {created} creadas | {skipped} ya existentes | {errors} errores.")
+    print(f"  Resumen: {created} creadas | {errors} errores.")
 
 
 # ---------------------------------------------------------------------------
 # Entrada standalone (Task Scheduler)
 # ---------------------------------------------------------------------------
 
-def _setup_infra(client, space_id, empresa, año, sucursal):
-    """Devuelve (list_id, field_ids) para una sucursal, creando si no existe."""
-    folder_id = client.get_or_create_folder(space_id, empresa)
-    list_name = f"PANEL {año} - {sucursal}"
-    list_id   = client.create_list(folder_id, list_name)
-    field_ids = {}
+def _setup_infra(client, space_id, empresa, año, sucursal, tarea_def):
+    """Devuelve (list_id, field_ids) para UNA definición de tarea, creando si no existe."""
+    folder_name = f"PANEL {empresa} - {sucursal}"
+    folder_id   = client.get_or_create_folder(space_id, folder_name)
+    list_name   = f"Tarea {tarea_def['cod']}: {tarea_def['nombre']}"
+    list_id     = client.create_list(folder_id, list_name)
+    field_ids   = {}
     for fname, ftype in CUSTOM_FIELDS_DEF:
         field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+    if tarea_def.get("criterios"):
+        client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
+    client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
     return list_id, field_ids
 
 
@@ -283,19 +278,19 @@ def main():
     target = [args.sucursal] if args.sucursal else all_sucursales
 
     for sucursal in target:
-        list_id, field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal)
-        run(
-            empresa=args.empresa,
-            año=args.año,
-            excel_path=args.excel,
-            sucursal=sucursal,
-            desde=desde,
-            client=client,
-            members=members,
-            admin_id=admin_id,
-            list_id=list_id,
-            field_ids=field_ids,
-        )
+        suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
+        for tarea_def in suc_tasks:
+            list_id, field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal, tarea_def)
+            run(
+                tarea_def=tarea_def,
+                año=args.año,
+                desde=desde,
+                client=client,
+                members=members,
+                admin_id=admin_id,
+                list_id=list_id,
+                field_ids=field_ids,
+            )
 
     print("\nListo.")
 
