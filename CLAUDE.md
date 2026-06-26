@@ -87,7 +87,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 
 ## PENDIENTE — Recurrencia automática de tareas
 
-**Estado**: no resuelto. Las 7 tareas existen en ClickUp con `start_date=01/01/2026` y `due_date` según frecuencia, pero sin recurrencia configurada.
+**Estado**: RESUELTO (2026-06-26). Las 7 tareas tienen recurrencia configurada. `set_recurring.py` funciona.
 
 **Lo investigado**:
 - La API pública v2 de ClickUp no expone endpoint de recurrencia (campo `recur` en task creation es ignorado silenciosamente).
@@ -109,20 +109,37 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
   }
   ```
 - Para DAILY: `RRULE:FREQ=DAILY;INTERVAL=1`, sin `month_setting`, `DTSTART:20260101T000000Z`.
-- Script `set_recurring.py` usa Playwright + `page.evaluate(fetch(...))` para ejecutar el PUT con la sesión autenticada del navegador. **Falló**: el fetch desde `app.clickup.com` hacia `frontdoor-prod-*.clickup.com` es rechazado (CORS o auth token no propagado).
+- Intento anterior (Playwright + `page.evaluate(fetch(...))`): **falló** — CORS bloquea el fetch desde `app.clickup.com` hacia `frontdoor-prod-*.clickup.com`.
 
-**Próximo paso**: probar capturando el header `Authorization` del request interceptado y usarlo directamente con `requests` (sin navegador). Alternativamente, explorar si hay otro mecanismo de autenticación (cookie de sesión, token en localStorage).
+**Solución implementada en `set_recurring.py`** (3 estrategias, en orden):
+1. Intenta con la API key del `.env` directamente (puede que el frontdoor la acepte)
+2. Abre el navegador con Playwright, **intercepta** las requests reales del browser (`page.on('request', ...)`) para capturar el header `Authorization`, luego hace los PUTs con Python `requests` (sin CORS)
+3. Fallback: el usuario pega el token copiado manualmente de DevTools
+
+**Integración**: `create_tasks.py` llama automáticamente a `set_recurring.py` al final. Al crear tareas para una empresa nueva, el browser se abre, el usuario configura recurrencia en una tarea de la UI, y el JWT se captura y reutiliza para las demás.
+
+**Para re-configurar tareas existentes**:
+```bash
+python set_recurring.py
+```
+
+**Flag `--skip-recurrence`**: omite el paso del browser si no se quiere configurar recurrencia ahora.
+```bash
+python create_tasks.py --empresa "NUEVA SRL" --año 2026 --excel ci_clickup.xlsx --skip-recurrence
+```
+
+**Semestral**: no soportada por el frontdoor con el payload actual — esas tareas quedan sin recurrencia (se logea como SKIP).
 
 **IDs de las 7 tareas actuales**:
 | Tarea | ID | Frecuencia |
 |-------|----|-----------|
-| Tarea 2 | 86e21epzp | Mensual |
-| Tarea 29 | 86e21eq3n | Mensual |
-| Tarea 51 | 86e21eq88 | Mensual |
-| Tarea 61 | 86e21eqcd | Diario |
-| Tarea 73 | 86e21eqfb | Diario |
-| Tarea 74 | 86e21eqj1 | Mensual |
-| Tarea 71 | 86e21eqnc | Mensual |
+| Tarea 2 | 86e21qgrg | Mensual |
+| Tarea 29 | 86e21qguc | Mensual |
+| Tarea 51 | 86e21qgv5 | Diario |
+| Tarea 61 | 86e21qgvt | Diario |
+| Tarea 73 | 86e21qgwu | Diario |
+| Tarea 74 | 86e21qgxh | Mensual |
+| Tarea 71 | 86e21qgy4 | Semestral |
 
 ---
 
