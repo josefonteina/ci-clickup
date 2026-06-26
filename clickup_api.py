@@ -100,6 +100,10 @@ class ClickUpClient:
             page += 1
         return tasks
 
+    def delete_list(self, list_id: str) -> None:
+        r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
+        r.raise_for_status()
+
     def add_watcher(self, task_id: str, user_id: int) -> None:
         self._put(f"/task/{task_id}", {"watchers": {"add": [user_id]}})
 

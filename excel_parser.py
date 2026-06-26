@@ -33,6 +33,7 @@ def parse_excel(path: str) -> list[dict]:
             'area': safe_str('ÁREA DE CONTROL'),
             'frecuencia': safe_str('FRECUENCIA'),
             'empresa': safe_str('EMPRESA'),
+            'sucursal': safe_str('SUCURSAL'),
             'correos': correos,
             'criterios': criterios,
             'metodologia': safe_str('METODOLOGÍA ACTUALIZADA 2026'),
