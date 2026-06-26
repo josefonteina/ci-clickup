@@ -13,6 +13,7 @@ Nomenclatura de nombres:
 
 Uso:
   python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+  python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal CDE
 
 Puede correrse diariamente via Task Scheduler: los periodos nuevos se crean
 solos a medida que llega su fecha de inicio.
@@ -139,7 +140,7 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
 
 
 # ---------------------------------------------------------------------------
-# Core
+# Core — una sucursal a la vez
 # ---------------------------------------------------------------------------
 
 def build_custom_field_values(task: dict, field_ids: dict) -> list:
@@ -151,49 +152,36 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
     ]
 
 
-def run(empresa: str, año: int, excel_path: str,
+def run(empresa: str, año: int, excel_path: str, sucursal: str,
         desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
         admin_id: int = None, list_id: str = None, field_ids: dict = None):
     """
-    Crea tareas para todos los periodos faltantes desde 01/01/año hasta hoy.
-    Si se pasan client/members/admin_id/list_id/field_ids los reutiliza
-    (llamado desde create_tasks.py). Si no, los obtiene del entorno.
+    Crea tareas para todos los periodos faltantes de UNA sucursal.
+    Requiere que client/members/admin_id/list_id/field_ids ya estén listos
+    (los construye main() o create_tasks.py antes de llamar aquí).
     """
-    if not all([client, members, admin_id, list_id, field_ids]):
-        api_key     = os.environ["CLICKUP_API_KEY"]
-        space_id    = os.environ["CLICKUP_SPACE_ID"]
-        team_id     = os.environ["CLICKUP_TEAM_ID"]
-        admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
-
-        client   = ClickUpClient(api_key)
-        members  = client.get_members(team_id)
-        admin_id = members.get(admin_email)
-        if not admin_id:
-            raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
-
-        folder_id = client.get_or_create_folder(space_id, empresa)
-        list_id   = client.create_list(folder_id, f"CONTROLES {año}")
-
-        field_ids = {}
-        for fname, ftype in CUSTOM_FIELDS_DEF:
-            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+    if not all([client, members is not None, admin_id, list_id, field_ids]):
+        raise ValueError("run() requiere client, members, admin_id, list_id y field_ids.")
 
     now = datetime.now(timezone.utc)
 
-    # Todas las tareas (abiertas + cerradas) para detectar duplicados por nombre
     all_tasks      = client.get_all_tasks(list_id)
     existing_names = {t["name"] for t in all_tasks}
 
     tasks         = parse_excel(excel_path)
-    empresa_tasks = [t for t in tasks if t["empresa"] == empresa]
+    sucursal_tasks = [
+        t for t in tasks
+        if t["empresa"] == empresa and t["sucursal"] == sucursal
+    ]
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-    print(f"\n[{now_str}] {empresa} | CONTROLES {año} | Definiciones: {len(empresa_tasks)}\n")
+    list_label = f"PANEL {año} - {sucursal}"
+    print(f"\n[{now_str}] {list_label} | Definiciones: {len(sucursal_tasks)}\n")
 
     created = skipped = errors = 0
 
-    for t in empresa_tasks:
+    for t in sucursal_tasks:
         base_name = f"Tarea {t['cod']}: {t['nombre']}"
         periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
 
@@ -245,21 +233,71 @@ def run(empresa: str, año: int, excel_path: str,
                 print(f"    [ERROR] {task_name}: {e}")
                 errors += 1
 
-    print(f"\nResumen: {created} creadas | {skipped} ya existentes | {errors} errores.\n")
+    print(f"  Resumen: {created} creadas | {skipped} ya existentes | {errors} errores.")
+
+
+# ---------------------------------------------------------------------------
+# Entrada standalone (Task Scheduler)
+# ---------------------------------------------------------------------------
+
+def _setup_infra(client, space_id, empresa, año, sucursal):
+    """Devuelve (list_id, field_ids) para una sucursal, creando si no existe."""
+    folder_id = client.get_or_create_folder(space_id, empresa)
+    list_name = f"PANEL {año} - {sucursal}"
+    list_id   = client.create_list(folder_id, list_name)
+    field_ids = {}
+    for fname, ftype in CUSTOM_FIELDS_DEF:
+        field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+    return list_id, field_ids
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Renovar tareas de Control Interno")
-    parser.add_argument("--empresa", required=True)
-    parser.add_argument("--año",     type=int, default=datetime.now().year)
-    parser.add_argument("--excel",   required=True)
-    parser.add_argument("--desde",   default=None,
+    parser.add_argument("--empresa",   required=True)
+    parser.add_argument("--año",       type=int, default=datetime.now().year)
+    parser.add_argument("--excel",     required=True)
+    parser.add_argument("--sucursal",  default=None,
+                        help="Procesar solo esta sucursal (default: todas)")
+    parser.add_argument("--desde",     default=None,
                         help="Fecha de inicio YYYY-MM-DD (default: 01/01/año)")
     args = parser.parse_args()
+
     desde = (datetime.strptime(args.desde, "%Y-%m-%d").replace(tzinfo=timezone.utc)
              if args.desde else None)
-    run(args.empresa, args.año, args.excel, desde=desde)
+
+    api_key     = os.environ["CLICKUP_API_KEY"]
+    space_id    = os.environ["CLICKUP_SPACE_ID"]
+    team_id     = os.environ["CLICKUP_TEAM_ID"]
+    admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
+
+    client   = ClickUpClient(api_key)
+    members  = client.get_members(team_id)
+    admin_id = members.get(admin_email)
+    if not admin_id:
+        raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
+
+    all_tasks     = parse_excel(args.excel)
+    empresa_tasks = [t for t in all_tasks if t["empresa"] == args.empresa]
+    all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
+    target = [args.sucursal] if args.sucursal else all_sucursales
+
+    for sucursal in target:
+        list_id, field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal)
+        run(
+            empresa=args.empresa,
+            año=args.año,
+            excel_path=args.excel,
+            sucursal=sucursal,
+            desde=desde,
+            client=client,
+            members=members,
+            admin_id=admin_id,
+            list_id=list_id,
+            field_ids=field_ids,
+        )
+
+    print("\nListo.")
 
 
 if __name__ == "__main__":
