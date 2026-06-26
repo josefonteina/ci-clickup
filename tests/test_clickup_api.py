@@ -63,3 +63,44 @@ def test_create_task_returns_task_id(client):
             custom_fields=[],
         )
     assert task_id == "task_123"
+
+def test_create_labels_field_returns_id_and_option_map(client):
+    no_fields = {"fields": []}
+    created_field = {
+        "field": {
+            "id": "field_labels_1",
+            "name": "CRITERIOS CUMPLIDOS",
+            "type": "labels",
+            "type_config": {
+                "options": [
+                    {"id": "opt_a", "label": "Criterio A", "color": "#FF0000"},
+                    {"id": "opt_b", "label": "Criterio B", "color": "#FF7F00"},
+                ]
+            }
+        }
+    }
+    with patch('requests.Session.request', side_effect=[
+        mock_response(no_fields),
+        mock_response(created_field),
+    ]):
+        field_id, opts = client.create_labels_field("list_xyz", "CRITERIOS CUMPLIDOS", ["Criterio A", "Criterio B"])
+    assert field_id == "field_labels_1"
+    assert opts == {"Criterio A": "opt_a", "Criterio B": "opt_b"}
+
+def test_create_labels_field_reuses_existing(client):
+    existing_fields = {
+        "fields": [{
+            "id": "field_labels_1",
+            "name": "CRITERIOS CUMPLIDOS",
+            "type": "labels",
+            "type_config": {
+                "options": [
+                    {"id": "opt_a", "label": "Criterio A", "color": "#FF0000"},
+                ]
+            }
+        }]
+    }
+    with patch('requests.Session.request', return_value=mock_response(existing_fields)):
+        field_id, opts = client.create_labels_field("list_xyz", "CRITERIOS CUMPLIDOS", ["Criterio A"])
+    assert field_id == "field_labels_1"
+    assert opts == {"Criterio A": "opt_a"}

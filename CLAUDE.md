@@ -8,10 +8,10 @@ Sistema Python que lee un Excel y crea tareas de auditoría en ClickUp con campo
 excel_parser.py   → lee ci_clickup.xlsx, retorna list[dict] (incluye campo sucursal)
 doc_builder.py    → construye markdown de descripción por empresa
 clickup_api.py    → cliente REST ClickUp API v2
-create_tasks.py   → setup inicial: crea folder, listas por sucursal, campos y tareas
+create_tasks.py   → setup inicial: crea folder, listas por tarea, campos y tareas
 renovar_tareas.py → renovación diaria: crea períodos nuevos (Task Scheduler)
 feriados.json     → feriados nacionales Paraguay 2026-2027
-tests/            → pytest, 16 tests (4+7+5)
+tests/            → pytest, 18 tests (7+7+4)
 ```
 
 ## Cómo ejecutar
@@ -49,12 +49,12 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 
 ## Estado actual en ClickUp (APOLO IMPORT SA)
 
-- Folder: `APOLO IMPORT SA` (ID: 90179533224)
-- Listas por sucursal (creadas 2026-06-26, desde 2026-06-01):
-  - `PANEL 2026 - CDE` → Cod 51, 61, 73, 74, 71 (68 tareas)
-  - `PANEL 2026 - MATRIZ` → Cod 2, 29 (2 tareas)
-  - `PANEL 2026 - VILLA ELISA` → Cod 51, 61, 73, 74, 71 (68 tareas)
-- Statuses: PENDIENTE → EN PROCESO → COMPLETADA
+- Folders por sucursal (recreados 2026-06-26, desde 2026-06-22):
+  - `PANEL APOLO IMPORT SA - CDE` → listas Tarea 51, 61, 73, 74, 71
+  - `PANEL APOLO IMPORT SA - MATRIZ` → listas Tarea 2, 29
+  - `PANEL APOLO IMPORT SA - VILLA ELISA` → listas Tarea 51, 61, 73, 74, 71
+- Cada lista = una definición de tarea; cada tarea en la lista = un período
+- Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
 
 ## Estructura de cada tarea
 
@@ -62,8 +62,7 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
   - Diario → `2026-06-26`
   - Mensual → `Junio 2026`
   - Semestral → `H1 2026`
-- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA (number), COMENTARIOS (text)
-- **Checklist "CRITERIOS"**: ítems específicos por tarea (del Excel)
+- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA (number), COMENTARIOS (text), CRITERIOS T{cod} (labels/multi-select), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
 - **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
 - **Asignados**: por correo desde columna `CORREO RESPONSABLE` del Excel
 - **Watcher**: siempre el admin (`CLICKUP_ADMIN_EMAIL`)
@@ -119,7 +118,7 @@ Log en: `renovar_diario.log` (mismo directorio).
    ```bash
    python create_tasks.py --empresa "NUEVA EMPRESA SRL" --año 2026 --excel ci_clickup.xlsx
    ```
-   Se crea automáticamente un folder nuevo en el espacio y listas `PANEL 2026 - {SUCURSAL}` por cada sucursal.
+   Se crea automáticamente folders `PANEL {EMPRESA} - {SUCURSAL}` con listas `Tarea {cod}: {nombre}` por cada tarea.
 
 ## Usuarios pendientes de invitar a ClickUp
 
@@ -129,19 +128,6 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 - `controlinternoauditorcampo2@apolo.com.py`
 - `controlinternoauditorcampo5@apolo.com.py`
 
-## Recurrencia nativa de ClickUp (ABANDONADA)
-
-**Estado**: ABANDONADA en favor del modelo de períodos (ver arriba).
-
-La API pública v2 no expone endpoint de recurrencia. Se investigó el endpoint privado
-`PUT https://frontdoor-prod-us-west-2-3.clickup.com/scheduling/v2/task/{task_id}/recur`
-(requiere JWT interno, no la API key). Se implementó captura del JWT vía Playwright
-en `set_recurring.py`, pero el enfoque fue descartado porque ClickUp calcula la
-siguiente ocurrencia desde la fecha de cierre (no desde la due date), lo que provoca
-saltos incorrectos al cerrar tareas fuera de fecha.
-
----
-
 ## Quirks conocidos de la API ClickUp v2
 
 - `create_list`: payload solo con `statuses`, NO incluir `status` (conflicto → 400)
@@ -150,6 +136,9 @@ saltos incorrectos al cerrar tareas fuera de fecha.
 - Docs API (`/workspaces/{id}/docs`): devuelve 404 en este plan — la metodología va en la descripción de la tarea
 - `add_watcher`: usa PUT a `/task/{id}` con body `{"watchers": {"add": [user_id]}}`
 - `delete_list`: `DELETE /list/{list_id}` — elimina la lista y todas sus tareas en cascada
+- `create_list`: el POST ignora completamente el payload `statuses` — los statuses correctos se aplican con un PUT inmediato después de crear (`update_list_statuses`); `"override_statuses": True` solo funciona en PUT, no en POST
+- `DELETE/PUT /list/{id}/field/{fid}`: devuelve **405 siempre** — no hay endpoint para renombrar ni eliminar campos customizados vía API v2; la única forma es eliminar la lista completa y recrearla
+- Campos de Space (`GET /space/{id}/field`) tampoco tienen endpoint de eliminación funcional en nuestro plan
 
 ## Columnas del Excel (`ci_clickup.xlsx`)
 

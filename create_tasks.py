@@ -29,6 +29,9 @@ from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import (
     CUSTOM_FIELDS_DEF,
+    criterios_field_name,
+    RESULTADO_FIELD_NAME,
+    RESULTADO_OPTIONS,
     generate_periods,
     period_label,
     run as renovar_run,
@@ -61,20 +64,22 @@ def dry_run(empresa: str, año: int, excel_path: str,
 
     for s in target:
         s_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
-        list_label = f"PANEL {año} - {s}"
-        print(f"\n[DRY RUN] {list_label} | Definiciones: {len(s_tasks)}\n")
+        print(f"\n[DRY RUN] Folder: PANEL {empresa} - {s} | {len(s_tasks)} listas a crear\n")
 
         for t in s_tasks:
-            base_name = f"Tarea {t['cod']}: {t['nombre']}"
-            periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
-            labels    = [period_label(t["frecuencia"], ps) for ps, _ in periods]
+            base_name  = f"Tarea {t['cod']}: {t['nombre']}"
+            list_label = f"Tarea {t['cod']}: {t['nombre']}"
+            periods    = generate_periods(t["frecuencia"], año, now, desde=desde)
+            labels     = [period_label(t["frecuencia"], ps) for ps, _ in periods]
 
             total_periodos += len(periods)
-            print(f"  * {base_name}")
+            print(f"  Lista: {list_label}")
+            print(f"    {base_name}")
             print(f"    Frecuencia : {t['frecuencia']} | Periodos a crear: {len(periods)}")
             preview = labels[:6]
             suffix  = f" ... (+{len(labels)-6} mas)" if len(labels) > 6 else ""
             print(f"    Periodos   : {', '.join(preview)}{suffix}")
+            print(f"    Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
             print(f"    Responsables: {', '.join(t['correos'])}")
             print()
 
@@ -96,45 +101,46 @@ def run(empresa: str, año: int, excel_path: str,
     if not admin_id:
         raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
 
-    print(f"Obteniendo/creando folder '{empresa}'...")
-    folder_id = client.get_or_create_folder(space_id, empresa)
-
-    # Eliminar lista anterior CONTROLES si existe
-    if delete_old:
-        old_name = f"CONTROLES {año}"
-        existing = client._get(f"/folder/{folder_id}/list").get("lists", [])
-        for lst in existing:
-            if lst["name"] == old_name:
-                print(f"[DEL] Eliminando lista antigua '{old_name}' (ID: {lst['id']})...")
-                client.delete_list(lst["id"])
-                print(f"[DEL] Lista eliminada.")
+    all_tasks     = parse_excel(excel_path)
+    empresa_tasks = [t for t in all_tasks if t["empresa"] == empresa]
 
     sucursales = _get_sucursales(empresa, excel_path)
     target     = [sucursal] if sucursal else sucursales
 
     for s in target:
-        list_name = f"PANEL {año} - {s}"
-        print(f"\nCreando lista '{list_name}'...")
-        list_id = client.create_list(folder_id, list_name)
+        folder_name = f"PANEL {empresa} - {s}"
+        print(f"\nObteniendo/creando folder '{folder_name}'...")
+        folder_id = client.get_or_create_folder(space_id, folder_name)
 
-        print("  Creando campos personalizados...")
-        field_ids = {}
-        for fname, ftype in CUSTOM_FIELDS_DEF:
-            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+        suc_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
+        for tarea_def in suc_tasks:
+            list_name = f"Tarea {tarea_def['cod']}: {tarea_def['nombre']}"
+            print(f"\n  Creando lista '{list_name}'...")
+            list_id = client.create_list(folder_id, list_name)
 
-        print("  Creando tareas por periodo...")
-        renovar_run(
-            empresa=empresa,
-            año=año,
-            excel_path=excel_path,
-            sucursal=s,
-            desde=desde,
-            client=client,
-            members=members,
-            admin_id=admin_id,
-            list_id=list_id,
-            field_ids=field_ids,
-        )
+            print("  Creando campos personalizados...")
+            field_ids = {}
+            for fname, ftype in CUSTOM_FIELDS_DEF:
+                field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+
+            if tarea_def.get("criterios"):
+                fname = criterios_field_name(tarea_def["cod"])
+                print(f"  Creando campo '{fname}' ({len(tarea_def['criterios'])} criterios)...")
+                client.create_labels_field(list_id, fname, tarea_def["criterios"])
+            print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
+            client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+
+            print("  Creando tareas por periodo...")
+            renovar_run(
+                tarea_def=tarea_def,
+                año=año,
+                desde=desde,
+                client=client,
+                members=members,
+                admin_id=admin_id,
+                list_id=list_id,
+                field_ids=field_ids,
+            )
 
 
 def main():

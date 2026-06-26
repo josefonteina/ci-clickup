@@ -1,9 +1,9 @@
 import requests
 
 STATUSES = [
-    {"status": "PENDIENTE", "type": "open", "color": "#d3d3d3"},
-    {"status": "EN PROCESO", "type": "custom", "color": "#4169e1"},
-    {"status": "COMPLETADA", "type": "closed", "color": "#008000"},
+    {"status": "PENDIENTE",    "type": "open",   "color": "#d3d3d3"},
+    {"status": "EN EJECUCIÓN", "type": "custom", "color": "#4169e1"},
+    {"status": "EJECUTADO",    "type": "closed", "color": "#008000"},
 ]
 
 class ClickUpClient:
@@ -50,7 +50,10 @@ class ClickUpClient:
         for l in lists:
             if l["name"] == name:
                 return l["id"]
-        return self._post(f"/folder/{folder_id}/list", {"name": name, "statuses": STATUSES})["id"]
+        list_id = self._post(f"/folder/{folder_id}/list", {"name": name})["id"]
+        # POST ignores statuses — must apply via PUT with override_statuses
+        self.update_list_statuses(list_id)
+        return list_id
 
     def create_custom_field(self, list_id: str, name: str, field_type: str) -> str:
         existing = self._get(f"/list/{list_id}/field").get("fields", [])
@@ -58,6 +61,50 @@ class ClickUpClient:
             if f["name"] == name:
                 return f["id"]
         return self._post(f"/list/{list_id}/field", {"name": name, "type": field_type, "required": False})["field"]["id"]
+
+    def create_dropdown_field(self, list_id: str, name: str, options: list) -> str:
+        """Creates/gets a drop_down (single-select) field. Returns field_id."""
+        existing = self._get(f"/list/{list_id}/field").get("fields", [])
+        for f in existing:
+            if f["name"] == name:
+                return f["id"]
+        COLORS = ["#008000", "#e8666a", "#FF7F00", "#4169e1", "#8A2BE2"]
+        payload = {
+            "name": name,
+            "type": "drop_down",
+            "required": False,
+            "type_config": {
+                "options": [
+                    {"name": opt, "color": COLORS[i % len(COLORS)], "orderindex": i}
+                    for i, opt in enumerate(options)
+                ]
+            }
+        }
+        return self._post(f"/list/{list_id}/field", payload)["field"]["id"]
+
+    def create_labels_field(self, list_id: str, name: str, options: list) -> tuple:
+        """Creates/gets a labels (multi-select) field. Returns (field_id, {label: option_id})."""
+        existing = self._get(f"/list/{list_id}/field").get("fields", [])
+        for f in existing:
+            if f["name"] == name:
+                opts = {o["label"]: o["id"] for o in f.get("type_config", {}).get("options", [])}
+                return f["id"], opts
+        COLORS = ["#FF0000", "#FF7F00", "#FFD700", "#32CD32", "#1E90FF", "#8A2BE2", "#FF69B4"]
+        payload = {
+            "name": name,
+            "type": "labels",
+            "required": False,
+            "type_config": {
+                "options": [
+                    {"label": opt, "color": COLORS[i % len(COLORS)]}
+                    for i, opt in enumerate(options)
+                ]
+            }
+        }
+        resp = self._post(f"/list/{list_id}/field", payload)
+        field = resp["field"]
+        opts = {o["label"]: o["id"] for o in field.get("type_config", {}).get("options", [])}
+        return field["id"], opts
 
     def set_field_value(self, task_id: str, field_id: str, value) -> None:
         self._post(f"/task/{task_id}/field/{field_id}", {"value": value})
@@ -99,6 +146,12 @@ class ClickUpClient:
                 break
             page += 1
         return tasks
+
+    def update_list_statuses(self, list_id: str) -> None:
+        self._put(f"/list/{list_id}", {"statuses": STATUSES, "override_statuses": True})
+
+    def update_task_status(self, task_id: str, status: str) -> None:
+        self._put(f"/task/{task_id}", {"status": status})
 
     def delete_list(self, list_id: str) -> None:
         r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
