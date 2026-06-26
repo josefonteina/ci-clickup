@@ -5,10 +5,12 @@ Sistema Python que lee un Excel y crea tareas de auditoría en ClickUp con campo
 ## Arquitectura
 
 ```
-excel_parser.py   → lee ci_clickup.xlsx, retorna list[dict]
+excel_parser.py   → lee ci_clickup.xlsx, retorna list[dict] (incluye campo sucursal)
 doc_builder.py    → construye markdown de descripción por empresa
 clickup_api.py    → cliente REST ClickUp API v2
-create_tasks.py   → orquestador CLI (punto de entrada)
+create_tasks.py   → setup inicial: crea folder, listas por sucursal, campos y tareas
+renovar_tareas.py → renovación diaria: crea períodos nuevos (Task Scheduler)
+feriados.json     → feriados nacionales Paraguay 2026-2027
 tests/            → pytest, 16 tests (4+7+5)
 ```
 
@@ -18,8 +20,17 @@ tests/            → pytest, 16 tests (4+7+5)
 # Vista previa sin tocar ClickUp
 python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --dry-run
 
-# Ejecución real
+# Ejecución real (crea las 3 sucursales)
 python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+
+# Solo una sucursal
+python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal CDE
+
+# Conservar listas viejas (no elimina CONTROLES YYYY si existe)
+python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --keep-old
+
+# Renovación diaria (corre todas las sucursales automáticamente)
+python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
 
 # Tests
 python -m pytest tests/ -v
@@ -39,23 +50,58 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 ## Estado actual en ClickUp (APOLO IMPORT SA)
 
 - Folder: `APOLO IMPORT SA` (ID: 90179533224)
-- Lista: `CONTROLES 2026` (ID: 901714772443)
-- Tareas creadas: 7 (códigos 2, 29, 51, 61, 71, 73, 74)
+- Listas por sucursal (creadas 2026-06-26, desde 2026-06-01):
+  - `PANEL 2026 - CDE` → Cod 51, 61, 73, 74, 71 (68 tareas)
+  - `PANEL 2026 - MATRIZ` → Cod 2, 29 (2 tareas)
+  - `PANEL 2026 - VILLA ELISA` → Cod 51, 61, 73, 74, 71 (68 tareas)
 - Statuses: PENDIENTE → EN PROCESO → COMPLETADA
 
 ## Estructura de cada tarea
 
+- **Nombre**: `Tarea {cod}: {nombre} - {periodo}` donde periodo es:
+  - Diario → `2026-06-26`
+  - Mensual → `Junio 2026`
+  - Semestral → `H1 2026`
 - **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA (number), COMENTARIOS (text)
 - **Checklist "CRITERIOS"**: ítems específicos por tarea (del Excel)
-- **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel, sección GRUPO APOLO)
+- **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
 - **Asignados**: por correo desde columna `CORREO RESPONSABLE` del Excel
 - **Watcher**: siempre el admin (`CLICKUP_ADMIN_EMAIL`)
 - **Privada**: sí — cada responsable solo ve sus tareas; el admin ve todas
-- **Recurrencia**: Diario / Mensual / Semestral desde 01/01/YYYY
+- **Start date / Due date**: inicio y fin del período correspondiente
+
+## Modelo de períodos (sin recurrencia nativa de ClickUp)
+
+En vez de usar recurrencia de ClickUp (que salta al mes equivocado si se cierra tarde),
+el sistema crea **una tarea por período**. El Task Scheduler corre `renovar_tareas.py`
+cada día hábil y crea los períodos nuevos que hayan llegado a su fecha de inicio.
+
+- Las tareas pasadas vencidas quedan en rojo (due date superada) — visibilidad de atrasos.
+- Idempotente: nunca duplica; detecta por nombre exacto (abierta o cerrada).
+- Diario: omite domingos y feriados nacionales de Paraguay (`feriados.json`).
+
+## Task Scheduler (Windows)
+
+`renovar_diario.bat` corre `renovar_tareas.py` cada día. Configurado con:
+
+```
+schtasks /create /tn "CI_ClickUp_Renovar" /tr "ruta\renovar_diario.bat"
+         /sc daily /st 07:00 /ru SYSTEM
+```
+
+Log en: `renovar_diario.log` (mismo directorio).
+
+## Agregar una nueva sucursal a una empresa existente
+
+1. Agregar filas en `ci_clickup.xlsx` con `EMPRESA` = empresa existente y `SUCURSAL` = nombre nuevo.
+2. Ejecutar (solo crea la nueva lista, no toca las existentes gracias a `--sucursal`):
+   ```bash
+   python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal "NUEVA SUC" --keep-old
+   ```
 
 ## Agregar una nueva empresa
 
-1. Agregar filas en `ci_clickup.xlsx` con la columna `EMPRESA` = nombre de la empresa nueva
+1. Agregar filas en `ci_clickup.xlsx` con `EMPRESA` = nombre de la empresa nueva y `SUCURSAL` = nombre de sucursal.
 2. En `doc_builder.py`, agregar el mapeo en `EMPRESA_TO_KEY` y el marcador en `KNOWN_MARKERS`:
    ```python
    EMPRESA_TO_KEY = {
@@ -73,73 +119,26 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
    ```bash
    python create_tasks.py --empresa "NUEVA EMPRESA SRL" --año 2026 --excel ci_clickup.xlsx
    ```
-   Se crea automáticamente un folder nuevo en el espacio y una lista `CONTROLES 2026`.
+   Se crea automáticamente un folder nuevo en el espacio y listas `PANEL 2026 - {SUCURSAL}` por cada sucursal.
 
 ## Usuarios pendientes de invitar a ClickUp
 
-Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invitarlos desde **Settings → Members → Invite**, luego re-ejecutar el script (las tareas existentes no se duplican, pero tampoco se actualizan los assignees — ver nota abajo):
+Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invitarlos desde **Settings → Members → Invite**, luego re-ejecutar el script (las tareas existentes no se duplican, pero tampoco se actualizan los assignees):
 
 - `controlinternoauditorcampo1@apolo.com.py`
 - `controlinternoauditorcampo2@apolo.com.py`
 - `controlinternoauditorcampo5@apolo.com.py`
 
-> **Nota**: el script tiene lógica get-or-create para folders, listas y campos, pero NO para tareas (siempre crea nuevas). Si se necesita re-asignar usuarios a tareas existentes, hacerlo manualmente en ClickUp o pedir que se agregue lógica de update.
+## Recurrencia nativa de ClickUp (ABANDONADA)
 
-## PENDIENTE — Recurrencia automática de tareas
+**Estado**: ABANDONADA en favor del modelo de períodos (ver arriba).
 
-**Estado**: RESUELTO (2026-06-26). Las 7 tareas tienen recurrencia configurada. `set_recurring.py` funciona.
-
-**Lo investigado**:
-- La API pública v2 de ClickUp no expone endpoint de recurrencia (campo `recur` en task creation es ignorado silenciosamente).
-- El endpoint privado descubierto por intercepción de red (Playwright) es:
-  ```
-  PUT https://frontdoor-prod-us-west-2-3.clickup.com/scheduling/v2/task/{task_id}/recur
-  ```
-- Payload capturado (MONTHLY, último día de mes):
-  ```json
-  {
-    "rrule": "DTSTART:20260131T000000Z\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=-1",
-    "periodically": false, "simple_settings": true, "ignore_weekends": false,
-    "hours": 20, "minutes": 59, "create_new_task": false, "recur_data": null,
-    "month_setting": "last", "last_recur_output": 1769817599000,
-    "status_type": 1, "recur_new_status": "pendiente",
-    "recur_new_status_id": "p90176162847_uQQYhAkm",
-    "recur_on_schedule": false, "reschedule_on_due_date_change": true,
-    "timezone": "America/Asuncion"
-  }
-  ```
-- Para DAILY: `RRULE:FREQ=DAILY;INTERVAL=1`, sin `month_setting`, `DTSTART:20260101T000000Z`.
-- Intento anterior (Playwright + `page.evaluate(fetch(...))`): **falló** — CORS bloquea el fetch desde `app.clickup.com` hacia `frontdoor-prod-*.clickup.com`.
-
-**Solución implementada en `set_recurring.py`** (3 estrategias, en orden):
-1. Intenta con la API key del `.env` directamente (puede que el frontdoor la acepte)
-2. Abre el navegador con Playwright, **intercepta** las requests reales del browser (`page.on('request', ...)`) para capturar el header `Authorization`, luego hace los PUTs con Python `requests` (sin CORS)
-3. Fallback: el usuario pega el token copiado manualmente de DevTools
-
-**Integración**: `create_tasks.py` llama automáticamente a `set_recurring.py` al final. Al crear tareas para una empresa nueva, el browser se abre, el usuario configura recurrencia en una tarea de la UI, y el JWT se captura y reutiliza para las demás.
-
-**Para re-configurar tareas existentes**:
-```bash
-python set_recurring.py
-```
-
-**Flag `--skip-recurrence`**: omite el paso del browser si no se quiere configurar recurrencia ahora.
-```bash
-python create_tasks.py --empresa "NUEVA SRL" --año 2026 --excel ci_clickup.xlsx --skip-recurrence
-```
-
-**Semestral**: no soportada por el frontdoor con el payload actual — esas tareas quedan sin recurrencia (se logea como SKIP).
-
-**IDs de las 7 tareas actuales**:
-| Tarea | ID | Frecuencia |
-|-------|----|-----------|
-| Tarea 2 | 86e21qgrg | Mensual |
-| Tarea 29 | 86e21qguc | Mensual |
-| Tarea 51 | 86e21qgv5 | Diario |
-| Tarea 61 | 86e21qgvt | Diario |
-| Tarea 73 | 86e21qgwu | Diario |
-| Tarea 74 | 86e21qgxh | Mensual |
-| Tarea 71 | 86e21qgy4 | Semestral |
+La API pública v2 no expone endpoint de recurrencia. Se investigó el endpoint privado
+`PUT https://frontdoor-prod-us-west-2-3.clickup.com/scheduling/v2/task/{task_id}/recur`
+(requiere JWT interno, no la API key). Se implementó captura del JWT vía Playwright
+en `set_recurring.py`, pero el enfoque fue descartado porque ClickUp calcula la
+siguiente ocurrencia desde la fecha de cierre (no desde la due date), lo que provoca
+saltos incorrectos al cerrar tareas fuera de fecha.
 
 ---
 
@@ -150,6 +149,7 @@ python create_tasks.py --empresa "NUEVA SRL" --año 2026 --excel ci_clickup.xlsx
 - `add_checklist_item`: endpoint es `/checklist/{id}/checklist_item` (sin prefijo `/task/{id}`)
 - Docs API (`/workspaces/{id}/docs`): devuelve 404 en este plan — la metodología va en la descripción de la tarea
 - `add_watcher`: usa PUT a `/task/{id}` con body `{"watchers": {"add": [user_id]}}`
+- `delete_list`: `DELETE /list/{list_id}` — elimina la lista y todas sus tareas en cascada
 
 ## Columnas del Excel (`ci_clickup.xlsx`)
 
@@ -161,6 +161,7 @@ python create_tasks.py --empresa "NUEVA SRL" --año 2026 --excel ci_clickup.xlsx
 | ÁREA DE CONTROL | Campo personalizado |
 | FRECUENCIA | Diario / Mensual / Semestral |
 | EMPRESA | Filtro por empresa |
+| SUCURSAL | Filtro por sucursal (MATRIZ / CDE / VILLA ELISA) |
 | CORREO RESPONSABLE | Uno o varios, separados por coma |
 | CRITERIO 0..6 | Ítems del checklist CRITERIOS |
 | METODOLOGÍA ACTUALIZADA 2026 | Descripción: sección Metodología |
