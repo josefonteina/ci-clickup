@@ -93,13 +93,24 @@ def run(empresa: str, año: int, excel_path: str,
     api_key     = os.environ["CLICKUP_API_KEY"]
     space_id    = os.environ["CLICKUP_SPACE_ID"]
     team_id     = os.environ["CLICKUP_TEAM_ID"]
-    admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
+    admin_email    = os.environ["CLICKUP_ADMIN_EMAIL"]
+    watcher_emails = [e.strip() for e in os.environ.get("CLICKUP_WATCHER_EMAILS", admin_email).split(",") if e.strip()]
 
     client   = ClickUpClient(api_key)
     members  = client.get_members(team_id)
     admin_id = members.get(admin_email)
     if not admin_id:
         raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
+
+    watcher_ids = []
+    for email in watcher_emails:
+        uid = members.get(email)
+        if uid:
+            watcher_ids.append(uid)
+        else:
+            print(f"[WARN] Watcher '{email}' no encontrado en el workspace — omitido.")
+    if not watcher_ids:
+        watcher_ids = [admin_id]
 
     all_tasks     = parse_excel(excel_path)
     empresa_tasks = [t for t in all_tasks if t["empresa"] == empresa]
@@ -140,6 +151,7 @@ def run(empresa: str, año: int, excel_path: str,
                 admin_id=admin_id,
                 list_id=list_id,
                 field_ids=field_ids,
+                watcher_ids=watcher_ids,
             )
 
 
