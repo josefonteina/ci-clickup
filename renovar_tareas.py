@@ -161,13 +161,16 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
 
 def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
-        admin_id: int = None, list_id: str = None, field_ids: dict = None):
+        admin_id: int = None, list_id: str = None, field_ids: dict = None,
+        watcher_ids: list = None):
     """
     Crea tareas para todos los periodos faltantes de UNA definición de tarea.
     Requiere que client/members/admin_id/list_id/field_ids ya estén listos.
     """
     if not all([client, members is not None, admin_id, list_id, field_ids]):
         raise ValueError("run() requiere client, members, admin_id, list_id y field_ids.")
+    if watcher_ids is None:
+        watcher_ids = [admin_id]
 
     t       = tarea_def
     empresa = t["empresa"]
@@ -215,7 +218,8 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
                 custom_fields=cf_values,
                 description=description,
             )
-            client.add_watcher(task_id, admin_id)
+            for wid in watcher_ids:
+                client.add_watcher(task_id, wid)
             print(f"  [OK] {task_name}")
             created += 1
             existing_names.add(task_name)
@@ -264,13 +268,24 @@ def main():
     api_key     = os.environ["CLICKUP_API_KEY"]
     space_id    = os.environ["CLICKUP_SPACE_ID"]
     team_id     = os.environ["CLICKUP_TEAM_ID"]
-    admin_email = os.environ["CLICKUP_ADMIN_EMAIL"]
+    admin_email     = os.environ["CLICKUP_ADMIN_EMAIL"]
+    watcher_emails  = [e.strip() for e in os.environ.get("CLICKUP_WATCHER_EMAILS", admin_email).split(",") if e.strip()]
 
     client   = ClickUpClient(api_key)
     members  = client.get_members(team_id)
     admin_id = members.get(admin_email)
     if not admin_id:
         raise ValueError(f"Admin '{admin_email}' no encontrado en el workspace.")
+
+    watcher_ids = []
+    for email in watcher_emails:
+        uid = members.get(email)
+        if uid:
+            watcher_ids.append(uid)
+        else:
+            print(f"[WARN] Watcher '{email}' no encontrado en el workspace — omitido.")
+    if not watcher_ids:
+        watcher_ids = [admin_id]
 
     all_tasks     = parse_excel(args.excel)
     empresa_tasks = [t for t in all_tasks if t["empresa"] == args.empresa]
@@ -290,6 +305,7 @@ def main():
                 admin_id=admin_id,
                 list_id=list_id,
                 field_ids=field_ids,
+                watcher_ids=watcher_ids,
             )
 
     print("\nListo.")

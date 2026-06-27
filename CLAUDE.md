@@ -43,6 +43,7 @@ CLICKUP_API_KEY=...
 CLICKUP_SPACE_ID=90176162847       # Espacio "Control Interno"
 CLICKUP_TEAM_ID=90171024921
 CLICKUP_ADMIN_EMAIL=controlinternoauditorcampo9@apolo.com.py
+CLICKUP_WATCHER_EMAILS=controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py
 ```
 
 El archivo `.env` está en gitignore. Nunca commitear la API key.
@@ -65,7 +66,7 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 - **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA (number), COMENTARIOS (text), CRITERIOS T{cod} (labels/multi-select), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
 - **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
 - **Asignados**: por correo desde columna `CORREO RESPONSABLE` del Excel
-- **Watcher**: siempre el admin (`CLICKUP_ADMIN_EMAIL`)
+- **Watchers**: todos los emails en `CLICKUP_WATCHER_EMAILS` (separados por coma); si la var no existe, cae a `CLICKUP_ADMIN_EMAIL`
 - **Privada**: sí — cada responsable solo ve sus tareas; el admin ve todas
 - **Start date / Due date**: inicio y fin del período correspondiente
 
@@ -139,6 +140,14 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 - `create_list`: el POST ignora completamente el payload `statuses` — los statuses correctos se aplican con un PUT inmediato después de crear (`update_list_statuses`); `"override_statuses": True` solo funciona en PUT, no en POST
 - `DELETE/PUT /list/{id}/field/{fid}`: devuelve **405 siempre** — no hay endpoint para renombrar ni eliminar campos customizados vía API v2; la única forma es eliminar la lista completa y recrearla
 - Campos de Space (`GET /space/{id}/field`) tampoco tienen endpoint de eliminación funcional en nuestro plan
+
+## Notificaciones ClickUp (comportamiento por defecto)
+
+- **Asignación de tarea** → email inmediato al responsable
+- **Cambio de status** → solo in-app, NO email (el usuario debe habilitarlo en Settings → Notifications)
+- **@mención en comentario** → email inmediato
+- **Due date próxima** → email (configurable por usuario)
+- Las tareas existentes NO actualizan watchers/assignees al re-ejecutar el script — solo las nuevas los reciben
 
 ## Columnas del Excel (`ci_clickup.xlsx`)
 
