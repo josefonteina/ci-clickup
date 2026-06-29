@@ -5,32 +5,38 @@ Sistema Python que lee un Excel y crea tareas de auditoría en ClickUp con campo
 ## Arquitectura
 
 ```
-excel_parser.py   → lee ci_clickup.xlsx, retorna list[dict] (incluye campo sucursal)
-doc_builder.py    → construye markdown de descripción por empresa
-clickup_api.py    → cliente REST ClickUp API v2
-create_tasks.py   → setup inicial: crea folder, listas por tarea, campos y tareas
-renovar_tareas.py → renovación diaria: crea períodos nuevos (Task Scheduler)
-feriados.json     → feriados nacionales Paraguay 2026-2027
-tests/            → pytest, 18 tests (7+7+4)
+excel_parser.py                        → lee ci_clickup.xlsx, retorna list[dict] (incluye campo sucursal)
+doc_builder.py                         → construye markdown de descripción por empresa
+clickup_api.py                         → cliente REST ClickUp API v2
+create_tasks.py                        → setup inicial: crea folder, listas por tarea, campos y tareas
+renovar_tareas.py                      → renovación diaria: crea períodos nuevos
+limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
+.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
+feriados.json                          → feriados nacionales Paraguay 2026-2027
+tests/                                 → pytest, 18 tests (7+7+4)
 ```
 
 ## Cómo ejecutar
 
 ```bash
 # Vista previa sin tocar ClickUp
-python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --dry-run
+python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
 
 # Ejecución real (crea las 3 sucursales)
-python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx
 
 # Solo una sucursal
-python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal CDE
+python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --sucursal CDE
 
-# Conservar listas viejas (no elimina CONTROLES YYYY si existe)
-python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --keep-old
+# Conservar listas viejas (no elimina listas existentes)
+python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --keep-old
 
-# Renovación diaria (corre todas las sucursales automáticamente)
-python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+# Renovación manual desde una fecha (normalmente lo hace GitHub Actions)
+python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-22
+
+# Eliminar todas las tareas y listas de una empresa (útil para resetear)
+python limpiar_tareas.py --empresa "APOLO IMPORT SA"
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
 
 # Tests
 python -m pytest tests/ -v
@@ -73,30 +79,44 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 ## Modelo de períodos (sin recurrencia nativa de ClickUp)
 
 En vez de usar recurrencia de ClickUp (que salta al mes equivocado si se cierra tarde),
-el sistema crea **una tarea por período**. El Task Scheduler corre `renovar_tareas.py`
-cada día hábil y crea los períodos nuevos que hayan llegado a su fecha de inicio.
+el sistema crea **una tarea por período**. GitHub Actions corre `renovar_tareas.py`
+cada día a las 6am y crea los períodos nuevos que hayan llegado a su fecha de inicio.
 
 - Las tareas pasadas vencidas quedan en rojo (due date superada) — visibilidad de atrasos.
 - Idempotente: nunca duplica; detecta por nombre exacto (abierta o cerrada).
 - Diario: omite domingos y feriados nacionales de Paraguay (`feriados.json`).
 
-## Task Scheduler (Windows)
+## GitHub Actions (automatización en la nube)
 
-`renovar_diario.bat` corre `renovar_tareas.py` cada día. Configurado con:
+El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
+a las **6:00 AM Paraguay (UTC-4 = 10:00 UTC)** sin depender de que la PC esté encendida.
 
-```
-schtasks /create /tn "CI_ClickUp_Renovar" /tr "ruta\renovar_diario.bat"
-         /sc daily /st 07:00 /ru SYSTEM
-```
+- Repo: `https://github.com/josefonteina/ci-clickup` (privado)
+- Trigger automático: cron `0 10 * * *`
+- Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 
-Log en: `renovar_diario.log` (mismo directorio).
+### Secrets requeridos en GitHub (Settings → Secrets → Actions)
+
+| Secret | Valor |
+|--------|-------|
+| `CLICKUP_API_KEY` | API key de ClickUp |
+| `CLICKUP_SPACE_ID` | `90176162847` |
+| `CLICKUP_TEAM_ID` | `90171024921` |
+| `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
+| `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
+
+### Task Scheduler local (respaldo, no es el principal)
+
+`renovar_diario.bat` también existe para correr localmente si hace falta.
+La tarea `CI_ClickUp_Renovar` está configurada en el Task Scheduler de Windows
+pero solo corre si la sesión está activa (modo interactivo).
 
 ## Agregar una nueva sucursal a una empresa existente
 
 1. Agregar filas en `ci_clickup.xlsx` con `EMPRESA` = empresa existente y `SUCURSAL` = nombre nuevo.
 2. Ejecutar (solo crea la nueva lista, no toca las existentes gracias a `--sucursal`):
    ```bash
-   python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal "NUEVA SUC" --keep-old
+   python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --sucursal "NUEVA SUC" --keep-old
    ```
 
 ## Agregar una nueva empresa
@@ -117,7 +137,7 @@ Log en: `renovar_diario.log` (mismo directorio).
    ```
 4. Ejecutar:
    ```bash
-   python create_tasks.py --empresa "NUEVA EMPRESA SRL" --año 2026 --excel ci_clickup.xlsx
+   python create_tasks.py --empresa "NUEVA EMPRESA SRL" --anio 2026 --excel ci_clickup.xlsx
    ```
    Se crea automáticamente folders `PANEL {EMPRESA} - {SUCURSAL}` con listas `Tarea {cod}: {nombre}` por cada tarea.
 
