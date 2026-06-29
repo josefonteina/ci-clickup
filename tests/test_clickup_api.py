@@ -104,3 +104,61 @@ def test_create_labels_field_reuses_existing(client):
         field_id, opts = client.create_labels_field("list_xyz", "CRITERIOS CUMPLIDOS", ["Criterio A"])
     assert field_id == "field_labels_1"
     assert opts == {"Criterio A": "opt_a"}
+
+def test_create_list_view_creates_when_not_exists(client):
+    no_views = {"views": []}
+    created_view = {"view": {"id": "view_abc"}}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(no_views),
+        mock_response(created_view),
+    ]):
+        view_id = client.create_list_view("list_xyz")
+    assert view_id == "view_abc"
+
+
+def test_create_list_view_updates_existing_instead_of_skipping(client):
+    existing_views = {"views": [{"id": "view_abc", "name": "Vista CI"}]}
+    put_response = {"id": "view_abc"}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(existing_views),
+        mock_response(put_response),
+    ]) as mock_req:
+        view_id = client.create_list_view("list_xyz")
+    assert view_id == "view_abc"
+    calls = mock_req.call_args_list
+    assert calls[1][0][0] == "PUT"
+    assert "/view/view_abc" in calls[1][0][1]
+
+
+def test_create_list_view_includes_custom_fields_in_payload(client):
+    no_views = {"views": []}
+    created_view = {"view": {"id": "view_abc"}}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(no_views),
+        mock_response(created_view),
+    ]) as mock_req:
+        client.create_list_view("list_xyz", custom_field_ids=["fid_1", "fid_2"])
+    post_payload = mock_req.call_args_list[1][1]["json"]
+    custom_cols = [
+        f for f in post_payload["columns"]["fields"]
+        if f.get("field_id")
+    ]
+    assert len(custom_cols) == 2
+    assert {"field": "custom_fields", "field_id": "fid_1", "hidden": False} in custom_cols
+    assert {"field": "custom_fields", "field_id": "fid_2", "hidden": False} in custom_cols
+
+
+def test_create_list_view_without_custom_fields_omits_custom_cols(client):
+    no_views = {"views": []}
+    created_view = {"view": {"id": "view_abc"}}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(no_views),
+        mock_response(created_view),
+    ]) as mock_req:
+        client.create_list_view("list_xyz")
+    post_payload = mock_req.call_args_list[1][1]["json"]
+    custom_cols = [
+        f for f in post_payload["columns"]["fields"]
+        if f.get("field_id")
+    ]
+    assert custom_cols == []
