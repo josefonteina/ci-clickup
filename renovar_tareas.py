@@ -254,7 +254,8 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Renovar tareas de Control Interno")
     parser.add_argument("--empresa",   required=True)
-    parser.add_argument("--año",       type=int, default=datetime.now().year)
+    parser.add_argument("--anio",      type=int, default=datetime.now().year,
+                        dest="año")
     parser.add_argument("--excel",     required=True)
     parser.add_argument("--sucursal",  default=None,
                         help="Procesar solo esta sucursal (default: todas)")
