@@ -160,6 +160,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 - `create_list`: el POST ignora completamente el payload `statuses` — los statuses correctos se aplican con un PUT inmediato después de crear (`update_list_statuses`); `"override_statuses": True` solo funciona en PUT, no en POST
 - `DELETE/PUT /list/{id}/field/{fid}`: devuelve **405 siempre** — no hay endpoint para renombrar ni eliminar campos customizados vía API v2; la única forma es eliminar la lista completa y recrearla
 - Campos de Space (`GET /space/{id}/field`) tampoco tienen endpoint de eliminación funcional en nuestro plan
+- `POST /list/{id}/view` y `PUT /view/{id}`: el payload `columns.fields` **solo acepta campos built-in** (`assignee`, `dueDate`, `dateUpdated`, etc.) — incluir un UUID de campo personalizado devuelve 400. Las columnas de campos custom (Resultado, Criterio, Evidencia) deben habilitarse manualmente en la UI: abrir la "Vista CI" → ícono de columnas → activar cada campo.
 
 ## Notificaciones ClickUp (comportamiento por defecto)
 
