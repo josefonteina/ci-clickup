@@ -277,6 +277,7 @@ def _setup_infra(client, space_id, empresa, año, sucursal, tarea_def):
     if tarea_def.get("criterios"):
         client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
     client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+    client.create_list_view(list_id)
     return list_id, field_ids
 
 
