@@ -2,7 +2,7 @@ name: Renovar tareas CI ClickUp
 
 on:
   schedule:
-    - cron: '0 11 * * *'   # 7:00 AM Paraguay (UTC-4)
+    - cron: '0 10 * * *'   # 6:00 AM Paraguay (UTC-4)
   workflow_dispatch:         # permite disparar manualmente desde la UI de GitHub
 
 jobs:
@@ -28,4 +28,4 @@ jobs:
           CLICKUP_TEAM_ID: ${{ secrets.CLICKUP_TEAM_ID }}
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
-        run: python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx
+        run: python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-22
