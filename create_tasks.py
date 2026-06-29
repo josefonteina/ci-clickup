@@ -134,12 +134,20 @@ def run(empresa: str, año: int, excel_path: str,
             for fname, ftype in CUSTOM_FIELDS_DEF:
                 field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
 
+            criterio_id = None
             if tarea_def.get("criterios"):
                 fname = criterios_field_name(tarea_def["cod"])
                 print(f"  Creando campo '{fname}' ({len(tarea_def['criterios'])} criterios)...")
-                client.create_labels_field(list_id, fname, tarea_def["criterios"])
+                criterio_id, _ = client.create_labels_field(list_id, fname, tarea_def["criterios"])
             print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
-            client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+            resultado_id = client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+
+            vista_fields = [field_ids["EVIDENCIA"], resultado_id]
+            if criterio_id:
+                vista_fields.append(criterio_id)
+
+            print("  Creando/actualizando vista 'Vista CI'...")
+            client.create_list_view(list_id, custom_field_ids=vista_fields)
 
             print("  Creando tareas por periodo...")
             renovar_run(
