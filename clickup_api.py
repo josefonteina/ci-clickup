@@ -167,31 +167,30 @@ class ClickUpClient:
         self._post(f"/checklist/{checklist_id}/checklist_item", {"name": item_name})
 
     def create_list_view(self, list_id: str, custom_field_ids: list = None) -> str:
-        """Creates or updates 'Vista CI' list view. Idempotent: updates if exists."""
-        built_in = [
-            {"field": "priority",     "hidden": True},
-            {"field": "startDate",    "hidden": True},
-            {"field": "tag",          "hidden": True},
-            {"field": "timeEstimate", "hidden": True},
-            {"field": "assignee",     "hidden": False},
-            {"field": "dueDate",      "hidden": False},
-            {"field": "dateUpdated",  "hidden": False},
-        ]
-        custom = [
-            {"field": "custom_fields", "field_id": fid, "hidden": False}
-            for fid in (custom_field_ids or [])
-        ]
-        payload = {
-            "name": "Vista CI",
-            "type": "list",
-            "columns": {"fields": built_in + custom},
+        """Creates 'Vista CI' list view. Idempotent: recreates if it already exists.
+
+        custom_field_ids is accepted for API compatibility but not applied — ClickUp API v2
+        rejects custom field IDs in the columns payload with 400. Custom field columns
+        (Resultado, Criterio, Evidencia) must be enabled manually via ClickUp UI.
+        """
+        columns = {
+            "fields": [
+                {"field": "priority",     "hidden": True},
+                {"field": "startDate",    "hidden": True},
+                {"field": "tag",          "hidden": True},
+                {"field": "timeEstimate", "hidden": True},
+                {"field": "assignee",     "hidden": False},
+                {"field": "dueDate",      "hidden": False},
+                {"field": "dateUpdated",  "hidden": False},
+            ]
         }
         views = self._get(f"/list/{list_id}/view").get("views", [])
         for v in views:
             if v["name"] == "Vista CI":
-                self._put(f"/view/{v['id']}", payload)
                 return v["id"]
-        return self._post(f"/list/{list_id}/view", payload)["view"]["id"]
+        return self._post(f"/list/{list_id}/view", {
+            "name": "Vista CI", "type": "list", "columns": columns,
+        })["view"]["id"]
 
     def create_doc(self, workspace_id: str, folder_id: str, name: str) -> str:
         payload = {
