@@ -85,6 +85,12 @@ def period_label(frecuencia: str, period_start: datetime) -> str:
     """Etiqueta legible del periodo para incluir en el nombre de la tarea."""
     if frecuencia == "Diario":
         return period_start.strftime("%Y-%m-%d")
+    if frecuencia == "Semanal":
+        week = period_start.isocalendar()[1]
+        return f"Semana {week} {period_start.year}"
+    if frecuencia == "Quincenal":
+        quincena = "1ra" if period_start.day <= 15 else "2da"
+        return f"{quincena} Quincena {MONTHS_ES[period_start.month]} {period_start.year}"
     if frecuencia == "Mensual":
         return f"{MONTHS_ES[period_start.month]} {period_start.year}"
     if frecuencia == "Semestral":
@@ -124,6 +130,30 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
                 end = day.replace(hour=23, minute=59, second=59)
                 periods.append((day, end))
             day += timedelta(days=1)
+
+    elif frecuencia == "Semanal":
+        # Semanas ISO: lunes a domingo
+        year_start = datetime(año, 1, 1, tzinfo=timezone.utc)
+        # Retroceder al lunes de la primera semana del año
+        week_start = year_start - timedelta(days=year_start.weekday())
+        if week_start.year < año:
+            week_start += timedelta(weeks=1)
+        while week_start.year <= año:
+            week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
+            if week_start.year > año:
+                break
+            if overlaps(week_start, week_end):
+                periods.append((week_start, week_end))
+            week_start += timedelta(weeks=1)
+
+    elif frecuencia == "Quincenal":
+        for month in range(1, 13):
+            last_day = calendar.monthrange(año, month)[1]
+            for start_day, end_day in [(1, 15), (16, last_day)]:
+                start = datetime(año, month, start_day, 0, 0, 0, tzinfo=timezone.utc)
+                end   = datetime(año, month, end_day, 23, 59, 59, tzinfo=timezone.utc)
+                if overlaps(start, end):
+                    periods.append((start, end))
 
     elif frecuencia == "Mensual":
         for month in range(1, 13):

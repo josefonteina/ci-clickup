@@ -28,4 +28,6 @@ jobs:
           CLICKUP_TEAM_ID: ${{ secrets.CLICKUP_TEAM_ID }}
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
-        run: python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-22
+        run: |
+          python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-22
+          python renovar_tareas.py --empresa "NEOMARKET SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-29
