@@ -1,4 +1,4 @@
-from renovar_tareas import evidencia_field_name, _es_sin_anomalias
+from renovar_tareas import evidencia_field_name, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
 
 
 def test_evidencia_field_name_simple_criterio():
@@ -28,3 +28,50 @@ def test_es_sin_anomalias_with_padding_whitespace():
 
 def test_es_sin_anomalias_false_for_other_criterio():
     assert _es_sin_anomalias("Faltante") is False
+
+
+def test_group_by_list_groups_by_sector_when_present():
+    tareas = [
+        {"cod": 55, "nombre": "Arqueo riñoneras", "sector": "SALA VENTA"},
+        {"cod": 65, "nombre": "Arqueo fondo fijo", "sector": "SALA VENTA"},
+        {"cod": 56, "nombre": "Cambio sucursales", "sector": "DEPOSITO"},
+    ]
+    groups = _group_by_list(tareas)
+    assert len(groups) == 2
+    sala_venta = next(g for g in groups if g[0]["sector"] == "SALA VENTA")
+    assert {t["cod"] for t in sala_venta} == {55, 65}
+    deposito = next(g for g in groups if g[0]["sector"] == "DEPOSITO")
+    assert {t["cod"] for t in deposito} == {56}
+
+
+def test_group_by_list_one_group_per_task_when_no_sector():
+    tareas = [
+        {"cod": 2, "nombre": "Conciliacion", "sector": ""},
+        {"cod": 29, "nombre": "Pagos IPS", "sector": ""},
+    ]
+    groups = _group_by_list(tareas)
+    assert len(groups) == 2
+    assert sorted(g[0]["cod"] for g in groups) == [2, 29]
+
+
+def test_folder_name_for_with_sector_drops_empresa_prefix():
+    tareas = [{"cod": 55, "sector": "SALA VENTA"}]
+    assert folder_name_for("NEOMARKET SA", "BOX MINGA GUAZU", tareas) == "PANEL BOX MINGA GUAZU"
+
+
+def test_folder_name_for_without_sector_keeps_empresa_prefix():
+    tareas = [{"cod": 51, "sector": ""}]
+    assert folder_name_for("APOLO IMPORT SA", "CDE", tareas) == "PANEL APOLO IMPORT SA - CDE"
+
+
+def test_list_name_for_with_sector_is_sector_name():
+    group = [
+        {"cod": 55, "nombre": "Arqueo riñoneras", "sector": "SALA VENTA"},
+        {"cod": 65, "nombre": "Arqueo fondo fijo", "sector": "SALA VENTA"},
+    ]
+    assert list_name_for(group) == "SALA VENTA"
+
+
+def test_list_name_for_without_sector_is_tarea_label():
+    group = [{"cod": 51, "nombre": "Verificación de Arqueos de Tesoreria", "sector": ""}]
+    assert list_name_for(group) == "Tarea 51: Verificación de Arqueos de Tesoreria"

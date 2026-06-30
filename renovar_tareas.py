@@ -65,6 +65,28 @@ def _es_sin_anomalias(criterio: str) -> bool:
     return " ".join(criterio.strip().lower().split()) == "sin anomalías"
 
 
+def _group_by_list(tareas: list[dict]) -> list[list[dict]]:
+    """Agrupa definiciones de tarea que comparten una Lista de ClickUp.
+    Con sector: agrupa por sector. Sin sector: cada tarea es su propio grupo."""
+    groups = {}
+    for t in tareas:
+        key = ("sector", t["sector"]) if t.get("sector") else ("cod", t["cod"])
+        groups.setdefault(key, []).append(t)
+    return list(groups.values())
+
+
+def folder_name_for(empresa: str, sucursal: str, tareas: list[dict]) -> str:
+    if any(t.get("sector") for t in tareas):
+        return f"PANEL {sucursal}"
+    return f"PANEL {empresa} - {sucursal}"
+
+
+def list_name_for(group: list[dict]) -> str:
+    if group[0].get("sector"):
+        return group[0]["sector"]
+    return f"Tarea {group[0]['cod']}: {group[0]['nombre']}"
+
+
 # ---------------------------------------------------------------------------
 # Feriados
 # ---------------------------------------------------------------------------
