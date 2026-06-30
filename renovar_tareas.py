@@ -295,27 +295,28 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
 # Entrada standalone (Task Scheduler)
 # ---------------------------------------------------------------------------
 
-def _setup_infra(client, space_id, empresa, año, sucursal, tarea_def):
-    """Devuelve (list_id, field_ids, evidencia_field_ids) para UNA definición de tarea, creando si no existe."""
-    folder_name = f"PANEL {empresa} - {sucursal}"
+def _setup_infra(client, space_id, empresa, sucursal, group: list[dict]) -> tuple:
+    """Devuelve (list_id, field_ids) para un grupo de tarea_defs que comparten una lista."""
+    folder_name = folder_name_for(empresa, sucursal, group)
     folder_id   = client.get_or_create_folder(space_id, folder_name)
-    list_name   = f"Tarea {tarea_def['cod']}: {tarea_def['nombre']}"
+    list_name   = list_name_for(group)
     list_id     = client.create_list(folder_id, list_name)
-    field_ids   = {}
+
+    field_ids = {}
     for fname, ftype in CUSTOM_FIELDS_DEF:
         field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
-    if tarea_def.get("criterios"):
-        client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
-    evidencia_field_ids = {}
-    for criterio in tarea_def.get("criterios", []):
-        if _es_sin_anomalias(criterio):
-            continue
-        evidencia_field_ids[criterio] = client.create_custom_field(
-            list_id, evidencia_field_name(criterio), "number"
-        )
+
+    for tarea_def in group:
+        if tarea_def.get("criterios"):
+            client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
+        for criterio in tarea_def.get("criterios", []):
+            if _es_sin_anomalias(criterio):
+                continue
+            client.create_custom_field(list_id, evidencia_field_name(criterio), "number")
+
     client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
     client.create_list_view(list_id)
-    return list_id, field_ids, evidencia_field_ids
+    return list_id, field_ids
 
 
 def main():
@@ -364,19 +365,20 @@ def main():
 
     for sucursal in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
-        for tarea_def in suc_tasks:
-            list_id, field_ids, evidencia_field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal, tarea_def)
-            run(
-                tarea_def=tarea_def,
-                año=args.año,
-                desde=desde,
-                client=client,
-                members=members,
-                admin_id=admin_id,
-                list_id=list_id,
-                field_ids=field_ids,
-                watcher_ids=watcher_ids,
-            )
+        for group in _group_by_list(suc_tasks):
+            list_id, field_ids = _setup_infra(client, space_id, args.empresa, sucursal, group)
+            for tarea_def in group:
+                run(
+                    tarea_def=tarea_def,
+                    año=args.año,
+                    desde=desde,
+                    client=client,
+                    members=members,
+                    admin_id=admin_id,
+                    list_id=list_id,
+                    field_ids=field_ids,
+                    watcher_ids=watcher_ids,
+                )
 
     print("\nListo.")
 
