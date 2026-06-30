@@ -58,11 +58,11 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 
 **Spaces por empresa:**
 - `APOLO IMPORT SA` (Space `90176219637`): tareas creadas desde 2026-06-26, folders por sucursal `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`, listas Tarea {cod}: {nombre}
-- `NEOMARKET SA` (Space `90176217379`): tareas creadas desde 2026-06-26, folders `PANEL NEOMARKET SA - BOX MINGA GUAZU`, `PANEL NEOMARKET SA - BOX SAN JOSE`
+- `NEOMARKET SA` (Space `90176217379`): tareas creadas desde 2026-06-26, folders por sucursal `PANEL BOX MINGA GUAZU`, `PANEL BOX SAN JOSE` (sin prefijo de empresa), listas por SECTOR (`SALA VENTA`, `DEPOSITO`) — varias tareas comparten una misma lista (ver "Estructura por sector" abajo)
   - ⚠️ `gtecontrolinterno@apolo.com.py` todavía no tiene acceso a este Space en ClickUp — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las tareas de Neomarket quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space y se reparen los watchers faltantes.
 - `CONTROL INTERNO` (Space `90176162847`): sin uso — los folders históricos de Apolo ya fueron eliminados (limpieza manual previa al 2026-06-30); el espacio queda vacío, no se crean tareas nuevas aquí
 
-Cada lista = una definición de tarea; cada tarea en la lista = un período.
+Por defecto cada lista = una definición de tarea; cada tarea en la lista = un período. Excepción: si el Excel trae columna `SECTOR` para una fila (hoy solo NEOMARKET SA), la lista pasa a ser el sector y agrupa varias definiciones de tarea — ver "Estructura por sector" más abajo.
 Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
 
 ## Estructura de cada tarea
@@ -77,6 +77,17 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
 - **Watchers**: todos los emails en `CLICKUP_WATCHER_EMAILS` (separados por coma); si la var no existe, cae a `CLICKUP_ADMIN_EMAIL`
 - **Privada**: sí — cada responsable solo ve sus tareas; el admin ve todas
 - **Start date / Due date**: inicio y fin del período correspondiente
+
+## Estructura por sector (NEOMARKET SA)
+
+Cuando el Excel trae columna `SECTOR` para una fila, la jerarquía cambia: en vez de una lista por tarea, varias definiciones de tarea que comparten sector quedan en una sola lista nombrada como el sector (ej. `SALA VENTA` agrupa Tarea 55, 65 y 130). El folder pasa a ser `PANEL {SUCURSAL}` (sin prefijo de empresa). Decisión 100% por datos (`tarea_def["sector"]` no vacío), nunca por nombre de empresa — si APOLO IMPORT SA agregara SECTOR a su Excel, se agruparía igual sin tocar código.
+
+Dentro de una lista compartida:
+- Los 5 campos genéricos (`TIPO DE TAREA`, `ÁREA DE CONTROL`, `COD. TAREA`, `FRECUENCIA`, `COMENTARIOS`) y `RESULTADO` se crean una sola vez y los usa cualquier tarea de la lista (cada tarea de ClickUp carga su propio valor).
+- `CRITERIOS T{cod}` es un campo por tarea (no choca entre tareas del mismo sector).
+- `EVIDENCIA {CRITERIO}` se comparte entre tareas del sector si tienen un criterio con el mismo texto (ej. "Sobrante" en Tarea 55 y 65) — mismo campo, valores independientes por tarea de ClickUp.
+
+Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `list_name_for` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
 
 ## Modelo de períodos (sin recurrencia nativa de ClickUp)
 

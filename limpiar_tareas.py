@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Elimina todas las listas (y sus tareas en cascada) de los folders
-PANEL {EMPRESA} - {SUCURSAL} en el espacio de Control Interno.
+Elimina todas las listas (y sus tareas en cascada) de los folders de una
+empresa, en el Space de ClickUp de esa empresa (resuelto por nombre).
+Matchea folders nombrados `PANEL {SUCURSAL}` (empresas con SECTOR en el
+Excel) o `PANEL {EMPRESA} - {SUCURSAL}` (sin SECTOR, ej. APOLO IMPORT SA).
 
 Uso:
   python limpiar_tareas.py --empresa "APOLO IMPORT SA"
