@@ -47,7 +47,6 @@ python -m pytest tests/ -v
 
 ```
 CLICKUP_API_KEY=...
-CLICKUP_SPACE_ID=90176162847       # Espacio "Control Interno"
 CLICKUP_TEAM_ID=90171024921
 CLICKUP_ADMIN_EMAIL=controlinternoauditorcampo9@apolo.com.py
 CLICKUP_WATCHER_EMAILS=controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py
@@ -55,14 +54,17 @@ CLICKUP_WATCHER_EMAILS=controlinternoauditorcampo9@apolo.com.py,gtecontrolintern
 
 El archivo `.env` está en gitignore. Nunca commitear la API key.
 
-## Estado actual en ClickUp (APOLO IMPORT SA)
+## Estado actual en ClickUp
 
-- Folders por sucursal (recreados 2026-06-26, desde 2026-06-22):
-  - `PANEL APOLO IMPORT SA - CDE` → listas Tarea 51, 61, 73, 74, 71
-  - `PANEL APOLO IMPORT SA - MATRIZ` → listas Tarea 2, 29
-  - `PANEL APOLO IMPORT SA - VILLA ELISA` → listas Tarea 51, 61, 73, 74, 71
-- Cada lista = una definición de tarea; cada tarea en la lista = un período
-- Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
+**Spaces por empresa:**
+- `APOLO IMPORT SA` (Space `90176219637`): nuevas tareas se crean aquí desde 2026-06-27
+  - Folders por sucursal: `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`
+  - Listas en cada folder: Tarea {cod}: {nombre}
+- `NEOMARKET SA` (Space `90176217379`): nuevas tareas se crean aquí desde 2026-06-27
+- `CONTROL INTERNO` (Space `90176162847`): **archivo histórico** — folders y tareas creadas hasta 2026-06-26 quedan aquí sin cambios
+
+Cada lista = una definición de tarea; cada tarea en la lista = un período.
+Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
 
 ## Estructura de cada tarea
 
@@ -110,7 +112,6 @@ a las **6:00 AM Paraguay (UTC-4 = 10:00 UTC)** sin depender de que la PC esté e
 | Secret | Valor |
 |--------|-------|
 | `CLICKUP_API_KEY` | API key de ClickUp |
-| `CLICKUP_SPACE_ID` | `90176162847` |
 | `CLICKUP_TEAM_ID` | `90171024921` |
 | `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
@@ -161,6 +162,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 
 ## Quirks conocidos de la API ClickUp v2
 
+- `GET /team/{team_id}/space`: se usa para resolver el Space por nombre de empresa — el nombre del Space debe coincidir exactamente con la columna EMPRESA del Excel; si no existe, el script falla con ValueError en vez de crearlo.
 - `--anio` usa ASCII (no `--año`) — `ñ` falla en Windows cmd.exe por codificación CP850/CP437
 - `create_list`: payload solo con `statuses`, NO incluir `status` (conflicto → 400)
 - `create_custom_field`: respuesta es `{"field": {"id": "..."}}`, no `{"id": "..."}`
