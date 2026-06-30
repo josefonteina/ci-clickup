@@ -274,7 +274,7 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
 # ---------------------------------------------------------------------------
 
 def _setup_infra(client, space_id, empresa, año, sucursal, tarea_def):
-    """Devuelve (list_id, field_ids) para UNA definición de tarea, creando si no existe."""
+    """Devuelve (list_id, field_ids, evidencia_field_ids) para UNA definición de tarea, creando si no existe."""
     folder_name = f"PANEL {empresa} - {sucursal}"
     folder_id   = client.get_or_create_folder(space_id, folder_name)
     list_name   = f"Tarea {tarea_def['cod']}: {tarea_def['nombre']}"
@@ -284,9 +284,16 @@ def _setup_infra(client, space_id, empresa, año, sucursal, tarea_def):
         field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
     if tarea_def.get("criterios"):
         client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
+    evidencia_field_ids = {}
+    for criterio in tarea_def.get("criterios", []):
+        if _es_sin_anomalias(criterio):
+            continue
+        evidencia_field_ids[criterio] = client.create_custom_field(
+            list_id, evidencia_field_name(criterio), "number"
+        )
     client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
     client.create_list_view(list_id)
-    return list_id, field_ids
+    return list_id, field_ids, evidencia_field_ids
 
 
 def main():
@@ -306,7 +313,6 @@ def main():
              if args.desde else None)
 
     api_key     = os.environ["CLICKUP_API_KEY"]
-    space_id    = os.environ["CLICKUP_SPACE_ID"]
     team_id     = os.environ["CLICKUP_TEAM_ID"]
     admin_email     = os.environ["CLICKUP_ADMIN_EMAIL"]
     watcher_emails  = [e.strip() for e in os.environ.get("CLICKUP_WATCHER_EMAILS", admin_email).split(",") if e.strip()]
@@ -332,10 +338,12 @@ def main():
     all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
     target = [args.sucursal] if args.sucursal else all_sucursales
 
+    space_id = client.get_space_by_name(team_id, args.empresa)
+
     for sucursal in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
         for tarea_def in suc_tasks:
-            list_id, field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal, tarea_def)
+            list_id, field_ids, evidencia_field_ids = _setup_infra(client, space_id, args.empresa, args.año, sucursal, tarea_def)
             run(
                 tarea_def=tarea_def,
                 año=args.año,
