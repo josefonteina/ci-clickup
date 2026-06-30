@@ -45,7 +45,6 @@ CUSTOM_FIELDS_DEF = [
     ("AREA DE CONTROL", "short_text"),
     ("COD. TAREA",      "number"),
     ("FRECUENCIA",      "short_text"),
-    ("EVIDENCIA",       "number"),
     ("COMENTARIOS",     "text"),
 ]
 
@@ -55,6 +54,15 @@ RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
 def criterios_field_name(cod) -> str:
     return f"CRITERIOS T{cod}"
+
+
+def evidencia_field_name(criterio: str) -> str:
+    normalizado = " ".join(criterio.upper().split())
+    return f"EVIDENCIA {normalizado}"
+
+
+def _es_sin_anomalias(criterio: str) -> bool:
+    return " ".join(criterio.strip().lower().split()) == "sin anomalías"
 
 
 # ---------------------------------------------------------------------------
