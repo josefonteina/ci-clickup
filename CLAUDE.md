@@ -13,7 +13,7 @@ renovar_tareas.py                      → renovación diaria: crea períodos nu
 limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
 feriados.json                          → feriados nacionales Paraguay 2026-2027
-tests/                                 → pytest, 18 tests (7+7+4)
+tests/                                 → pytest, 30 tests
 ```
 
 ## Cómo ejecutar
@@ -57,11 +57,10 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 ## Estado actual en ClickUp
 
 **Spaces por empresa:**
-- `APOLO IMPORT SA` (Space `90176219637`): nuevas tareas se crean aquí desde 2026-06-27
-  - Folders por sucursal: `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`
-  - Listas en cada folder: Tarea {cod}: {nombre}
-- `NEOMARKET SA` (Space `90176217379`): nuevas tareas se crean aquí desde 2026-06-27
-- `CONTROL INTERNO` (Space `90176162847`): **archivo histórico** — folders y tareas creadas hasta 2026-06-26 quedan aquí sin cambios
+- `APOLO IMPORT SA` (Space `90176219637`): tareas creadas desde 2026-06-26, folders por sucursal `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`, listas Tarea {cod}: {nombre}
+- `NEOMARKET SA` (Space `90176217379`): tareas creadas desde 2026-06-26, folders `PANEL NEOMARKET SA - BOX MINGA GUAZU`, `PANEL NEOMARKET SA - BOX SAN JOSE`
+  - ⚠️ `gtecontrolinterno@apolo.com.py` todavía no tiene acceso a este Space en ClickUp — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las tareas de Neomarket quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space y se reparen los watchers faltantes.
+- `CONTROL INTERNO` (Space `90176162847`): sin uso — los folders históricos de Apolo ya fueron eliminados (limpieza manual previa al 2026-06-30); el espacio queda vacío, no se crean tareas nuevas aquí
 
 Cada lista = una definición de tarea; cada tarea en la lista = un período.
 Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
