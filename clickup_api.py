@@ -174,6 +174,7 @@ class ClickUpClient:
         (Resultado, Criterio, Evidencia) must be enabled manually via ClickUp UI.
         """
         grouping = {"field": "status", "dir": 1, "collapsed": [], "ignore": False}
+        filters  = {"op": "AND", "fields": [], "show_closed": True}
         columns = {
             "fields": [
                 {"field": "priority",     "hidden": True},
@@ -189,11 +190,13 @@ class ClickUpClient:
         for v in views:
             if v["name"] == "Vista CI":
                 self._put(f"/view/{v['id']}", {
-                    "name": "Vista CI", "type": "list", "grouping": grouping,
+                    "name": "Vista CI", "type": "list",
+                    "grouping": grouping, "filters": filters,
                 })
                 return v["id"]
         return self._post(f"/list/{list_id}/view", {
-            "name": "Vista CI", "type": "list", "columns": columns, "grouping": grouping,
+            "name": "Vista CI", "type": "list",
+            "columns": columns, "grouping": grouping, "filters": filters,
         })["view"]["id"]
 
     def create_doc(self, workspace_id: str, folder_id: str, name: str) -> str:
