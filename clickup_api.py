@@ -191,7 +191,7 @@ class ClickUpClient:
             if v["name"] == "Vista CI":
                 self._put(f"/view/{v['id']}", {
                     "name": "Vista CI", "type": "list",
-                    "grouping": grouping, "filters": filters,
+                    "columns": columns, "grouping": grouping, "filters": filters,
                 })
                 return v["id"]
         return self._post(f"/list/{list_id}/view", {
