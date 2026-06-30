@@ -23,10 +23,11 @@ def main():
     args = parser.parse_args()
 
     api_key  = os.environ["CLICKUP_API_KEY"]
-    space_id = os.environ["CLICKUP_SPACE_ID"]
+    team_id  = os.environ["CLICKUP_TEAM_ID"]
 
-    client  = ClickUpClient(api_key)
-    folders = client._get(f"/space/{space_id}/folder")["folders"]
+    client   = ClickUpClient(api_key)
+    space_id = client.get_space_by_name(team_id, args.empresa)
+    folders  = client._get(f"/space/{space_id}/folder")["folders"]
 
     prefix = f"PANEL {args.empresa} -"
     target_folders = [
