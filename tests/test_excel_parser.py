@@ -97,3 +97,62 @@ def test_parse_excel_filters_empty_criterios(tmp_path):
 
     tasks = parse_excel(str(xl_path))
     assert tasks[0]["criterios"] == ["Sin anomalías"]
+
+def test_parse_excel_sector_present(tmp_path):
+    import pandas as pd
+    data = {
+        "TIPO DE TAREA": ["CAMPO"],
+        "ÁREA DE CONTROL": ["Operaciones"],
+        "CONTROLES ESPECÍFICOS": ["Arqueo en riñoneras de supervisores"],
+        "COD.\n TAREA": [55],
+        "CRITERIO 0": ["Sin anomalías"],
+        "CRITERIO 1": ["Sobrante"],
+        "CRITERIO 2": [None],
+        "CRITERIO 3": [None],
+        "CRITERIO 4": [None],
+        "CRITERIO 5": [None],
+        "CRITERIO 6": [None],
+        "FRECUENCIA": ["Semanal"],
+        "EMPRESA": ["NEOMARKET SA"],
+        "SUCURSAL": ["BOX MINGA GUAZU"],
+        "SECTOR": ["SALA VENTA"],
+        "RESPONSABLE": [""],
+        "CORREO RESPONSABLE": [""],
+        "METODOLOGÍA ACTUALIZADA 2026": [""],
+        "PREMISAS": [""],
+        "EVIDENCIA": [""],
+    }
+    xl_path = tmp_path / "test.xlsx"
+    pd.DataFrame(data).to_excel(xl_path, index=False)
+
+    tasks = parse_excel(str(xl_path))
+    assert tasks[0]["sector"] == "SALA VENTA"
+
+
+def test_parse_excel_sector_absent_defaults_to_empty_string(tmp_path):
+    import pandas as pd
+    data = {
+        "TIPO DE TAREA": ["ANÁLISIS"],
+        "ÁREA DE CONTROL": ["Finanzas"],
+        "CONTROLES ESPECÍFICOS": ["Conciliación Cuentas Banco"],
+        "COD.\n TAREA": [2],
+        "CRITERIO 0": ["Sin anomalías"],
+        "CRITERIO 1": [None],
+        "CRITERIO 2": [None],
+        "CRITERIO 3": [None],
+        "CRITERIO 4": [None],
+        "CRITERIO 5": [None],
+        "CRITERIO 6": [None],
+        "FRECUENCIA": ["Mensual"],
+        "EMPRESA": ["APOLO IMPORT SA"],
+        "RESPONSABLE": ["CLARA AVEIRO"],
+        "CORREO RESPONSABLE": ["campo8@apolo.com.py"],
+        "METODOLOGÍA ACTUALIZADA 2026": [""],
+        "PREMISAS": [""],
+        "EVIDENCIA": [""],
+    }
+    xl_path = tmp_path / "test.xlsx"
+    pd.DataFrame(data).to_excel(xl_path, index=False)
+
+    tasks = parse_excel(str(xl_path))
+    assert tasks[0]["sector"] == ""
