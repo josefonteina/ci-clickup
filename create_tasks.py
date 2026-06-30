@@ -30,6 +30,8 @@ from clickup_api import ClickUpClient
 from renovar_tareas import (
     CUSTOM_FIELDS_DEF,
     criterios_field_name,
+    evidencia_field_name,
+    _es_sin_anomalias,
     RESULTADO_FIELD_NAME,
     RESULTADO_OPTIONS,
     generate_periods,
@@ -91,7 +93,6 @@ def run(empresa: str, año: int, excel_path: str,
         sucursal: str = None, desde: datetime = None,
         delete_old: bool = True):
     api_key     = os.environ["CLICKUP_API_KEY"]
-    space_id    = os.environ["CLICKUP_SPACE_ID"]
     team_id     = os.environ["CLICKUP_TEAM_ID"]
     admin_email    = os.environ["CLICKUP_ADMIN_EMAIL"]
     watcher_emails = [e.strip() for e in os.environ.get("CLICKUP_WATCHER_EMAILS", admin_email).split(",") if e.strip()]
@@ -118,6 +119,8 @@ def run(empresa: str, año: int, excel_path: str,
     sucursales = _get_sucursales(empresa, excel_path)
     target     = [sucursal] if sucursal else sucursales
 
+    space_id = client.get_space_by_name(team_id, empresa)
+
     for s in target:
         folder_name = f"PANEL {empresa} - {s}"
         print(f"\nObteniendo/creando folder '{folder_name}'...")
@@ -139,10 +142,19 @@ def run(empresa: str, año: int, excel_path: str,
                 fname = criterios_field_name(tarea_def["cod"])
                 print(f"  Creando campo '{fname}' ({len(tarea_def['criterios'])} criterios)...")
                 criterio_id, _ = client.create_labels_field(list_id, fname, tarea_def["criterios"])
+
+            evidencia_field_ids = {}
+            for criterio in tarea_def.get("criterios", []):
+                if _es_sin_anomalias(criterio):
+                    continue
+                fname = evidencia_field_name(criterio)
+                print(f"  Creando campo '{fname}'...")
+                evidencia_field_ids[criterio] = client.create_custom_field(list_id, fname, "number")
+
             print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
             resultado_id = client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
 
-            vista_fields = [field_ids["EVIDENCIA"], resultado_id]
+            vista_fields = list(evidencia_field_ids.values()) + [resultado_id]
             if criterio_id:
                 vista_fields.append(criterio_id)
 
