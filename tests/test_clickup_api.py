@@ -138,3 +138,18 @@ def test_create_list_view_only_contains_builtin_cols(client):
         post_payload = mock_req.call_args_list[1][1]["json"]
         unknown_cols = [f for f in post_payload["columns"]["fields"] if f["field"] not in BUILT_IN]
         assert unknown_cols == []
+
+def test_get_space_by_name_returns_id(client):
+    spaces_data = {"spaces": [
+        {"id": "space_apolo", "name": "APOLO IMPORT SA"},
+        {"id": "space_neo", "name": "NEOMARKET SA"},
+    ]}
+    with patch('requests.Session.request', return_value=mock_response(spaces_data)):
+        space_id = client.get_space_by_name("90171024921", "APOLO IMPORT SA")
+    assert space_id == "space_apolo"
+
+def test_get_space_by_name_raises_when_not_found(client):
+    spaces_data = {"spaces": [{"id": "space_neo", "name": "NEOMARKET SA"}]}
+    with patch('requests.Session.request', return_value=mock_response(spaces_data)):
+        with pytest.raises(ValueError, match="APOLO IMPORT SA"):
+            client.get_space_by_name("90171024921", "APOLO IMPORT SA")

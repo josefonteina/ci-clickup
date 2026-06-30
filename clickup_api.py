@@ -38,6 +38,16 @@ class ClickUpClient:
             for m in data["team"]["members"]
         }
 
+    def get_space_by_name(self, team_id: str, name: str) -> str:
+        spaces = self._get(f"/team/{team_id}/space?archived=false").get("spaces", [])
+        for s in spaces:
+            if s["name"] == name:
+                return s["id"]
+        raise ValueError(
+            f"No se encontró un Space llamado '{name}' en el workspace. "
+            "Creálo manualmente en ClickUp antes de continuar."
+        )
+
     def get_or_create_folder(self, space_id: str, name: str) -> str:
         folders = self._get(f"/space/{space_id}/folder")["folders"]
         for f in folders:
