@@ -167,12 +167,13 @@ class ClickUpClient:
         self._post(f"/checklist/{checklist_id}/checklist_item", {"name": item_name})
 
     def create_list_view(self, list_id: str, custom_field_ids: list = None) -> str:
-        """Creates 'Vista CI' list view. Idempotent: recreates if it already exists.
+        """Creates or updates 'Vista CI' list view with grouping by status.
 
         custom_field_ids is accepted for API compatibility but not applied — ClickUp API v2
         rejects custom field IDs in the columns payload with 400. Custom field columns
         (Resultado, Criterio, Evidencia) must be enabled manually via ClickUp UI.
         """
+        grouping = {"field": "status", "dir": 1, "collapsed": [], "ignore": False}
         columns = {
             "fields": [
                 {"field": "priority",     "hidden": True},
@@ -187,9 +188,12 @@ class ClickUpClient:
         views = self._get(f"/list/{list_id}/view").get("views", [])
         for v in views:
             if v["name"] == "Vista CI":
+                self._put(f"/view/{v['id']}", {
+                    "name": "Vista CI", "type": "list", "grouping": grouping,
+                })
                 return v["id"]
         return self._post(f"/list/{list_id}/view", {
-            "name": "Vista CI", "type": "list", "columns": columns,
+            "name": "Vista CI", "type": "list", "columns": columns, "grouping": grouping,
         })["view"]["id"]
 
     def create_doc(self, workspace_id: str, folder_id: str, name: str) -> str:
