@@ -72,7 +72,7 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
   - Diario → `2026-06-26`
   - Mensual → `Junio 2026`
   - Semestral → `H1 2026`
-- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA (number), COMENTARIOS (text), CRITERIOS T{cod} (labels/multi-select), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
+- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA {CRITERIO} (number, uno por cada criterio excepto "Sin anomalías"), COMENTARIOS (text), CRITERIOS T{cod} (labels/multi-select), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
 - **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
 - **Asignados**: por correo desde columna `CORREO RESPONSABLE` del Excel
 - **Watchers**: todos los emails en `CLICKUP_WATCHER_EMAILS` (separados por coma); si la var no existe, cae a `CLICKUP_ADMIN_EMAIL`
