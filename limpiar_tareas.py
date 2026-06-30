@@ -29,11 +29,12 @@ def main():
     space_id = client.get_space_by_name(team_id, args.empresa)
     folders  = client._get(f"/space/{space_id}/folder")["folders"]
 
-    prefix = f"PANEL {args.empresa} -"
+    def _matches_sucursal(folder_name: str, sucursal: str) -> bool:
+        return folder_name == f"PANEL {sucursal}" or folder_name.endswith(f"- {sucursal}")
+
     target_folders = [
         f for f in folders
-        if f["name"].startswith(prefix)
-        and (args.sucursal is None or f["name"].endswith(f"- {args.sucursal}"))
+        if args.sucursal is None or _matches_sucursal(f["name"], args.sucursal)
     ]
 
     if not target_folders:
