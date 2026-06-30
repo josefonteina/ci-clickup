@@ -31,8 +31,9 @@ python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clicku
 # Conservar listas viejas (no elimina listas existentes)
 python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --keep-old
 
-# Renovación manual desde una fecha (normalmente lo hace GitHub Actions)
-python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-22
+# Renovación manual de una fecha específica (backfill puntual)
+python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-30
+# ADVERTENCIA: omitir --desde escanea desde 01/01/año y crea todos los períodos faltantes del año
 
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
 python limpiar_tareas.py --empresa "APOLO IMPORT SA"
@@ -94,6 +95,15 @@ a las **6:00 AM Paraguay (UTC-4 = 10:00 UTC)** sin depender de que la PC esté e
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
 - Trigger automático: cron `0 10 * * *`
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
+- Empresas cubiertas: APOLO IMPORT SA y NEOMARKET SA
+- Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
+
+### Quirks del cron de GitHub Actions
+- Primer run tras agregar o modificar el cron puede demorar hasta 24h — GitHub tarda en descubrir el schedule
+- Cambiar la expresión cron resetea el reloj de descubrimiento (cuenta como workflow nuevo)
+- El horario es best-effort: puede demorar minutos o horas bajo alta carga
+- Si Actions está deshabilitado: Settings → Actions → General → "Allow all actions and reusable workflows"
+- Si se salta un día, correr manualmente desde la UI o con `renovar_diario.bat`
 
 ### Secrets requeridos en GitHub (Settings → Secrets → Actions)
 
@@ -151,6 +161,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 
 ## Quirks conocidos de la API ClickUp v2
 
+- `--anio` usa ASCII (no `--año`) — `ñ` falla en Windows cmd.exe por codificación CP850/CP437
 - `create_list`: payload solo con `statuses`, NO incluir `status` (conflicto → 400)
 - `create_custom_field`: respuesta es `{"field": {"id": "..."}}`, no `{"id": "..."}`
 - `add_checklist_item`: endpoint es `/checklist/{id}/checklist_item` (sin prefijo `/task/{id}`)
