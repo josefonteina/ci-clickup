@@ -443,8 +443,79 @@ git commit -m "docs: actualizar CLAUDE.md - Resultado, filtro de criterios y hor
 
 ---
 
+## Task 5: `parse_checklist_item` acepta números con separador de miles
+
+**Contexto (descubierto en vivo durante el Task 4):** auditores reales ya están editando el sufijo de evidencia con formato paraguayo de miles (ej. `"Sobrante — Evidencia: 5.400"` = 5.400 unidades, no `5` ni `4`). El regex actual `r"^(.*) — Evidencia: (\d+)$"` solo acepta `\d+` (enteros sin puntos), así que no matchea, y esas filas terminan con el sufijo `"— Evidencia: 5.400"` pegado al texto del criterio y la columna `Evidencia` vacía — confirmado contra datos reales de NEOMARKET SA (Tarea 55, Tarea 65).
+
+**Files:**
+- Modify: `exportar_tareas.py`
+- Test: `tests/test_exportar_tareas.py`
+
+**Interfaces:**
+- Consumes: nada nuevo.
+- Produces: nada nuevo — `parse_checklist_item(item_name: str) -> tuple` mantiene su firma, solo cambia qué acepta como número.
+
+- [ ] **Step 1: Escribir los tests que fallan**
+
+Agregar al final de `tests/test_exportar_tareas.py`:
+
+```python
+def test_parse_checklist_item_with_thousands_separator():
+    assert parse_checklist_item("Sobrante — Evidencia: 5.400") == ("Sobrante", "5.400")
+
+
+def test_parse_checklist_item_with_larger_thousands_separator():
+    assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100.000")
+```
+
+- [ ] **Step 2: Correr los tests para confirmar que fallan**
+
+Run: `python -m pytest tests/test_exportar_tareas.py -v -k thousands_separator`
+Expected: 2 `FAIL` — con el regex actual, `"Sobrante — Evidencia: 5.400"` no matchea `\d+$` (el `.` no es dígito), así que cae al fallback y devuelve `("Sobrante — Evidencia: 5.400", None)` en vez de `("Sobrante", "5.400")`.
+
+- [ ] **Step 3: Aceptar dígitos y puntos en el número**
+
+En `exportar_tareas.py`, la línea actual (línea 18):
+
+```python
+    m = re.match(r"^(.*) — Evidencia: (\d+)$", item_name)
+```
+
+pasa a:
+
+```python
+    m = re.match(r"^(.*) — Evidencia: ([\d.]+)$", item_name)
+```
+
+(El valor capturado se deja tal cual, con los puntos incluidos — no se normaliza a un entero. `checklist_item_text` en `renovar_tareas.py`, que genera el sufijo `"— Evidencia: 0"` al crear cada tarea, no cambia — este ajuste solo amplía qué puede *leer* el export, no lo que el sistema escribe por defecto.)
+
+- [ ] **Step 4: Correr toda la suite para confirmar que pasa y no hay regresión**
+
+Run: `python -m pytest tests/ -v`
+Expected: `62 passed, 1 failed` (60 tras el Task 3 + 2 nuevos; el único fallo sigue siendo el pre-existente `test_create_list_view_returns_existing_id_without_recreating`)
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add exportar_tareas.py tests/test_exportar_tareas.py
+git commit -m "fix: parse_checklist_item acepta evidencia con separador de miles (formato paraguayo)"
+```
+
+- [ ] **Step 6: Re-correr el export real y confirmar contra los datos que motivaron este task**
+
+Run: `python exportar_tareas.py --excel ci_clickup.xlsx`
+
+Run: `python -c "
+import pandas as pd
+df = pd.read_csv('reporte_ci_2026-07-01.csv', encoding='utf-8-sig')
+fila = df[(df['Cod. Tarea'] == 65) & (df['Empresa'] == 'NEOMARKET SA')]
+print(fila[['Criterio 1', 'Evidencia 1', 'Criterio 2', 'Evidencia 2']].to_string())
+"`
+
+Expected: `Criterio 1`/`Criterio 2` muestran solo el nombre del criterio (`Sobrante`, `Faltante`), sin el sufijo `"— Evidencia: ..."` pegado; `Evidencia 1`/`Evidencia 2` muestran `5.400`/`10.800` (o los valores reales presentes en ese momento) en vez de estar vacíos.
+
 ## Self-Review
 
-- **Cobertura del spec:** Cambio 1 (Resultado decodifica dropdown) → Task 1. Cambio 2 (solo criterios cumplidos, renumerados) → Task 2. Cambio 3 (horario Paraguay) → Task 3. Testing (helpers + fixture actualizado) → Tasks 1-3. Verificación real y fuera de alcance (sin cambios al tipo de campo, sin columna "cumplido" visible, sin zoneinfo) → Task 4 y ningún task los contradice.
+- **Cobertura del spec:** Cambio 1 (Resultado decodifica dropdown) → Task 1. Cambio 2 (solo criterios cumplidos, renumerados) → Task 2. Cambio 3 (horario Paraguay) → Task 3. Testing (helpers + fixture actualizado) → Tasks 1-3. Verificación real y fuera de alcance (sin cambios al tipo de campo, sin columna "cumplido" visible, sin zoneinfo) → Task 4 y ningún task los contradice. Task 5 no estaba en el spec original — se agregó tras un hallazgo real durante el Task 4 (formato de miles paraguayo rompía el parseo de evidencia), aprobado explícitamente por el usuario antes de agregarlo.
 - **Placeholders:** ninguno — todos los steps tienen código completo y comandos exactos. El Step 4 del Task 3 tiene un cálculo intermedio anotado explícitamente para que el implementador confirme el número exacto en pantalla en vez de adivinarlo.
 - **Consistencia de tipos/firmas:** `_dropdown_option_name(field: dict) -> str` (Task 1) no se reutiliza en tasks posteriores, consistente con su alcance. `_format_epoch_ms` mantiene la firma `(ms_str) -> str` entre su uso en `task_to_row` (sin cambios en ningún task) y el Task 3 que solo cambia su cuerpo. El fixture `_tarea_55_fixture()` se edita incrementalmente por 3 tasks distintos sin colisión: Task 1 toca solo el campo `RESULTADO`, Task 2 toca solo los items del checklist, Task 3 no toca el fixture (solo las aserciones de fecha, ya fijadas por Tasks 1-2 en otras líneas).
