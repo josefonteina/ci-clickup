@@ -40,6 +40,10 @@ MONTHS_ES = {
     9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
 }
 
+# Prefijo numerico fuerza el orden alfabetico de ClickUp a mostrar los campos
+# en este orden (ver CLAUDE.md). Prefijos de un solo digito: si se llega a un
+# 7mo campo (10+), hay que usar cero-padding ("01", "02", ...) o "10" se
+# ordena entre "1" y "2", no al final.
 CUSTOM_FIELDS_DEF = [
     ("4 TIPO DE TAREA",   "short_text"),
     ("1 AREA DE CONTROL", "short_text"),
