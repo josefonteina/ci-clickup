@@ -1,4 +1,4 @@
-from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name
+from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -29,3 +29,82 @@ def test_parse_task_name_simple():
 def test_parse_task_name_with_internal_hyphen_in_nombre():
     result = parse_task_name("Tarea 2: Conciliación Banco-Efectivo - Enero 2026")
     assert result == ("2", "Conciliación Banco-Efectivo", "Enero 2026")
+
+
+def _tarea_55_fixture():
+    return {
+        "id": "86e23vp5v",
+        "name": "Tarea 55: Arqueo en riñoneras de supervisores - Semana 26 2026",
+        "status": {"status": "pendiente", "color": "#d3d3d3", "type": "open", "orderindex": 0},
+        "date_created": "1782910181871",
+        "date_updated": "1782910185939",
+        "date_closed": None,
+        "start_date": "1782086400000",
+        "due_date": "1782691199000",
+        "assignees": [
+            {"id": 101242559, "username": "José Fonteina", "email": "controlinternoauditorcampo9@apolo.com.py"},
+        ],
+        "custom_fields": [
+            {"id": "f1", "name": "AREA DE CONTROL", "type": "short_text", "value": "Finanzas"},
+            {"id": "f2", "name": "COD. TAREA", "type": "number", "value": "55"},
+            {"id": "f3", "name": "COMENTARIOS", "type": "text"},
+            {"id": "f4", "name": "FRECUENCIA", "type": "short_text", "value": "Semanal"},
+            {"id": "f5", "name": "RESULTADO", "type": "drop_down"},
+            {"id": "f6", "name": "TIPO DE TAREA", "type": "short_text", "value": "CAMPO"},
+        ],
+        "checklists": [
+            {
+                "id": "chk1", "name": "CRITERIOS",
+                "items": [
+                    {"id": "i1", "name": "Faltante — Evidencia: 0"},
+                    {"id": "i2", "name": "Incumplimiento de procedimientos — Evidencia: 0"},
+                    {"id": "i3", "name": "Sobrante — Evidencia: 0"},
+                    {"id": "i4", "name": "Sin anomalías"},
+                ],
+            }
+        ],
+    }
+
+
+def test_task_to_row_extracts_fields_and_expands_checklist():
+    row = task_to_row(_tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+
+    assert row["Empresa"] == "NEOMARKET SA"
+    assert row["Sucursal"] == "BOX SAN JOSE"
+    assert row["Sector/Lista"] == "SALA VENTA"
+    assert row["Cod. Tarea"] == "55"
+    assert row["Nombre"] == "Arqueo en riñoneras de supervisores"
+    assert row["Periodo"] == "Semana 26 2026"
+    assert row["Tipo de Tarea"] == "CAMPO"
+    assert row["Área de Control"] == "Finanzas"
+    assert row["Frecuencia"] == "Semanal"
+    assert row["Resultado"] == ""
+    assert row["Comentarios"] == ""
+    assert row["Responsable(s)"] == "controlinternoauditorcampo9@apolo.com.py"
+    assert row["Status"] == "pendiente"
+    assert row["Fecha Inicio"] == "2026-06-22 00:00"
+    assert row["Fecha Vencimiento"] == "2026-06-28 23:59"
+    assert row["Fecha Actualización/Cierre"] == "2026-07-01 12:49"
+    assert row["Criterio 1"] == "Faltante"
+    assert row["Evidencia 1"] == "0"
+    assert row["Criterio 2"] == "Incumplimiento de procedimientos"
+    assert row["Evidencia 2"] == "0"
+    assert row["Criterio 3"] == "Sobrante"
+    assert row["Evidencia 3"] == "0"
+    assert row["Criterio 4"] == "Sin anomalías"
+    assert row["Evidencia 4"] == ""
+
+
+def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
+    task = _tarea_55_fixture()
+    task["checklists"] = []
+    row = task_to_row(task, empresa="APOLO IMPORT SA", sucursal="CDE", list_name="Tarea 55: Arqueo en riñoneras de supervisores")
+    assert "Criterio 1" not in row
+    assert "Evidencia 1" not in row
+
+
+def test_task_to_row_without_assignees_gives_empty_responsable():
+    task = _tarea_55_fixture()
+    task["assignees"] = []
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+    assert row["Responsable(s)"] == ""
