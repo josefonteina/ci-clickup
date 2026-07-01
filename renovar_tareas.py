@@ -284,6 +284,10 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
                 custom_fields=cf_values,
                 description=description,
             )
+            if t.get("criterios"):
+                checklist_id = client.create_checklist(task_id, "CRITERIOS")
+                for criterio in t["criterios"]:
+                    client.add_checklist_item(task_id, checklist_id, checklist_item_text(criterio))
             for wid in watcher_ids:
                 client.add_watcher(task_id, wid)
             print(f"  [OK] {task_name}")
