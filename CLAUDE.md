@@ -71,7 +71,8 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
   - Diario → `2026-06-26`
   - Mensual → `Junio 2026`
   - Semestral → `H1 2026`
-- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, EVIDENCIA {CRITERIO} (number, uno por cada criterio excepto "Sin anomalías"), COMENTARIOS (text), CRITERIOS T{cod} (labels/multi-select), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
+- **Campos personalizados**: TIPO DE TAREA, ÁREA DE CONTROL, COD. TAREA, FRECUENCIA, COMENTARIOS (text), RESULTADO (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS)
+- **Checklist "CRITERIOS"**: un item por criterio del Excel, creado por tarea de ClickUp (no por lista) — cada item es `{CRITERIO} — Evidencia: 0` (el auditor tilda el check si hubo anomalía y edita el número al final del texto con la cantidad de evidencia revisada), salvo el criterio "Sin anomalías" que no lleva sufijo de evidencia.
 - **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
 - **Asignados**: por correo desde columna `CORREO RESPONSABLE` del Excel
 - **Watchers**: todos los emails en `CLICKUP_WATCHER_EMAILS` (separados por coma); si la var no existe, cae a `CLICKUP_ADMIN_EMAIL`
@@ -83,9 +84,8 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
 Cuando el Excel trae columna `SECTOR` para una fila, la jerarquía cambia: en vez de una lista por tarea, varias definiciones de tarea que comparten sector quedan en una sola lista nombrada como el sector (ej. `SALA VENTA` agrupa Tarea 55, 65 y 130). El folder pasa a ser `PANEL {SUCURSAL}` (sin prefijo de empresa). Decisión 100% por datos (`tarea_def["sector"]` no vacío), nunca por nombre de empresa — si APOLO IMPORT SA agregara SECTOR a su Excel, se agruparía igual sin tocar código.
 
 Dentro de una lista compartida:
-- Los 5 campos genéricos (`TIPO DE TAREA`, `ÁREA DE CONTROL`, `COD. TAREA`, `FRECUENCIA`, `COMENTARIOS`) y `RESULTADO` se crean una sola vez y los usa cualquier tarea de la lista (cada tarea de ClickUp carga su propio valor).
-- `CRITERIOS T{cod}` es un campo por tarea (no choca entre tareas del mismo sector).
-- `EVIDENCIA {CRITERIO}` se comparte entre tareas del sector si tienen un criterio con el mismo texto (ej. "Sobrante" en Tarea 55 y 65) — mismo campo, valores independientes por tarea de ClickUp.
+- Los 5 campos genéricos (`TIPO DE TAREA`, `ÁREA DE CONTROL`, `COD. TAREA`, `FRECUENCIA`, `COMENTARIOS`) y `RESULTADO` se crean una sola vez y los usa cualquier tarea de la lista (cada tarea de ClickUp carga su propio valor) — son igualmente relevantes para cualquier tarea, no generan clutter cruzado.
+- Los criterios y la evidencia por criterio **no** son campos de Lista — ClickUp no tiene ningún campo (ni siquiera de tipo number) cuya visibilidad se pueda acotar a una sola tarea dentro de una lista compartida; cualquier campo creado en la lista aparece en el detalle de todas sus tareas. Por eso viven en un checklist creado por tarea (ver arriba, "Checklist CRITERIOS") — los checklists de ClickUp son exclusivos de la tarea que los contiene, nunca se filtran a tareas hermanas de la misma lista. Antes de 2026-07-01 existían como campos de Lista (`CRITERIOS T{cod}` labels + `EVIDENCIA {CRITERIO}` number) y causaban que cada tarea mostrara también los criterios/evidencia de sus tareas hermanas de sector.
 
 Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `list_name_for` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
 
