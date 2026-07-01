@@ -136,6 +136,7 @@ def export(excel_path: str, output_path: str = None) -> str:
 
     all_tasks = parse_excel(excel_path)
     empresas = sorted(set(t["empresa"] for t in all_tasks if t.get("empresa")))
+    excel_lookup = {(t["empresa"], t["cod"]): t for t in all_tasks}
 
     rows = []
     for empresa in empresas:
@@ -149,7 +150,7 @@ def export(excel_path: str, output_path: str = None) -> str:
                 for task_ref in task_refs:
                     try:
                         task = client.get_task_detail(task_ref["id"])
-                        rows.append(task_to_row(task, empresa, sucursal, lst["name"]))
+                        rows.append(task_to_row(task, empresa, sucursal, lst["name"], excel_lookup))
                     except Exception as e:
                         print(f"    [WARN] {task_ref.get('name')}: {e}")
                         continue
