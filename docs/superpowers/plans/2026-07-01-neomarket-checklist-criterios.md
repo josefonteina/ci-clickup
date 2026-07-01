@@ -282,7 +282,7 @@ def _setup_infra(client, space_id, empresa, sucursal, group: list[dict]) -> tupl
 - [ ] **Step 5: Correr toda la suite para confirmar que no hay regresión**
 
 Run: `python -m pytest tests/ -v`
-Expected: `34 passed, 1 failed` (37 - 3 tests eliminados de `evidencia_field_name` = 34; el mismo fallo pre-existente de Global Constraints)
+Expected: `37 passed, 1 failed` (40 tras el Task 1 - 3 tests eliminados de `evidencia_field_name` = 37; el mismo fallo pre-existente de Global Constraints)
 
 - [ ] **Step 6: Commit**
 
@@ -392,7 +392,7 @@ pasa a:
 - [ ] **Step 3: Correr toda la suite para confirmar que no hay regresión**
 
 Run: `python -m pytest tests/ -v`
-Expected: `34 passed, 1 failed` (mismo resultado que al final del Task 3 — `create_tasks.py` no tiene tests propios, así que el conteo no cambia)
+Expected: `37 passed, 1 failed` (mismo resultado que al final del Task 3 — `create_tasks.py` no tiene tests propios, así que el conteo no cambia; nota: una versión anterior de este plan decía "34 passed" por un error aritmético que no contaba los 3 tests de `checklist_item_text` agregados en el Task 1)
 
 - [ ] **Step 4: Verificar que el módulo importa sin errores**
 
