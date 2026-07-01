@@ -1,4 +1,4 @@
-from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell
+from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -49,7 +49,14 @@ def _tarea_55_fixture():
             {"id": "f2", "name": "COD. TAREA", "type": "number", "value": "55"},
             {"id": "f3", "name": "COMENTARIOS", "type": "text"},
             {"id": "f4", "name": "FRECUENCIA", "type": "short_text", "value": "Semanal"},
-            {"id": "f5", "name": "RESULTADO", "type": "drop_down"},
+            {
+                "id": "f5", "name": "RESULTADO", "type": "drop_down",
+                "type_config": {"options": [
+                    {"name": "SIN ANOMALÍAS", "orderindex": 0},
+                    {"name": "CON ANOMALÍAS", "orderindex": 1},
+                ]},
+                "value": 1,
+            },
             {"id": "f6", "name": "TIPO DE TAREA", "type": "short_text", "value": "CAMPO"},
         ],
         "checklists": [
@@ -78,7 +85,7 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert row["Tipo de Tarea"] == "CAMPO"
     assert row["Área de Control"] == "Finanzas"
     assert row["Frecuencia"] == "Semanal"
-    assert row["Resultado"] == ""
+    assert row["Resultado"] == "CON ANOMALÍAS"
     assert row["Comentarios"] == ""
     assert row["Responsable(s)"] == "controlinternoauditorcampo9@apolo.com.py"
     assert row["Status"] == "pendiente"
@@ -129,3 +136,32 @@ def test_sanitize_cell_leaves_non_string_values_unchanged():
     assert _sanitize_cell(3.14) == 3.14
     import math
     assert math.isnan(_sanitize_cell(float("nan")))
+
+
+def test_dropdown_option_name_returns_matching_option():
+    field = {
+        "name": "RESULTADO", "type": "drop_down",
+        "type_config": {"options": [
+            {"name": "SIN ANOMALÍAS", "orderindex": 0},
+            {"name": "CON ANOMALÍAS", "orderindex": 1},
+        ]},
+        "value": 1,
+    }
+    assert _dropdown_option_name(field) == "CON ANOMALÍAS"
+
+
+def test_dropdown_option_name_returns_empty_when_value_unset():
+    field = {
+        "name": "RESULTADO", "type": "drop_down",
+        "type_config": {"options": [{"name": "SIN ANOMALÍAS", "orderindex": 0}]},
+    }
+    assert _dropdown_option_name(field) == ""
+
+
+def test_dropdown_option_name_returns_empty_when_value_has_no_matching_option():
+    field = {
+        "name": "RESULTADO", "type": "drop_down",
+        "type_config": {"options": [{"name": "SIN ANOMALÍAS", "orderindex": 0}]},
+        "value": 5,
+    }
+    assert _dropdown_option_name(field) == ""

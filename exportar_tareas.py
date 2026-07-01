@@ -47,10 +47,21 @@ def _custom_field_value(task: dict, field_name: str) -> str:
     return ""
 
 
+def _dropdown_option_name(field: dict) -> str:
+    value = field.get("value")
+    if value is None:
+        return ""
+    for opt in field.get("type_config", {}).get("options", []):
+        if opt.get("orderindex") == value:
+            return opt.get("name", "")
+    return ""
+
+
 def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str) -> dict:
     cod, nombre, periodo = parse_task_name(task["name"])
     emails = [a["email"] for a in task.get("assignees", []) if a.get("email")]
     fecha_actualizacion_cierre = _format_epoch_ms(task.get("date_closed") or task.get("date_updated"))
+    resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "RESULTADO"), None)
 
     row = {
         "Empresa": empresa,
@@ -62,7 +73,7 @@ def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str) -> dict
         "Tipo de Tarea": _custom_field_value(task, "TIPO DE TAREA"),
         "Área de Control": _custom_field_value(task, "AREA DE CONTROL"),
         "Frecuencia": _custom_field_value(task, "FRECUENCIA"),
-        "Resultado": _custom_field_value(task, "RESULTADO"),
+        "Resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
         "Comentarios": _custom_field_value(task, "COMENTARIOS"),
         "Responsable(s)": ", ".join(emails),
         "Status": task.get("status", {}).get("status", ""),
