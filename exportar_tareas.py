@@ -54,7 +54,7 @@ def _dropdown_option_name(field: dict) -> str:
     if value is None:
         return ""
     for opt in field.get("type_config", {}).get("options", []):
-        if opt.get("orderindex") == value:
+        if str(opt.get("orderindex")) == str(value):
             return opt.get("name", "")
     return ""
 
