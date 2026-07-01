@@ -1,17 +1,4 @@
-from renovar_tareas import checklist_item_text, evidencia_field_name, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
-
-
-def test_evidencia_field_name_simple_criterio():
-    assert evidencia_field_name("Faltante") == "EVIDENCIA FALTANTE"
-
-
-def test_evidencia_field_name_collapses_newline():
-    criterio = "Diferencia entre Declaración vs sistema\nMonto Gs."
-    assert evidencia_field_name(criterio) == "EVIDENCIA DIFERENCIA ENTRE DECLARACIÓN VS SISTEMA MONTO GS."
-
-
-def test_evidencia_field_name_collapses_multiple_spaces():
-    assert evidencia_field_name("Sobrante   de   caja") == "EVIDENCIA SOBRANTE DE CAJA"
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
 
 
 def test_es_sin_anomalias_exact_match():

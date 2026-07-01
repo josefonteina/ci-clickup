@@ -52,15 +52,6 @@ RESULTADO_FIELD_NAME = "RESULTADO"
 RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
 
-def criterios_field_name(cod) -> str:
-    return f"CRITERIOS T{cod}"
-
-
-def evidencia_field_name(criterio: str) -> str:
-    normalizado = " ".join(criterio.upper().split())
-    return f"EVIDENCIA {normalizado}"
-
-
 def _es_sin_anomalias(criterio: str) -> bool:
     return " ".join(criterio.strip().lower().split()) == "sin anomalías"
 
@@ -315,14 +306,6 @@ def _setup_infra(client, space_id, empresa, sucursal, group: list[dict]) -> tupl
     field_ids = {}
     for fname, ftype in CUSTOM_FIELDS_DEF:
         field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
-
-    for tarea_def in group:
-        if tarea_def.get("criterios"):
-            client.create_labels_field(list_id, criterios_field_name(tarea_def["cod"]), tarea_def["criterios"])
-        for criterio in tarea_def.get("criterios", []):
-            if _es_sin_anomalias(criterio):
-                continue
-            client.create_custom_field(list_id, evidencia_field_name(criterio), "number")
 
     client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
     client.create_list_view(list_id)
