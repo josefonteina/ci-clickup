@@ -29,9 +29,6 @@ from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import (
     CUSTOM_FIELDS_DEF,
-    criterios_field_name,
-    evidencia_field_name,
-    _es_sin_anomalias,
     _group_by_list,
     folder_name_for,
     list_name_for,
@@ -143,26 +140,11 @@ def run(empresa: str, año: int, excel_path: str,
             for fname, ftype in CUSTOM_FIELDS_DEF:
                 field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
 
-            vista_fields = []
-            for tarea_def in group:
-                if tarea_def.get("criterios"):
-                    fname = criterios_field_name(tarea_def["cod"])
-                    print(f"  Creando campo '{fname}' ({len(tarea_def['criterios'])} criterios)...")
-                    criterio_id, _ = client.create_labels_field(list_id, fname, tarea_def["criterios"])
-                    vista_fields.append(criterio_id)
-                for criterio in tarea_def.get("criterios", []):
-                    if _es_sin_anomalias(criterio):
-                        continue
-                    fname = evidencia_field_name(criterio)
-                    print(f"  Creando campo '{fname}'...")
-                    vista_fields.append(client.create_custom_field(list_id, fname, "number"))
-
             print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
             resultado_id = client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
-            vista_fields.append(resultado_id)
 
             print("  Creando/actualizando vista 'Vista CI'...")
-            client.create_list_view(list_id, custom_field_ids=vista_fields)
+            client.create_list_view(list_id, custom_field_ids=[resultado_id])
 
             for tarea_def in group:
                 print("  Creando tareas por periodo...")
