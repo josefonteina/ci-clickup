@@ -181,8 +181,8 @@ def test_format_epoch_ms_uses_paraguay_offset_not_utc():
 
 
 def test_parse_checklist_item_with_thousands_separator():
-    assert parse_checklist_item("Sobrante — Evidencia: 5.400") == ("Sobrante", "5.400")
+    assert parse_checklist_item("Sobrante — Evidencia: 5.400") == ("Sobrante", "5400")
 
 
 def test_parse_checklist_item_with_larger_thousands_separator():
-    assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100.000")
+    assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100000")
