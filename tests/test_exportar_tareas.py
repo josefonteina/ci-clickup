@@ -1,4 +1,4 @@
-from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name
+from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -89,9 +89,9 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert row["Comentarios"] == ""
     assert row["Responsable(s)"] == "controlinternoauditorcampo9@apolo.com.py"
     assert row["Status"] == "pendiente"
-    assert row["Fecha Inicio"] == "2026-06-22 00:00"
-    assert row["Fecha Vencimiento"] == "2026-06-28 23:59"
-    assert row["Fecha Actualización/Cierre"] == "2026-07-01 12:49"
+    assert row["Fecha Inicio"] == "2026-06-21 20:00"
+    assert row["Fecha Vencimiento"] == "2026-06-28 19:59"
+    assert row["Fecha Actualización/Cierre"] == "2026-07-01 08:49"
     assert row["Criterio 1"] == "Incumplimiento de procedimientos"
     assert row["Evidencia 1"] == "0"
     assert row["Criterio 2"] == "Sin anomalías"
@@ -174,3 +174,7 @@ def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
     row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
     assert "Criterio 1" not in row
     assert "Evidencia 1" not in row
+
+
+def test_format_epoch_ms_uses_paraguay_offset_not_utc():
+    assert _format_epoch_ms("1782086400000") == "2026-06-21 20:00"

@@ -9,7 +9,9 @@ Uso:
 """
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+PARAGUAY_TZ = timezone(timedelta(hours=-4))
 
 
 def parse_checklist_item(item_name: str) -> tuple:
@@ -37,7 +39,7 @@ def parse_task_name(name: str) -> tuple:
 def _format_epoch_ms(ms_str) -> str:
     if not ms_str:
         return ""
-    return datetime.fromtimestamp(int(ms_str) / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+    return datetime.fromtimestamp(int(ms_str) / 1000, tz=PARAGUAY_TZ).strftime("%Y-%m-%d %H:%M")
 
 
 def _custom_field_value(task: dict, field_name: str) -> str:
