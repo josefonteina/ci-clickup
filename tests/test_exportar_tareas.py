@@ -45,19 +45,15 @@ def _tarea_55_fixture():
             {"id": 101242559, "username": "José Fonteina", "email": "controlinternoauditorcampo9@apolo.com.py"},
         ],
         "custom_fields": [
-            {"id": "f1", "name": "AREA DE CONTROL", "type": "short_text", "value": "Finanzas"},
-            {"id": "f2", "name": "COD. TAREA", "type": "number", "value": "55"},
-            {"id": "f3", "name": "COMENTARIOS", "type": "text"},
-            {"id": "f4", "name": "FRECUENCIA", "type": "short_text", "value": "Semanal"},
+            {"id": "f3", "name": "6 COMENTARIOS", "type": "text"},
             {
-                "id": "f5", "name": "RESULTADO", "type": "drop_down",
+                "id": "f5", "name": "5 RESULTADO", "type": "drop_down",
                 "type_config": {"options": [
                     {"name": "SIN ANOMALÍAS", "orderindex": 0},
                     {"name": "CON ANOMALÍAS", "orderindex": 1},
                 ]},
                 "value": 1,
             },
-            {"id": "f6", "name": "TIPO DE TAREA", "type": "short_text", "value": "CAMPO"},
         ],
         "checklists": [
             {
@@ -73,8 +69,17 @@ def _tarea_55_fixture():
     }
 
 
+def _excel_lookup_fixture():
+    return {
+        ("NEOMARKET SA", 55): {"tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Semanal"},
+    }
+
+
 def test_task_to_row_extracts_fields_and_expands_checklist():
-    row = task_to_row(_tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+    row = task_to_row(
+        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA",
+        excel_lookup=_excel_lookup_fixture(),
+    )
 
     assert row["Empresa"] == "NEOMARKET SA"
     assert row["Sucursal"] == "BOX SAN JOSE"
@@ -102,10 +107,20 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert "Evidencia 4" not in row
 
 
+def test_task_to_row_missing_excel_lookup_leaves_fixed_fields_blank():
+    row = task_to_row(
+        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA",
+        excel_lookup={},
+    )
+    assert row["Tipo de Tarea"] == ""
+    assert row["Área de Control"] == ""
+    assert row["Frecuencia"] == ""
+
+
 def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
     task = _tarea_55_fixture()
     task["checklists"] = []
-    row = task_to_row(task, empresa="APOLO IMPORT SA", sucursal="CDE", list_name="Tarea 55: Arqueo en riñoneras de supervisores")
+    row = task_to_row(task, empresa="APOLO IMPORT SA", sucursal="CDE", list_name="Tarea 55: Arqueo en riñoneras de supervisores", excel_lookup=_excel_lookup_fixture())
     assert "Criterio 1" not in row
     assert "Evidencia 1" not in row
 
@@ -113,7 +128,7 @@ def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
 def test_task_to_row_without_assignees_gives_empty_responsable():
     task = _tarea_55_fixture()
     task["assignees"] = []
-    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
     assert row["Responsable(s)"] == ""
 
 
@@ -171,7 +186,7 @@ def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
     task = _tarea_55_fixture()
     for item in task["checklists"][0]["items"]:
         item["resolved"] = False
-    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
     assert "Criterio 1" not in row
     assert "Evidencia 1" not in row
 
