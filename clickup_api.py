@@ -1,3 +1,4 @@
+import time
 import requests
 
 STATUSES = [
@@ -17,9 +18,13 @@ class ClickUpClient:
         })
 
     def _get(self, path: str) -> dict:
-        r = self.session.request("GET", f"{self.BASE}{path}")
-        r.raise_for_status()
-        return r.json()
+        for attempt in range(3):
+            r = self.session.request("GET", f"{self.BASE}{path}")
+            if r.status_code == 429 and attempt < 2:
+                time.sleep(2 ** attempt)
+                continue
+            r.raise_for_status()
+            return r.json()
 
     def _post(self, path: str, json: dict) -> dict:
         r = self.session.request("POST", f"{self.BASE}{path}", json=json)
@@ -48,15 +53,21 @@ class ClickUpClient:
             "Creálo manualmente en ClickUp antes de continuar."
         )
 
+    def get_folders(self, space_id: str) -> list:
+        return self._get(f"/space/{space_id}/folder")["folders"]
+
+    def get_lists(self, folder_id: str) -> list:
+        return self._get(f"/folder/{folder_id}/list").get("lists", [])
+
     def get_or_create_folder(self, space_id: str, name: str) -> str:
-        folders = self._get(f"/space/{space_id}/folder")["folders"]
+        folders = self.get_folders(space_id)
         for f in folders:
             if f["name"] == name:
                 return f["id"]
         return self._post(f"/space/{space_id}/folder", {"name": name})["id"]
 
     def create_list(self, folder_id: str, name: str) -> str:
-        lists = self._get(f"/folder/{folder_id}/list").get("lists", [])
+        lists = self.get_lists(folder_id)
         for l in lists:
             if l["name"] == name:
                 return l["id"]
@@ -156,6 +167,9 @@ class ClickUpClient:
                 break
             page += 1
         return tasks
+
+    def get_task_detail(self, task_id: str) -> dict:
+        return self._get(f"/task/{task_id}")
 
     def update_list_statuses(self, list_id: str) -> None:
         self._put(f"/list/{list_id}", {"statuses": STATUSES, "override_statuses": True})

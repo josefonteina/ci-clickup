@@ -1,4 +1,5 @@
 import pytest
+import requests
 from unittest.mock import patch, MagicMock
 from clickup_api import ClickUpClient
 
@@ -153,3 +154,47 @@ def test_get_space_by_name_raises_when_not_found(client):
     with patch('requests.Session.request', return_value=mock_response(spaces_data)):
         with pytest.raises(ValueError, match="APOLO IMPORT SA"):
             client.get_space_by_name("90171024921", "APOLO IMPORT SA")
+
+
+def test_get_retries_on_429_then_succeeds(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({"folders": []})
+    with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
+        result = client.get_folders("space_1")
+    assert result == []
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_get_raises_after_exhausting_retries_on_429(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    always_429 = MagicMock()
+    always_429.status_code = 429
+    always_429.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    with patch('requests.Session.request', return_value=always_429) as mock_req:
+        with pytest.raises(requests.exceptions.HTTPError):
+            client.get_folders("space_1")
+    assert len(mock_req.call_args_list) == 3
+
+
+def test_get_folders_returns_list(client):
+    data = {"folders": [{"id": "f1", "name": "PANEL BOX MINGA GUAZU"}]}
+    with patch('requests.Session.request', return_value=mock_response(data)):
+        folders = client.get_folders("space_1")
+    assert folders == [{"id": "f1", "name": "PANEL BOX MINGA GUAZU"}]
+
+
+def test_get_lists_returns_list(client):
+    data = {"lists": [{"id": "l1", "name": "SALA VENTA"}]}
+    with patch('requests.Session.request', return_value=mock_response(data)):
+        lists = client.get_lists("folder_1")
+    assert lists == [{"id": "l1", "name": "SALA VENTA"}]
+
+
+def test_get_task_detail_returns_raw_task(client):
+    data = {"id": "task_1", "name": "Tarea 55: X - Semana 26 2026", "custom_fields": []}
+    with patch('requests.Session.request', return_value=mock_response(data)):
+        task = client.get_task_detail("task_1")
+    assert task == data
