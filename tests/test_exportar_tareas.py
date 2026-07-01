@@ -63,10 +63,10 @@ def _tarea_55_fixture():
             {
                 "id": "chk1", "name": "CRITERIOS",
                 "items": [
-                    {"id": "i1", "name": "Faltante — Evidencia: 0"},
-                    {"id": "i2", "name": "Incumplimiento de procedimientos — Evidencia: 0"},
-                    {"id": "i3", "name": "Sobrante — Evidencia: 0"},
-                    {"id": "i4", "name": "Sin anomalías"},
+                    {"id": "i1", "name": "Faltante — Evidencia: 0", "resolved": False},
+                    {"id": "i2", "name": "Incumplimiento de procedimientos — Evidencia: 0", "resolved": True},
+                    {"id": "i3", "name": "Sobrante — Evidencia: 0", "resolved": False},
+                    {"id": "i4", "name": "Sin anomalías", "resolved": True},
                 ],
             }
         ],
@@ -92,14 +92,14 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert row["Fecha Inicio"] == "2026-06-22 00:00"
     assert row["Fecha Vencimiento"] == "2026-06-28 23:59"
     assert row["Fecha Actualización/Cierre"] == "2026-07-01 12:49"
-    assert row["Criterio 1"] == "Faltante"
+    assert row["Criterio 1"] == "Incumplimiento de procedimientos"
     assert row["Evidencia 1"] == "0"
-    assert row["Criterio 2"] == "Incumplimiento de procedimientos"
-    assert row["Evidencia 2"] == "0"
-    assert row["Criterio 3"] == "Sobrante"
-    assert row["Evidencia 3"] == "0"
-    assert row["Criterio 4"] == "Sin anomalías"
-    assert row["Evidencia 4"] == ""
+    assert row["Criterio 2"] == "Sin anomalías"
+    assert row["Evidencia 2"] == ""
+    assert "Criterio 3" not in row
+    assert "Evidencia 3" not in row
+    assert "Criterio 4" not in row
+    assert "Evidencia 4" not in row
 
 
 def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
@@ -165,3 +165,12 @@ def test_dropdown_option_name_returns_empty_when_value_has_no_matching_option():
         "value": 5,
     }
     assert _dropdown_option_name(field) == ""
+
+
+def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
+    task = _tarea_55_fixture()
+    for item in task["checklists"][0]["items"]:
+        item["resolved"] = False
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
+    assert "Criterio 1" not in row
+    assert "Evidencia 1" not in row

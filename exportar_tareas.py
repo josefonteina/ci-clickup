@@ -86,7 +86,8 @@ def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str) -> dict
         (c for c in task.get("checklists", []) if c["name"] == "CRITERIOS"), None
     )
     if criterios_checklist:
-        for i, item in enumerate(criterios_checklist.get("items", []), start=1):
+        cumplidos = [item for item in criterios_checklist.get("items", []) if item.get("resolved")]
+        for i, item in enumerate(cumplidos, start=1):
             criterio, evidencia = parse_checklist_item(item["name"])
             row[f"Criterio {i}"] = criterio
             row[f"Evidencia {i}"] = evidencia or ""
