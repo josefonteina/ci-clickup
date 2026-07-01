@@ -11,9 +11,10 @@ clickup_api.py                         → cliente REST ClickUp API v2
 create_tasks.py                        → setup inicial: crea folder, listas por tarea, campos y tareas
 renovar_tareas.py                      → renovación diaria: crea períodos nuevos
 limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
+exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
 feriados.json                          → feriados nacionales Paraguay 2026-2027
-tests/                                 → pytest, 30 tests
+tests/                                 → pytest
 ```
 
 ## Cómo ejecutar
@@ -38,6 +39,10 @@ python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clic
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
 python limpiar_tareas.py --empresa "APOLO IMPORT SA"
 python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
+
+# Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
+python exportar_tareas.py --excel ci_clickup.xlsx
+python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01.csv
 
 # Tests
 python -m pytest tests/ -v
@@ -98,6 +103,16 @@ cada día a las 6am y crea los períodos nuevos que hayan llegado a su fecha de 
 - Las tareas pasadas vencidas quedan en rojo (due date superada) — visibilidad de atrasos.
 - Idempotente: nunca duplica; detecta por nombre exacto (abierta o cerrada).
 - Diario: omite domingos y feriados nacionales de Paraguay (`feriados.json`).
+
+## Reporte gerencial (`exportar_tareas.py`)
+
+Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → Tarea) y genera un único CSV (`reporte_ci_{fecha}.csv`, `utf-8-sig`) con una fila por tarea/período de todas las empresas juntas (columna `Empresa` para distinguir). Es de solo lectura — no modifica nada en ClickUp.
+
+- Columnas fijas: `Empresa, Sucursal, Sector/Lista, Cod. Tarea, Nombre, Periodo, Tipo de Tarea, Área de Control, Frecuencia, Resultado, Comentarios, Responsable(s), Status, Fecha Inicio, Fecha Vencimiento, Fecha Actualización/Cierre`, seguidas de pares dinámicos `Criterio N, Evidencia N` (N = máximo de items de checklist entre todas las tareas exportadas).
+- El texto del checklist `"CRITERIOS"` de cada tarea se parsea con `parse_checklist_item` (inverso de `checklist_item_text`): si el item tiene el sufijo `— Evidencia: N`, separa criterio y número; si no matchea ese patrón (ej. tareas viejas de antes de 2026-06-30 que ya tenían un checklist `CRITERIOS` pero sin ese sufijo), deja el texto completo como criterio y la evidencia en blanco — no falla, no la descarta.
+- Una tarea sin checklist `"CRITERIOS"` (ninguno de sus items o checklist ausente) simplemente no aporta columnas `Criterio N`/`Evidencia N` en su fila.
+- Todos los cell values se sanitizan contra CSV formula injection antes de escribir (un valor que empieza con `=`, `+`, `-`, `@`, tab o retorno de carro se prefija con `'`) — el CSV está pensado para abrirse en Excel.
+- El archivo generado (`reporte_ci_*.csv`) no se versiona (`.gitignore`) — contiene datos de auditoría (comentarios, evidencia, responsables).
 
 ## GitHub Actions (automatización en la nube)
 
