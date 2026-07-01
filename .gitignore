@@ -2,5 +2,4 @@
 __pycache__/
 *.pyc
 .superpowers/
-logs/renovar_tareas.log
 reporte_ci_*.csv
