@@ -1,4 +1,4 @@
-from renovar_tareas import evidencia_field_name, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
+from renovar_tareas import checklist_item_text, evidencia_field_name, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
 
 
 def test_evidencia_field_name_simple_criterio():
@@ -75,3 +75,15 @@ def test_list_name_for_with_sector_is_sector_name():
 def test_list_name_for_without_sector_is_tarea_label():
     group = [{"cod": 51, "nombre": "Verificación de Arqueos de Tesoreria", "sector": ""}]
     assert list_name_for(group) == "Tarea 51: Verificación de Arqueos de Tesoreria"
+
+
+def test_checklist_item_text_appends_evidencia_suffix():
+    assert checklist_item_text("Sobrante") == "Sobrante — Evidencia: 0"
+
+
+def test_checklist_item_text_sin_anomalias_has_no_suffix():
+    assert checklist_item_text("Sin anomalías") == "Sin anomalías"
+
+
+def test_checklist_item_text_sin_anomalias_case_insensitive_no_suffix():
+    assert checklist_item_text("SIN ANOMALÍAS") == "SIN ANOMALÍAS"

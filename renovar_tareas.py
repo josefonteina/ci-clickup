@@ -65,6 +65,12 @@ def _es_sin_anomalias(criterio: str) -> bool:
     return " ".join(criterio.strip().lower().split()) == "sin anomalías"
 
 
+def checklist_item_text(criterio: str) -> str:
+    if _es_sin_anomalias(criterio):
+        return criterio
+    return f"{criterio} — Evidencia: 0"
+
+
 def _group_by_list(tareas: list[dict]) -> list[list[dict]]:
     """Agrupa definiciones de tarea que comparten una Lista de ClickUp.
     Con sector: agrupa por sector. Sin sector: cada tarea es su propio grupo."""
