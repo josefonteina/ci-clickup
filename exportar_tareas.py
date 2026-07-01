@@ -103,6 +103,17 @@ FIXED_COLUMNS = [
 ]
 
 
+def _sanitize_cell(value):
+    """Prefija con ' los strings que Excel/Sheets podrían interpretar como
+    fórmula (CSV formula injection) si empiezan con =, +, -, @, tab o CR.
+    Valores no-string (NaN, None, números) pasan sin cambios."""
+    if not isinstance(value, str) or not value:
+        return value
+    if value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def export(excel_path: str, output_path: str = None) -> str:
     api_key = os.environ["CLICKUP_API_KEY"]
     team_id = os.environ["CLICKUP_TEAM_ID"]
@@ -123,10 +134,10 @@ def export(excel_path: str, output_path: str = None) -> str:
                 for task_ref in task_refs:
                     try:
                         task = client.get_task_detail(task_ref["id"])
+                        rows.append(task_to_row(task, empresa, sucursal, lst["name"]))
                     except Exception as e:
                         print(f"    [WARN] {task_ref.get('name')}: {e}")
                         continue
-                    rows.append(task_to_row(task, empresa, sucursal, lst["name"]))
 
     max_criterios = max(
         (sum(1 for k in row if k.startswith("Criterio ")) for row in rows),
@@ -144,6 +155,7 @@ def export(excel_path: str, output_path: str = None) -> str:
 
     if output_path is None:
         output_path = f"reporte_ci_{date.today().isoformat()}.csv"
+    df = df.map(_sanitize_cell)
     df.to_csv(output_path, index=False, encoding="utf-8-sig")
     print(f"\nExport escrito en '{output_path}' ({len(df)} filas).")
     return output_path

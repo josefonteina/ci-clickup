@@ -1,4 +1,4 @@
-from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row
+from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -108,3 +108,24 @@ def test_task_to_row_without_assignees_gives_empty_responsable():
     task["assignees"] = []
     row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA")
     assert row["Responsable(s)"] == ""
+
+
+def test_sanitize_cell_prefixes_formula_injection_characters():
+    assert _sanitize_cell("=cmd|'/c calc'!A1") == "'=cmd|'/c calc'!A1"
+    assert _sanitize_cell("+1+1") == "'+1+1"
+    assert _sanitize_cell("-1+1") == "'-1+1"
+    assert _sanitize_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert _sanitize_cell("\ttabbed") == "'\ttabbed"
+    assert _sanitize_cell("\rcarriage") == "'\rcarriage"
+
+
+def test_sanitize_cell_leaves_normal_strings_unchanged():
+    assert _sanitize_cell("texto normal") == "texto normal"
+    assert _sanitize_cell("") == ""
+
+
+def test_sanitize_cell_leaves_non_string_values_unchanged():
+    assert _sanitize_cell(None) is None
+    assert _sanitize_cell(3.14) == 3.14
+    import math
+    assert math.isnan(_sanitize_cell(float("nan")))
