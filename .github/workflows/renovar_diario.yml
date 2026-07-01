@@ -2,7 +2,7 @@ name: Renovar tareas CI ClickUp
 
 on:
   schedule:
-    - cron: '0 10 * * *'   # 6:00 AM Paraguay (UTC-4)
+    - cron: '0 9 * * *'   # 6:00 AM Paraguay (UTC-3, sin horario de verano desde oct-2024)
   workflow_dispatch:         # permite disparar manualmente desde la UI de GitHub
 
 jobs:

@@ -11,7 +11,7 @@ Uso:
 import re
 from datetime import datetime, timedelta, timezone
 
-PARAGUAY_TZ = timezone(timedelta(hours=-4))
+PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 def parse_checklist_item(item_name: str) -> tuple:

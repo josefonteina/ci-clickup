@@ -94,9 +94,9 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert row["Comentarios"] == ""
     assert row["Responsable(s)"] == "controlinternoauditorcampo9@apolo.com.py"
     assert row["Status"] == "pendiente"
-    assert row["Fecha Inicio"] == "2026-06-21 20:00"
-    assert row["Fecha Vencimiento"] == "2026-06-28 19:59"
-    assert row["Fecha Actualización/Cierre"] == "2026-07-01 08:49"
+    assert row["Fecha Inicio"] == "2026-06-21 21:00"
+    assert row["Fecha Vencimiento"] == "2026-06-28 20:59"
+    assert row["Fecha Actualización/Cierre"] == "2026-07-01 09:49"
     assert row["Criterio 1"] == "Incumplimiento de procedimientos"
     assert row["Evidencia 1"] == "0"
     assert row["Criterio 2"] == "Sin anomalías"
@@ -192,7 +192,7 @@ def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
 
 
 def test_format_epoch_ms_uses_paraguay_offset_not_utc():
-    assert _format_epoch_ms("1782086400000") == "2026-06-21 20:00"
+    assert _format_epoch_ms("1782086400000") == "2026-06-21 21:00"
 
 
 def test_parse_checklist_item_with_thousands_separator():

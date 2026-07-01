@@ -113,7 +113,7 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 - El texto de cada criterio cumplido se parsea con `parse_checklist_item` (inverso de `checklist_item_text`): si el item tiene el sufijo `— Evidencia: N` (N acepta separador de miles con punto, ej. `5.400`), separa criterio y número; si no matchea ese patrón (ej. tareas viejas de antes de 2026-06-30 que ya tenían un checklist `CRITERIOS` pero sin ese sufijo), deja el texto completo como criterio y la evidencia en blanco — no falla, no la descarta.
 - `Resultado` decodifica el valor crudo del campo dropdown (un índice numérico) contra sus opciones y muestra el texto (`SIN ANOMALÍAS`/`CON ANOMALÍAS`), no el índice.
 - `Tipo de Tarea`, `Área de Control` y `Frecuencia` se leen de `ci_clickup.xlsx` (por `empresa`+`cod`), no del campo de ClickUp — son atributos fijos de la definición de tarea que nunca deberían cambiar entre períodos; leerlos del Excel protege el reporte de una edición accidental de esos campos en ClickUp.
-- Las columnas de fecha (`Fecha Inicio`, `Fecha Vencimiento`, `Fecha Actualización/Cierre`) se formatean en horario de Paraguay (`UTC-4` fijo, mismo criterio que el cron de GitHub Actions), no en UTC.
+- Las columnas de fecha (`Fecha Inicio`, `Fecha Vencimiento`, `Fecha Actualización/Cierre`) se formatean en horario de Paraguay (`UTC-3` fijo, mismo criterio que el cron de GitHub Actions), no en UTC.
 - Una tarea sin checklist `"CRITERIOS"` (ninguno de sus items o checklist ausente) simplemente no aporta columnas `Criterio N`/`Evidencia N` en su fila.
 - Todos los cell values se sanitizan contra CSV formula injection antes de escribir (un valor que empieza con `=`, `+`, `-`, `@`, tab o retorno de carro se prefija con `'`) — el CSV está pensado para abrirse en Excel.
 - El archivo generado (`reporte_ci_*.csv`) no se versiona (`.gitignore`) — contiene datos de auditoría (comentarios, evidencia, responsables).
@@ -121,10 +121,13 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 ## GitHub Actions (automatización en la nube)
 
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
-a las **6:00 AM Paraguay (UTC-4 = 10:00 UTC)** sin depender de que la PC esté encendida.
+a las **6:00 AM Paraguay (UTC-3 = 9:00 UTC)** sin depender de que la PC esté encendida.
+⚠️ Paraguay eliminó el horario de verano en octubre 2024 y quedó fijo en UTC-3 todo el año
+(antes alternaba UTC-4 invierno / UTC-3 verano) — si esto cambia por ley en el futuro, hay
+que actualizar tanto este cron como `PARAGUAY_TZ` en `exportar_tareas.py`.
 
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
-- Trigger automático: cron `0 10 * * *`
+- Trigger automático: cron `0 9 * * *`
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA y NEOMARKET SA
 - Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
