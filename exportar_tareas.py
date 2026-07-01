@@ -81,3 +81,82 @@ def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str) -> dict
             row[f"Evidencia {i}"] = evidencia or ""
 
     return row
+
+
+import argparse
+import os
+import sys
+from datetime import date
+
+import pandas as pd
+from dotenv import load_dotenv
+
+from clickup_api import ClickUpClient
+from excel_parser import parse_excel
+
+load_dotenv()
+
+FIXED_COLUMNS = [
+    "Empresa", "Sucursal", "Sector/Lista", "Cod. Tarea", "Nombre", "Periodo",
+    "Tipo de Tarea", "Área de Control", "Frecuencia", "Resultado", "Comentarios",
+    "Responsable(s)", "Status", "Fecha Inicio", "Fecha Vencimiento", "Fecha Actualización/Cierre",
+]
+
+
+def export(excel_path: str, output_path: str = None) -> str:
+    api_key = os.environ["CLICKUP_API_KEY"]
+    team_id = os.environ["CLICKUP_TEAM_ID"]
+    client = ClickUpClient(api_key)
+
+    all_tasks = parse_excel(excel_path)
+    empresas = sorted(set(t["empresa"] for t in all_tasks if t.get("empresa")))
+
+    rows = []
+    for empresa in empresas:
+        print(f"\nExportando '{empresa}'...")
+        space_id = client.get_space_by_name(team_id, empresa)
+        for folder in client.get_folders(space_id):
+            sucursal = sucursal_from_folder_name(folder["name"], empresa)
+            for lst in client.get_lists(folder["id"]):
+                task_refs = client.get_all_tasks(lst["id"])
+                print(f"  {folder['name']} / {lst['name']}: {len(task_refs)} tareas")
+                for task_ref in task_refs:
+                    try:
+                        task = client.get_task_detail(task_ref["id"])
+                    except Exception as e:
+                        print(f"    [WARN] {task_ref.get('name')}: {e}")
+                        continue
+                    rows.append(task_to_row(task, empresa, sucursal, lst["name"]))
+
+    max_criterios = max(
+        (sum(1 for k in row if k.startswith("Criterio ")) for row in rows),
+        default=0,
+    )
+    criterio_columns = []
+    for i in range(1, max_criterios + 1):
+        criterio_columns += [f"Criterio {i}", f"Evidencia {i}"]
+
+    df = pd.DataFrame(rows)
+    for col in FIXED_COLUMNS + criterio_columns:
+        if col not in df.columns:
+            df[col] = ""
+    df = df[FIXED_COLUMNS + criterio_columns]
+
+    if output_path is None:
+        output_path = f"reporte_ci_{date.today().isoformat()}.csv"
+    df.to_csv(output_path, index=False, encoding="utf-8-sig")
+    print(f"\nExport escrito en '{output_path}' ({len(df)} filas).")
+    return output_path
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Exportar tareas de ClickUp a CSV")
+    parser.add_argument("--excel", required=True)
+    parser.add_argument("--output", default=None)
+    args = parser.parse_args()
+    export(args.excel, args.output)
+
+
+if __name__ == "__main__":
+    main()
