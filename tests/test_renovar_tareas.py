@@ -1,4 +1,4 @@
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values
 
 
 def test_es_sin_anomalias_exact_match():
@@ -74,3 +74,27 @@ def test_checklist_item_text_sin_anomalias_has_no_suffix():
 
 def test_checklist_item_text_sin_anomalias_case_insensitive_no_suffix():
     assert checklist_item_text("SIN ANOMALÍAS") == "SIN ANOMALÍAS"
+
+
+def test_custom_fields_def_and_resultado_use_numbered_names():
+    assert [name for name, _ in CUSTOM_FIELDS_DEF] == [
+        "4 TIPO DE TAREA", "1 AREA DE CONTROL", "2 COD. TAREA", "3 FRECUENCIA", "6 COMENTARIOS",
+    ]
+    assert RESULTADO_FIELD_NAME == "5 RESULTADO"
+
+
+def test_build_custom_field_values_uses_numbered_field_names():
+    task = {"tipo": "CAMPO", "area": "Finanzas", "cod": 55, "frecuencia": "Semanal"}
+    field_ids = {
+        "4 TIPO DE TAREA": "id_tipo",
+        "1 AREA DE CONTROL": "id_area",
+        "2 COD. TAREA": "id_cod",
+        "3 FRECUENCIA": "id_frecuencia",
+    }
+    result = build_custom_field_values(task, field_ids)
+    assert result == [
+        {"id": "id_tipo", "value": "CAMPO"},
+        {"id": "id_area", "value": "Finanzas"},
+        {"id": "id_cod", "value": 55},
+        {"id": "id_frecuencia", "value": "Semanal"},
+    ]

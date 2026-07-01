@@ -41,14 +41,14 @@ MONTHS_ES = {
 }
 
 CUSTOM_FIELDS_DEF = [
-    ("TIPO DE TAREA",   "short_text"),
-    ("AREA DE CONTROL", "short_text"),
-    ("COD. TAREA",      "number"),
-    ("FRECUENCIA",      "short_text"),
-    ("COMENTARIOS",     "text"),
+    ("4 TIPO DE TAREA",   "short_text"),
+    ("1 AREA DE CONTROL", "short_text"),
+    ("2 COD. TAREA",      "number"),
+    ("3 FRECUENCIA",      "short_text"),
+    ("6 COMENTARIOS",     "text"),
 ]
 
-RESULTADO_FIELD_NAME = "RESULTADO"
+RESULTADO_FIELD_NAME = "5 RESULTADO"
 RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
 
@@ -209,10 +209,10 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
 
 def build_custom_field_values(task: dict, field_ids: dict) -> list:
     return [
-        {"id": field_ids["TIPO DE TAREA"],   "value": task["tipo"]},
-        {"id": field_ids["AREA DE CONTROL"], "value": task["area"]},
-        {"id": field_ids["COD. TAREA"],      "value": task["cod"]},
-        {"id": field_ids["FRECUENCIA"],      "value": task["frecuencia"]},
+        {"id": field_ids["4 TIPO DE TAREA"],   "value": task["tipo"]},
+        {"id": field_ids["1 AREA DE CONTROL"], "value": task["area"]},
+        {"id": field_ids["2 COD. TAREA"],      "value": task["cod"]},
+        {"id": field_ids["3 FRECUENCIA"],      "value": task["frecuencia"]},
     ]
 
 
