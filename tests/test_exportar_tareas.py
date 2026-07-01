@@ -178,3 +178,11 @@ def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
 
 def test_format_epoch_ms_uses_paraguay_offset_not_utc():
     assert _format_epoch_ms("1782086400000") == "2026-06-21 20:00"
+
+
+def test_parse_checklist_item_with_thousands_separator():
+    assert parse_checklist_item("Sobrante — Evidencia: 5.400") == ("Sobrante", "5.400")
+
+
+def test_parse_checklist_item_with_larger_thousands_separator():
+    assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100.000")
