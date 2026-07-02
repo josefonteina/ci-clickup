@@ -75,6 +75,14 @@ def dry_run(empresa: str, año: int, excel_path: str,
             print(f"  Lista: {list_label}")
             for t in group:
                 base_name = f"Tarea {t['cod']}: {t['nombre']}"
+                if t["frecuencia"] == "S/necesidad":
+                    print(f"    {base_name}")
+                    print(f"    Frecuencia : S/necesidad — no genera periodos fijos.")
+                    print(f"    (se crea una instancia la primera vez; una nueva cada vez que la anterior se cierra)")
+                    print(f"    Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
+                    print(f"    Responsables: {', '.join(t['correos'])}")
+                    print()
+                    continue
                 periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
                 labels    = [period_label(t["frecuencia"], ps) for ps, _ in periods]
 
