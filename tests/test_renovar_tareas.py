@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda
 
 
 def test_es_sin_anomalias_exact_match():
@@ -226,3 +226,91 @@ def test_crear_tarea_devuelve_false_si_falla():
     )
 
     assert ok is False
+
+
+def _tarea_bajo_demanda():
+    return {
+        "cod": 82, "nombre": "Revision especial", "empresa": "APOLO IMPORT SA",
+        "tipo": "CAMPO", "area": "Finanzas", "frecuencia": "S/necesidad",
+        "correos": ["auditor@apolo.com.py"], "criterios": ["Sobrante", "Faltante"],
+        "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }
+
+
+def test_run_bajo_demanda_crea_primera_instancia_si_no_hay_ninguna():
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    client.create_task.return_value = "task_123"
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, all_tasks=[], existing_names=set(), now=now,
+        client=client, list_id="list_xyz",
+        field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                   "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+        members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    client.create_task.assert_called_once()
+    kwargs = client.create_task.call_args.kwargs
+    assert kwargs["name"] == f"{base_name} - 2026-07-02"
+    assert kwargs["due_ms"] is None
+    assert kwargs["start_ms"] == int(datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def test_run_bajo_demanda_no_crea_si_hay_instancia_abierta():
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    all_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={f"{base_name} - 2026-06-01"},
+        now=now, client=client, list_id="list_xyz",
+        field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                   "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+        members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    client.create_task.assert_not_called()
+
+
+def test_run_bajo_demanda_crea_siguiente_si_todas_cerradas():
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    client.create_task.return_value = "task_456"
+    all_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "closed"}}]
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={f"{base_name} - 2026-06-01"},
+        now=now, client=client, list_id="list_xyz",
+        field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                   "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+        members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    client.create_task.assert_called_once()
+    assert client.create_task.call_args.kwargs["name"] == f"{base_name} - 2026-07-02"
+
+
+def test_run_bajo_demanda_no_duplica_mismo_dia():
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    hoy_name = f"{base_name} - 2026-07-02"
+    all_tasks = [{"name": hoy_name, "status": {"type": "closed"}}]
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={hoy_name},
+        now=now, client=client, list_id="list_xyz",
+        field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                   "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+        members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    client.create_task.assert_not_called()

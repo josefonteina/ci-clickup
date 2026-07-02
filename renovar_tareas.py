@@ -118,6 +118,8 @@ def _es_dia_habil(day: datetime, feriados: set) -> bool:
 
 TRIMESTRE_ORDINAL = {1: "1er", 2: "2do", 3: "3er", 4: "4to"}
 
+FRECUENCIA_BAJO_DEMANDA = "S/necesidad"
+
 
 def period_label(frecuencia: str, period_start: datetime) -> str:
     """Etiqueta legible del periodo para incluir en el nombre de la tarea."""
@@ -247,6 +249,39 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
     ]
 
 
+def _run_bajo_demanda(t: dict, empresa: str, base_name: str, all_tasks: list,
+                       existing_names: set, now: datetime,
+                       client: ClickUpClient, list_id: str, field_ids: dict,
+                       members: dict, watcher_ids: list) -> None:
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    print(f"\n[{now_str}] '{base_name}' [S/necesidad]")
+
+    prefix = f"{base_name} - "
+    mis_instancias = [task for task in all_tasks if task["name"].startswith(prefix)]
+    if any(task["status"]["type"] != "closed" for task in mis_instancias):
+        print("  [--] Ya hay una instancia abierta, no se crea otra.")
+        return
+
+    hoy = now.strftime("%Y-%m-%d")
+    task_name = f"{base_name} - {hoy}"
+    if task_name in existing_names:
+        print(f"  [--] Ya se creó una instancia hoy ({task_name}).")
+        return
+
+    assignee_ids = [members[e] for e in t["correos"] if e in members]
+    missing      = [e for e in t["correos"] if e not in members]
+    if missing:
+        print(f"  [WARN] Correos no encontrados: {missing}")
+
+    cf_values   = build_custom_field_values(t, field_ids)
+    description = build_doc_content(t, empresa)
+    start_ms    = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+
+    ok = _crear_tarea(t, empresa, task_name, start_ms, None,
+                       client, list_id, assignee_ids, cf_values, description, watcher_ids)
+    print(f"  Resumen: {1 if ok else 0} creada | {0 if ok else 1} error.")
+
+
 def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
                   client: ClickUpClient, list_id: str, assignee_ids: list,
                   cf_values: list, description: str, watcher_ids: list) -> bool:
@@ -296,6 +331,12 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
     existing_names = {task["name"] for task in all_tasks}
 
     base_name = f"Tarea {t['cod']}: {t['nombre']}"
+
+    if t["frecuencia"] == FRECUENCIA_BAJO_DEMANDA:
+        _run_bajo_demanda(t, empresa, base_name, all_tasks, existing_names, now,
+                           client, list_id, field_ids, members, watcher_ids)
+        return
+
     periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
 
     to_create = [
