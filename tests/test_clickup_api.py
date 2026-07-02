@@ -65,6 +65,23 @@ def test_create_task_returns_task_id(client):
         )
     assert task_id == "task_123"
 
+def test_create_task_omite_due_date_si_es_none(client):
+    task_data = {"id": "task_123"}
+    with patch('requests.Session.request', return_value=mock_response(task_data)) as mock_req:
+        client.create_task(
+            list_id="list_xyz",
+            name="Tarea 82: Revision especial - 2026-07-02",
+            assignee_ids=[111],
+            start_ms=1767225600000,
+            due_ms=None,
+            private=True,
+            custom_fields=[],
+        )
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert "due_date" not in payload
+    assert "due_date_time" not in payload
+    assert payload["start_date"] == 1767225600000
+
 def test_create_labels_field_returns_id_and_option_map(client):
     no_fields = {"fields": []}
     created_field = {

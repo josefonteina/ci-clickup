@@ -131,20 +131,21 @@ class ClickUpClient:
         self._post(f"/task/{task_id}/field/{field_id}", {"value": value})
 
     def create_task(self, list_id: str, name: str, assignee_ids: list,
-                    start_ms: int, due_ms: int, private: bool,
-                    custom_fields: list, description: str = "") -> str:
+                    start_ms: int, due_ms: int = None, private: bool = True,
+                    custom_fields: list = None, description: str = "") -> str:
         payload = {
             "name": name,
             "description": description,
             "assignees": assignee_ids,
             "start_date": start_ms,
             "start_date_time": True,
-            "due_date": due_ms,
-            "due_date_time": True,
             "private": private,
-            "custom_fields": custom_fields,
+            "custom_fields": custom_fields or [],
             "status": "PENDIENTE",
         }
+        if due_ms is not None:
+            payload["due_date"] = due_ms
+            payload["due_date_time"] = True
         return self._post(f"/list/{list_id}/task", payload)["id"]
 
     def get_open_tasks(self, list_id: str) -> list:
