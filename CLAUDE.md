@@ -98,6 +98,15 @@ Dentro de una lista compartida:
 
 Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `list_name_for` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
 
+## Frecuencia "S/necesidad" (tareas a demanda)
+
+Para tareas que el auditor ejecuta según necesidad (sin periodo fijo), la fila del Excel lleva `FRECUENCIA` = `S/necesidad`. A diferencia de las demás frecuencias, no pasa por `period_label`/`generate_periods` (esas son funciones de calendario puras; esta depende del estado real de la tarea en ClickUp) — la resuelve una rama separada en `run()` (`renovar_tareas.py`):
+
+- Se mantiene **una sola instancia abierta a la vez**, sin `due_date` (solo `start_date` = fecha de creación).
+- Nombre: `Tarea {cod}: {nombre} - {fecha de creación}` (formato `YYYY-MM-DD`).
+- Cuando el auditor cierra la instancia (`EJECUTADO`), la siguiente corrida diaria de `renovar_tareas.py` (cron 6am, ver sección GitHub Actions) detecta que no queda ninguna abierta y crea la próxima — demora de hasta ~24hs, no es instantáneo (el sistema no tiene webhooks de ClickUp).
+- `create_tasks.py --dry-run` no puede predecir esta frecuencia (no toca ClickUp) — solo indica que es a demanda, sin contar periodos.
+
 ## Modelo de períodos (sin recurrencia nativa de ClickUp)
 
 En vez de usar recurrencia de ClickUp (que salta al mes equivocado si se cierra tarde),
@@ -227,7 +236,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 | CONTROLES ESPECÍFICOS | Nombre de la tarea |
 | TIPO DE TAREA | Campo personalizado |
 | ÁREA DE CONTROL | Campo personalizado |
-| FRECUENCIA | Diario / Semanal / Quincenal / Mensual / Trimestral / Semestral / Anual |
+| FRECUENCIA | Diario / Semanal / Quincenal / Mensual / Trimestral / Semestral / Anual / S/necesidad |
 | EMPRESA | Filtro por empresa |
 | SUCURSAL | Filtro por sucursal (MATRIZ / CDE / VILLA ELISA) |
 | CORREO RESPONSABLE | Uno o varios, separados por coma |
