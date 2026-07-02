@@ -7,9 +7,13 @@ año indicado hasta hoy. Las tareas ya existentes (abiertas o cerradas) no
 se duplican. ClickUp marca automaticamente en rojo las que superan su due date.
 
 Nomenclatura de nombres:
-  Diario   -> "Tarea 61: Verificacion cierres - 2026-06-26"
-  Mensual  -> "Tarea 2:  Conciliacion Banco    - Enero 2026"
-  Semestral-> "Tarea 71: Inventario facturas   - H1 2026"
+  Diario     -> "Tarea 61: Verificacion cierres - 2026-06-26"
+  Semanal    -> "Tarea 30: Arqueo caja          - Semana 27 2026"
+  Quincenal  -> "Tarea 40: Revision stock        - 1ra Quincena Julio 2026"
+  Mensual    -> "Tarea 2:  Conciliacion Banco    - Junio 2026"
+  Trimestral -> "Tarea 80: Revision presupuesto  - 3er Trimestre 2026"
+  Semestral  -> "Tarea 71: Inventario facturas   - H1 2026"
+  Anual      -> "Tarea 90: Auditoria general     - Año 2026"
 
 Uso:
   python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx

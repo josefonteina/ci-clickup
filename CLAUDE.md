@@ -74,8 +74,12 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
 
 - **Nombre**: `Tarea {cod}: {nombre} - {periodo}` donde periodo es:
   - Diario → `2026-06-26`
+  - Semanal → `Semana 27 2026`
+  - Quincenal → `1ra Quincena Julio 2026`
   - Mensual → `Junio 2026`
+  - Trimestral → `3er Trimestre 2026`
   - Semestral → `H1 2026`
+  - Anual → `Año 2026`
 - **Campos personalizados**: `1 AREA DE CONTROL`, `2 COD. TAREA`, `3 FRECUENCIA`, `4 TIPO DE TAREA`, `5 RESULTADO` (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS), `6 COMENTARIOS` (text) — el prefijo numérico fuerza el orden de visualización en el panel de la tarea, ya que ClickUp ordena los Custom Fields alfabéticamente y no expone ningún endpoint para fijar el orden. Como efecto secundario, empuja al final el campo `Empresa` (ajeno, de Space, no eliminable vía API). Solo aplica a listas creadas desde 2026-07-01 — no se puede renombrar un campo ya existente.
 - **Checklist "CRITERIOS"**: un item por criterio del Excel, creado por tarea de ClickUp (no por lista) — cada item es `{CRITERIO} — Evidencia: 0` (el auditor tilda el check si hubo anomalía y edita el número al final del texto con la cantidad de evidencia revisada), salvo el criterio "Sin anomalías" que no lleva sufijo de evidencia.
 - **Descripción**: Metodología + Premisas + Evidencia requerida (extraídos del Excel)
@@ -223,7 +227,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 | CONTROLES ESPECÍFICOS | Nombre de la tarea |
 | TIPO DE TAREA | Campo personalizado |
 | ÁREA DE CONTROL | Campo personalizado |
-| FRECUENCIA | Diario / Mensual / Semestral |
+| FRECUENCIA | Diario / Semanal / Quincenal / Mensual / Trimestral / Semestral / Anual |
 | EMPRESA | Filtro por empresa |
 | SUCURSAL | Filtro por sucursal (MATRIZ / CDE / VILLA ELISA) |
 | CORREO RESPONSABLE | Uno o varios, separados por coma |
