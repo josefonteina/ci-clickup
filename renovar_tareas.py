@@ -247,6 +247,34 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
     ]
 
 
+def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
+                  client: ClickUpClient, list_id: str, assignee_ids: list,
+                  cf_values: list, description: str, watcher_ids: list) -> bool:
+    """Crea una tarea de ClickUp + checklist CRITERIOS + watchers. True si tuvo éxito."""
+    try:
+        task_id = client.create_task(
+            list_id=list_id,
+            name=task_name,
+            assignee_ids=assignee_ids,
+            start_ms=start_ms,
+            due_ms=due_ms,
+            private=True,
+            custom_fields=cf_values,
+            description=description,
+        )
+        if t.get("criterios"):
+            checklist_id = client.create_checklist(task_id, "CRITERIOS")
+            for criterio in t["criterios"]:
+                client.add_checklist_item(task_id, checklist_id, checklist_item_text(criterio))
+        for wid in watcher_ids:
+            client.add_watcher(task_id, wid)
+        print(f"  [OK] {task_name}")
+        return True
+    except Exception as e:
+        print(f"  [ERROR] {task_name}: {e}")
+        return False
+
+
 def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
         admin_id: int = None, list_id: str = None, field_ids: dict = None,
@@ -295,29 +323,17 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
     for period_start, period_end in to_create:
         label     = period_label(t["frecuencia"], period_start)
         task_name = f"{base_name} - {label}"
-        try:
-            task_id = client.create_task(
-                list_id=list_id,
-                name=task_name,
-                assignee_ids=assignee_ids,
-                start_ms=int(period_start.timestamp() * 1000),
-                due_ms=int(period_end.timestamp() * 1000),
-                private=True,
-                custom_fields=cf_values,
-                description=description,
-            )
-            if t.get("criterios"):
-                checklist_id = client.create_checklist(task_id, "CRITERIOS")
-                for criterio in t["criterios"]:
-                    client.add_checklist_item(task_id, checklist_id, checklist_item_text(criterio))
-            for wid in watcher_ids:
-                client.add_watcher(task_id, wid)
-            print(f"  [OK] {task_name}")
+        ok = _crear_tarea(
+            t, empresa, task_name,
+            start_ms=int(period_start.timestamp() * 1000),
+            due_ms=int(period_end.timestamp() * 1000),
+            client=client, list_id=list_id, assignee_ids=assignee_ids,
+            cf_values=cf_values, description=description, watcher_ids=watcher_ids,
+        )
+        if ok:
             created += 1
             existing_names.add(task_name)
-
-        except Exception as e:
-            print(f"  [ERROR] {task_name}: {e}")
+        else:
             errors += 1
 
     print(f"  Resumen: {created} creadas | {errors} errores.")

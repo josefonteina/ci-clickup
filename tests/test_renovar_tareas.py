@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
+from unittest.mock import MagicMock
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea
 
 
 def test_es_sin_anomalias_exact_match():
@@ -164,3 +165,64 @@ def test_generate_periods_anual_partial_overlap_keeps_year():
         (datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
          datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
     ]
+
+
+def test_crear_tarea_success_calls_checklist_and_watchers():
+    t = {"criterios": ["Sobrante", "Faltante"]}
+    client = MagicMock()
+    client.create_task.return_value = "task_123"
+    client.create_checklist.return_value = "checklist_1"
+
+    ok = _crear_tarea(
+        t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
+        start_ms=1767225600000, due_ms=None,
+        client=client, list_id="list_xyz", assignee_ids=[111],
+        cf_values=[{"id": "f1", "value": "CAMPO"}], description="desc",
+        watcher_ids=[111, 222],
+    )
+
+    assert ok is True
+    client.create_task.assert_called_once_with(
+        list_id="list_xyz",
+        name="Tarea 82: Revision especial - 2026-07-02",
+        assignee_ids=[111],
+        start_ms=1767225600000,
+        due_ms=None,
+        private=True,
+        custom_fields=[{"id": "f1", "value": "CAMPO"}],
+        description="desc",
+    )
+    client.create_checklist.assert_called_once_with("task_123", "CRITERIOS")
+    assert client.add_checklist_item.call_count == 2
+    assert client.add_watcher.call_count == 2
+
+
+def test_crear_tarea_sin_criterios_omite_checklist():
+    t = {"criterios": []}
+    client = MagicMock()
+    client.create_task.return_value = "task_123"
+
+    ok = _crear_tarea(
+        t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
+        start_ms=1767225600000, due_ms=None,
+        client=client, list_id="list_xyz", assignee_ids=[111],
+        cf_values=[], description="desc", watcher_ids=[111],
+    )
+
+    assert ok is True
+    client.create_checklist.assert_not_called()
+
+
+def test_crear_tarea_devuelve_false_si_falla():
+    t = {"criterios": []}
+    client = MagicMock()
+    client.create_task.side_effect = Exception("boom")
+
+    ok = _crear_tarea(
+        t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
+        start_ms=1767225600000, due_ms=None,
+        client=client, list_id="list_xyz", assignee_ids=[111],
+        cf_values=[], description="desc", watcher_ids=[111],
+    )
+
+    assert ok is False
