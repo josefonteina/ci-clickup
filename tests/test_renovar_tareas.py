@@ -120,3 +120,47 @@ def test_period_label_trimestral_q4():
 
 def test_period_label_anual():
     assert period_label("Anual", datetime(2026, 6, 1, tzinfo=timezone.utc)) == "Año 2026"
+
+
+def test_generate_periods_trimestral_full_year():
+    until = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Trimestral", 2026, until)
+    assert periods == [
+        (datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 3, 31, 23, 59, 59, tzinfo=timezone.utc)),
+        (datetime(2026, 4, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 6, 30, 23, 59, 59, tzinfo=timezone.utc)),
+        (datetime(2026, 7, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 9, 30, 23, 59, 59, tzinfo=timezone.utc)),
+        (datetime(2026, 10, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+
+
+def test_generate_periods_trimestral_partial_overlap_keeps_active_quarter():
+    desde = datetime(2026, 5, 15, tzinfo=timezone.utc)
+    until = datetime(2026, 5, 15, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Trimestral", 2026, until, desde=desde)
+    assert periods == [
+        (datetime(2026, 4, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 6, 30, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+
+
+def test_generate_periods_anual_full_year():
+    until = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Anual", 2026, until)
+    assert periods == [
+        (datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+
+
+def test_generate_periods_anual_partial_overlap_keeps_year():
+    desde = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    until = datetime(2026, 6, 1, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Anual", 2026, until, desde=desde)
+    assert periods == [
+        (datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+    ]

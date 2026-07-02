@@ -202,6 +202,15 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
             if overlaps(start, end):
                 periods.append((start, end))
 
+    elif frecuencia == "Trimestral":
+        for q_start_month in (1, 4, 7, 10):
+            q_end_month = q_start_month + 2
+            last_day = calendar.monthrange(año, q_end_month)[1]
+            start = datetime(año, q_start_month, 1, 0, 0, 0, tzinfo=timezone.utc)
+            end   = datetime(año, q_end_month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+            if overlaps(start, end):
+                periods.append((start, end))
+
     elif frecuencia == "Semestral":
         for start, end in [
             (datetime(año, 1, 1, tzinfo=timezone.utc),
@@ -211,6 +220,12 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
         ]:
             if overlaps(start, end):
                 periods.append((start, end))
+
+    elif frecuencia == "Anual":
+        start = datetime(año, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        end   = datetime(año, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+        if overlaps(start, end):
+            periods.append((start, end))
 
     return periods
 
