@@ -1,4 +1,6 @@
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values
+from datetime import datetime, timezone
+
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods
 
 
 def test_es_sin_anomalias_exact_match():
@@ -98,3 +100,23 @@ def test_build_custom_field_values_uses_numbered_field_names():
         {"id": "id_cod", "value": 55},
         {"id": "id_frecuencia", "value": "Semanal"},
     ]
+
+
+def test_period_label_trimestral_q1():
+    assert period_label("Trimestral", datetime(2026, 2, 15, tzinfo=timezone.utc)) == "1er Trimestre 2026"
+
+
+def test_period_label_trimestral_q2():
+    assert period_label("Trimestral", datetime(2026, 5, 1, tzinfo=timezone.utc)) == "2do Trimestre 2026"
+
+
+def test_period_label_trimestral_q3():
+    assert period_label("Trimestral", datetime(2026, 8, 20, tzinfo=timezone.utc)) == "3er Trimestre 2026"
+
+
+def test_period_label_trimestral_q4():
+    assert period_label("Trimestral", datetime(2026, 11, 30, tzinfo=timezone.utc)) == "4to Trimestre 2026"
+
+
+def test_period_label_anual():
+    assert period_label("Anual", datetime(2026, 6, 1, tzinfo=timezone.utc)) == "Año 2026"

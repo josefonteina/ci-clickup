@@ -112,6 +112,9 @@ def _es_dia_habil(day: datetime, feriados: set) -> bool:
 # Helpers de periodos (importables desde create_tasks.py)
 # ---------------------------------------------------------------------------
 
+TRIMESTRE_ORDINAL = {1: "1er", 2: "2do", 3: "3er", 4: "4to"}
+
+
 def period_label(frecuencia: str, period_start: datetime) -> str:
     """Etiqueta legible del periodo para incluir en el nombre de la tarea."""
     if frecuencia == "Diario":
@@ -124,9 +127,14 @@ def period_label(frecuencia: str, period_start: datetime) -> str:
         return f"{quincena} Quincena {MONTHS_ES[period_start.month]} {period_start.year}"
     if frecuencia == "Mensual":
         return f"{MONTHS_ES[period_start.month]} {period_start.year}"
+    if frecuencia == "Trimestral":
+        ordinal = TRIMESTRE_ORDINAL[(period_start.month - 1) // 3 + 1]
+        return f"{ordinal} Trimestre {period_start.year}"
     if frecuencia == "Semestral":
         h = 1 if period_start.month <= 6 else 2
         return f"H{h} {period_start.year}"
+    if frecuencia == "Anual":
+        return f"Año {period_start.year}"
     return ""
 
 
