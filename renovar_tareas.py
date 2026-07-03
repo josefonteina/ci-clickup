@@ -269,15 +269,15 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
     ]
 
 
-def _run_bajo_demanda(t: dict, empresa: str, base_name: str, all_tasks: list,
+def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: list,
                        existing_names: set, now: datetime,
-                       client: ClickUpClient, list_id: str, field_ids: dict,
-                       members: dict, watcher_ids: list) -> None:
+                       client: ClickUpClient, list_id: str, container_id: str,
+                       field_ids: dict, members: dict, watcher_ids: list) -> None:
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     print(f"\n[{now_str}] '{base_name}' [S/necesidad]")
 
     prefix = f"{base_name} - "
-    mis_instancias = [task for task in all_tasks if task["name"].startswith(prefix)]
+    mis_instancias = [task for task in container_tasks if task["name"].startswith(prefix)]
     if any(task["status"]["type"] != "closed" for task in mis_instancias):
         print("  [--] Ya hay una instancia abierta, no se crea otra.")
         return
@@ -298,14 +298,15 @@ def _run_bajo_demanda(t: dict, empresa: str, base_name: str, all_tasks: list,
     start_ms    = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
 
     ok = _crear_tarea(t, empresa, task_name, start_ms, None,
-                       client, list_id, assignee_ids, cf_values, description, watcher_ids)
+                       client, list_id, container_id, assignee_ids, cf_values, description, watcher_ids)
     print(f"  Resumen: {1 if ok else 0} creada | {0 if ok else 1} error.")
 
 
 def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
-                  client: ClickUpClient, list_id: str, assignee_ids: list,
+                  client: ClickUpClient, list_id: str, parent_id: str, assignee_ids: list,
                   cf_values: list, description: str, watcher_ids: list) -> bool:
-    """Crea una tarea de ClickUp + checklist CRITERIOS + watchers. True si tuvo éxito."""
+    """Crea una subtarea de ClickUp (parent=parent_id) + checklist CRITERIOS + watchers.
+    True si tuvo éxito."""
     try:
         task_id = client.create_task(
             list_id=list_id,
@@ -316,6 +317,7 @@ def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
             private=True,
             custom_fields=cf_values,
             description=description,
+            parent=parent_id,
         )
         if t.get("criterios"):
             checklist_id = client.create_checklist(task_id, "CRITERIOS")
@@ -332,14 +334,15 @@ def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
 
 def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
-        admin_id: int = None, list_id: str = None, field_ids: dict = None,
-        watcher_ids: list = None):
+        admin_id: int = None, list_id: str = None, container_id: str = None,
+        field_ids: dict = None, watcher_ids: list = None):
     """
-    Crea tareas para todos los periodos faltantes de UNA definición de tarea.
-    Requiere que client/members/admin_id/list_id/field_ids ya estén listos.
+    Crea subtareas (una por período faltante) de UNA definición de tarea,
+    dentro de su tarea contenedora (container_id).
+    Requiere que client/members/admin_id/list_id/container_id/field_ids ya estén listos.
     """
-    if not all([client, members is not None, admin_id, list_id, field_ids]):
-        raise ValueError("run() requiere client, members, admin_id, list_id y field_ids.")
+    if not all([client, members is not None, admin_id, list_id, container_id, field_ids]):
+        raise ValueError("run() requiere client, members, admin_id, list_id, container_id y field_ids.")
     if watcher_ids is None:
         watcher_ids = [admin_id]
 
@@ -347,14 +350,15 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
     empresa = t["empresa"]
     now     = datetime.now(timezone.utc)
 
-    all_tasks      = client.get_all_tasks(list_id)
-    existing_names = {task["name"] for task in all_tasks}
+    all_list_tasks  = client.get_all_tasks(list_id, include_subtasks=True)
+    container_tasks = [task for task in all_list_tasks if task.get("parent") == container_id]
+    existing_names  = {task["name"] for task in container_tasks}
 
     base_name = f"Tarea {t['cod']}: {t['nombre']}"
 
     if t["frecuencia"] == FRECUENCIA_BAJO_DEMANDA:
-        _run_bajo_demanda(t, empresa, base_name, all_tasks, existing_names, now,
-                           client, list_id, field_ids, members, watcher_ids)
+        _run_bajo_demanda(t, empresa, base_name, container_tasks, existing_names, now,
+                           client, list_id, container_id, field_ids, members, watcher_ids)
         return
 
     periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
@@ -388,7 +392,7 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
             t, empresa, task_name,
             start_ms=int(period_start.timestamp() * 1000),
             due_ms=int(period_end.timestamp() * 1000),
-            client=client, list_id=list_id, assignee_ids=assignee_ids,
+            client=client, list_id=list_id, parent_id=container_id, assignee_ids=assignee_ids,
             cf_values=cf_values, description=description, watcher_ids=watcher_ids,
         )
         if ok:

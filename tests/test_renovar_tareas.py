@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run
 
 
 def test_es_sin_anomalias_exact_match():
@@ -198,7 +198,7 @@ def test_crear_tarea_success_calls_checklist_and_watchers():
     ok = _crear_tarea(
         t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
         start_ms=1767225600000, due_ms=None,
-        client=client, list_id="list_xyz", assignee_ids=[111],
+        client=client, list_id="list_xyz", parent_id="container_1", assignee_ids=[111],
         cf_values=[{"id": "f1", "value": "CAMPO"}], description="desc",
         watcher_ids=[111, 222],
     )
@@ -213,6 +213,7 @@ def test_crear_tarea_success_calls_checklist_and_watchers():
         private=True,
         custom_fields=[{"id": "f1", "value": "CAMPO"}],
         description="desc",
+        parent="container_1",
     )
     client.create_checklist.assert_called_once_with("task_123", "CRITERIOS")
     assert client.add_checklist_item.call_count == 2
@@ -227,7 +228,7 @@ def test_crear_tarea_sin_criterios_omite_checklist():
     ok = _crear_tarea(
         t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
         start_ms=1767225600000, due_ms=None,
-        client=client, list_id="list_xyz", assignee_ids=[111],
+        client=client, list_id="list_xyz", parent_id="container_1", assignee_ids=[111],
         cf_values=[], description="desc", watcher_ids=[111],
     )
 
@@ -243,7 +244,7 @@ def test_crear_tarea_devuelve_false_si_falla():
     ok = _crear_tarea(
         t, "APOLO IMPORT SA", "Tarea 82: Revision especial - 2026-07-02",
         start_ms=1767225600000, due_ms=None,
-        client=client, list_id="list_xyz", assignee_ids=[111],
+        client=client, list_id="list_xyz", parent_id="container_1", assignee_ids=[111],
         cf_values=[], description="desc", watcher_ids=[111],
     )
 
@@ -267,8 +268,8 @@ def test_run_bajo_demanda_crea_primera_instancia_si_no_hay_ninguna():
     client.create_task.return_value = "task_123"
 
     _run_bajo_demanda(
-        t, t["empresa"], base_name, all_tasks=[], existing_names=set(), now=now,
-        client=client, list_id="list_xyz",
+        t, t["empresa"], base_name, container_tasks=[], existing_names=set(), now=now,
+        client=client, list_id="list_xyz", container_id="container_1",
         field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
                    "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
@@ -278,6 +279,7 @@ def test_run_bajo_demanda_crea_primera_instancia_si_no_hay_ninguna():
     kwargs = client.create_task.call_args.kwargs
     assert kwargs["name"] == f"{base_name} - 2026-07-02"
     assert kwargs["due_ms"] is None
+    assert kwargs["parent"] == "container_1"
     assert kwargs["start_ms"] == int(datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
 
@@ -286,11 +288,12 @@ def test_run_bajo_demanda_no_crea_si_hay_instancia_abierta():
     base_name = f"Tarea {t['cod']}: {t['nombre']}"
     now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
     client = MagicMock()
-    all_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
+    container_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
 
     _run_bajo_demanda(
-        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={f"{base_name} - 2026-06-01"},
-        now=now, client=client, list_id="list_xyz",
+        t, t["empresa"], base_name, container_tasks=container_tasks,
+        existing_names={f"{base_name} - 2026-06-01"},
+        now=now, client=client, list_id="list_xyz", container_id="container_1",
         field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
                    "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
@@ -305,11 +308,12 @@ def test_run_bajo_demanda_crea_siguiente_si_todas_cerradas():
     now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
     client = MagicMock()
     client.create_task.return_value = "task_456"
-    all_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "closed"}}]
+    container_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "closed"}}]
 
     _run_bajo_demanda(
-        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={f"{base_name} - 2026-06-01"},
-        now=now, client=client, list_id="list_xyz",
+        t, t["empresa"], base_name, container_tasks=container_tasks,
+        existing_names={f"{base_name} - 2026-06-01"},
+        now=now, client=client, list_id="list_xyz", container_id="container_1",
         field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
                    "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
@@ -325,17 +329,63 @@ def test_run_bajo_demanda_no_duplica_mismo_dia():
     now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
     client = MagicMock()
     hoy_name = f"{base_name} - 2026-07-02"
-    all_tasks = [{"name": hoy_name, "status": {"type": "closed"}}]
+    container_tasks = [{"name": hoy_name, "status": {"type": "closed"}}]
 
     _run_bajo_demanda(
-        t, t["empresa"], base_name, all_tasks=all_tasks, existing_names={hoy_name},
-        now=now, client=client, list_id="list_xyz",
+        t, t["empresa"], base_name, container_tasks=container_tasks, existing_names={hoy_name},
+        now=now, client=client, list_id="list_xyz", container_id="container_1",
         field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
                    "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
     )
 
     client.create_task.assert_not_called()
+
+
+def test_run_creates_subtask_scoped_to_its_own_container_not_siblings():
+    """Dos contenedoras comparten Lista (mismo sector no, pero misma lista);
+    las subtareas de la contenedora B no deben contarse como 'ya existentes'
+    al generar los periodos de la contenedora A."""
+    from unittest.mock import patch
+
+    class _FixedDatetime(datetime):
+        """Congela 'ahora' en medio de Junio 2026 para que generate_periods()
+        solo encuentre el periodo de Junio, sin importar la fecha real en que
+        corra la suite (evita flakiness por el paso del calendario)."""
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 6, 15, 10, 0, 0, tzinfo=tz)
+
+    t = {
+        "cod": 55, "nombre": "Arqueo riñoneras", "empresa": "NEOMARKET SA",
+        "tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Mensual",
+        "correos": [], "criterios": [],
+        "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }
+    client = MagicMock()
+    client.create_task.return_value = "sub_1"
+    # get_all_tasks(list_id, include_subtasks=True) devuelve tareas de AMBAS contenedoras
+    client.get_all_tasks.return_value = [
+        {"id": "container_A", "name": "TESORERIA", "parent": None},
+        {"id": "container_B", "name": "LINEA DE CAJA", "parent": None},
+        {"id": "sub_other", "name": "Tarea 55: Arqueo riñoneras - Junio 2026", "parent": "container_B"},
+    ]
+
+    with patch("renovar_tareas.datetime", _FixedDatetime):
+        run(
+            tarea_def=t, año=2026, desde=datetime(2026, 6, 1, tzinfo=timezone.utc),
+            client=client, members={}, admin_id=1,
+            list_id="list_xyz", container_id="container_A",
+            field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                       "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+            watcher_ids=[1],
+        )
+
+    # La subtarea "Junio 2026" pertenece a container_B, así que container_A
+    # todavía no tiene ninguna subtarea propia -> se crea.
+    client.create_task.assert_called_once()
+    assert client.create_task.call_args.kwargs["parent"] == "container_A"
+    client.get_all_tasks.assert_called_once_with("list_xyz", include_subtasks=True)
 
 
 def test_main_resolves_space_by_fixed_constant(monkeypatch):
