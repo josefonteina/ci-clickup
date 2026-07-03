@@ -110,7 +110,7 @@ Dentro de una lista compartida:
 - Los 5 campos genéricos (`4 TIPO DE TAREA`, `1 AREA DE CONTROL`, `2 COD. TAREA`, `3 FRECUENCIA`, `6 COMENTARIOS`) y `5 RESULTADO` se crean una sola vez y los usa cualquier tarea de la lista (cada tarea de ClickUp carga su propio valor) — son igualmente relevantes para cualquier tarea, no generan clutter cruzado.
 - Los criterios y la evidencia por criterio **no** son campos de Lista — ClickUp no tiene ningún campo (ni siquiera de tipo number) cuya visibilidad se pueda acotar a una sola tarea dentro de una lista compartida; cualquier campo creado en la lista aparece en el detalle de todas sus tareas. Por eso viven en un checklist creado por subtarea (ver arriba, "Checklist CRITERIOS") — los checklists de ClickUp son exclusivos de la tarea que los contiene, nunca se filtran a tareas hermanas de la misma contenedora. Antes de 2026-07-01 existían como campos de Lista (`CRITERIOS T{cod}` labels + `EVIDENCIA {CRITERIO}` number) y causaban que cada tarea mostrara también los criterios/evidencia de sus tareas hermanas de sector.
 
-Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `list_name_for` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
+Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `container_name_for`, `get_or_create_container` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
 
 ## Frecuencia "S/necesidad" (tareas a demanda)
 
@@ -209,7 +209,7 @@ pero solo corre si la sesión está activa (modo interactivo).
    ```bash
    python create_tasks.py --empresa "NUEVA EMPRESA SRL" --anio 2026 --excel ci_clickup.xlsx
    ```
-   Se crea automáticamente folders `PANEL {EMPRESA} - {SUCURSAL}` con listas `Tarea {cod}: {nombre}` por cada tarea.
+   Se crea automáticamente el folder `{EMPRESA}` (o se reutiliza si ya existe, compartido por todas las sucursales de esa empresa) y una lista `{SUCURSAL}` por cada sucursal, con una tarea contenedora por sector (o por definición de tarea si no hay sector) dentro de cada lista.
    El Space (`CI CONTROL INTERNO`) ya existe y es compartido por todas las empresas — no hace falta crear uno nuevo.
 
 ## Usuarios pendientes de invitar a ClickUp
