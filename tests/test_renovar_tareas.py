@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, list_name_for, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda
 
 
 def test_es_sin_anomalias_exact_match():
@@ -44,27 +44,49 @@ def test_group_by_list_one_group_per_task_when_no_sector():
     assert sorted(g[0]["cod"] for g in groups) == [2, 29]
 
 
-def test_folder_name_for_with_sector_drops_empresa_prefix():
-    tareas = [{"cod": 55, "sector": "SALA VENTA"}]
-    assert folder_name_for("NEOMARKET SA", "BOX MINGA GUAZU", tareas) == "PANEL BOX MINGA GUAZU"
+def test_folder_name_for_is_empresa_name_directly():
+    assert folder_name_for("NEOMARKET SA") == "NEOMARKET SA"
+    assert folder_name_for("APOLO IMPORT SA") == "APOLO IMPORT SA"
 
 
-def test_folder_name_for_without_sector_keeps_empresa_prefix():
-    tareas = [{"cod": 51, "sector": ""}]
-    assert folder_name_for("APOLO IMPORT SA", "CDE", tareas) == "PANEL APOLO IMPORT SA - CDE"
-
-
-def test_list_name_for_with_sector_is_sector_name():
+def test_container_name_for_with_sector_is_sector_name():
     group = [
         {"cod": 55, "nombre": "Arqueo riñoneras", "sector": "SALA VENTA"},
         {"cod": 65, "nombre": "Arqueo fondo fijo", "sector": "SALA VENTA"},
     ]
-    assert list_name_for(group) == "SALA VENTA"
+    assert container_name_for(group) == "SALA VENTA"
 
 
-def test_list_name_for_without_sector_is_tarea_label():
+def test_container_name_for_without_sector_is_tarea_label():
     group = [{"cod": 51, "nombre": "Verificación de Arqueos de Tesoreria", "sector": ""}]
-    assert list_name_for(group) == "Tarea 51: Verificación de Arqueos de Tesoreria"
+    assert container_name_for(group) == "Tarea 51: Verificación de Arqueos de Tesoreria"
+
+
+def test_get_or_create_container_reuses_existing_by_name():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        {"id": "existing_container", "name": "TESORERIA"},
+        {"id": "other_container", "name": "LINEA DE CAJA"},
+    ]
+    container_id = get_or_create_container(client, "list_xyz", "TESORERIA")
+    assert container_id == "existing_container"
+    client.create_task.assert_not_called()
+
+
+def test_get_or_create_container_creates_when_not_found():
+    client = MagicMock()
+    client.get_all_tasks.return_value = []
+    client.create_task.return_value = "new_container"
+
+    container_id = get_or_create_container(client, "list_xyz", "TESORERIA")
+
+    assert container_id == "new_container"
+    client.create_task.assert_called_once()
+    kwargs = client.create_task.call_args.kwargs
+    assert kwargs["list_id"] == "list_xyz"
+    assert kwargs["name"] == "TESORERIA"
+    assert kwargs["assignee_ids"] == []
+    assert kwargs["due_ms"] is None
 
 
 def test_checklist_item_text_appends_evidencia_suffix():

@@ -82,16 +82,34 @@ def _group_by_list(tareas: list[dict]) -> list[list[dict]]:
     return list(groups.values())
 
 
-def folder_name_for(empresa: str, sucursal: str, tareas: list[dict]) -> str:
-    if any(t.get("sector") for t in tareas):
-        return f"PANEL {sucursal}"
-    return f"PANEL {empresa} - {sucursal}"
+def folder_name_for(empresa: str) -> str:
+    return empresa
 
 
-def list_name_for(group: list[dict]) -> str:
+def container_name_for(group: list[dict]) -> str:
     if group[0].get("sector"):
         return group[0]["sector"]
     return f"Tarea {group[0]['cod']}: {group[0]['nombre']}"
+
+
+def get_or_create_container(client: ClickUpClient, list_id: str, name: str) -> str:
+    """Busca una tarea contenedora por nombre exacto entre las tareas de nivel-lista
+    (get_all_tasks sin include_subtasks ya excluye subtareas). Si no existe, la crea
+    sin fecha de vencimiento, sin asignado ni watchers — es puramente organizativa."""
+    for task in client.get_all_tasks(list_id):
+        if task["name"] == name:
+            return task["id"]
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    return client.create_task(
+        list_id=list_id,
+        name=name,
+        assignee_ids=[],
+        start_ms=now_ms,
+        due_ms=None,
+        private=True,
+        custom_fields=[],
+        description="",
+    )
 
 
 # ---------------------------------------------------------------------------
