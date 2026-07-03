@@ -37,8 +37,8 @@ python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clic
 # ADVERTENCIA: omitir --desde escanea desde 01/01/año y crea todos los períodos faltantes del año
 
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
-python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx
-python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx --sucursal CDE
+python limpiar_tareas.py --empresa "APOLO IMPORT SA"
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
 
 # Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
 python exportar_tareas.py --excel ci_clickup.xlsx
@@ -61,19 +61,30 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 
 ## Estado actual en ClickUp
 
-**Space único `CI CONTROL INTERNO`:** todas las empresas del Excel comparten este Space (resuelto por nombre fijo vía la constante `CLICKUP_SPACE_NAME` en `renovar_tareas.py`, no por el nombre de la empresa). El flag `--empresa` de los scripts sigue filtrando filas del Excel, pero ya no determina el Space.
+**Space único `CI CONTROL INTERNO`:** todas las empresas del Excel comparten este Space (resuelto por nombre fijo vía la constante `CLICKUP_SPACE_NAME` en `renovar_tareas.py`). Dentro del Space, la jerarquía es:
 
-- `APOLO IMPORT SA`: folders por sucursal `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`, listas `Tarea {cod}: {nombre}`.
-- `NEOMARKET SA`: folders por sucursal `PANEL BOX MINGA GUAZU`, `PANEL BOX SAN JOSE` (sin prefijo de empresa — decisión deliberada; ver riesgo abajo), listas por SECTOR (`SALA VENTA`, `DEPOSITO`) — varias tareas comparten una misma lista (ver "Estructura por sector" abajo).
-  - ⚠️ Riesgo aceptado: si en el futuro se agrega una tercera empresa con una sucursal de nombre igual a una de NEOMARKET, habría colisión de nombre de folder dentro del mismo Space.
-  - ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CI CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Esto afecta a **todas** las tareas nuevas de **ambas** empresas (antes solo afectaba a NEOMARKET, cuando cada empresa tenía su propio Space), que quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space nuevo.
+```
+Folder = {EMPRESA}            "NEOMARKET SA", "APOLO IMPORT SA" (sin prefijo "PANEL")
+  └─ Lista = {SUCURSAL}         "BOX MINGA GUAZU", "CDE" (sin prefijo "PANEL")
+      └─ Tarea contenedora = {SECTOR} o "Tarea {cod}: {nombre}"
+          │   (sin due date, nunca se cierra ni se actualiza tras crearse;
+          │    sin asignado, watchers ni checklist propio — puramente organizativa)
+          └─ Subtarea = "Tarea {cod}: {nombre} - {periodo}"
+                  (asignado, checklist CRITERIOS, campos personalizados, watchers)
+```
 
-**Spaces legacy (sin uso, sin datos migrados):** `APOLO IMPORT SA` (Space `90176219637`), `NEOMARKET SA` (Space `90176217379`) y `CONTROL INTERNO` (Space `90176162847`, ya documentado como vacío desde antes de este cambio). Ninguno de los tres recibe tareas nuevas; su historial no se migró a `CI CONTROL INTERNO`.
+- Empresas con SECTOR en el Excel (hoy NEOMARKET SA): la contenedora es el sector; varias definiciones de tarea comparten esa misma contenedora (ver "Estructura por sector" abajo).
+- Empresas sin SECTOR (hoy APOLO IMPORT SA): cada definición de tarea es su propia contenedora exclusiva.
+- ⚠️ Riesgo aceptado: los nombres de sucursal/sector no llevan prefijo de empresa — si dos empresas tuvieran una sucursal con el mismo nombre, no colisionarían entre sí porque ahora cada una vive en su propio Folder (a diferencia del modelo anterior a este cambio).
+- ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CI CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las subtareas nuevas de todas las empresas quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space.
 
-Por defecto cada lista = una definición de tarea; cada tarea en la lista = un período. Excepción: si el Excel trae columna `SECTOR` para una fila (hoy solo NEOMARKET SA), la lista pasa a ser el sector y agrupa varias definiciones de tarea — ver "Estructura por sector" más abajo.
+**Spaces legacy (sin uso, sin datos migrados):** `APOLO IMPORT SA` (Space `90176219637`), `NEOMARKET SA` (Space `90176217379`) y `CONTROL INTERNO` (Space `90176162847`). Ninguno recibe tareas nuevas.
+
 Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
 
-## Estructura de cada tarea
+## Estructura de cada subtarea (tarea de período)
+
+Todo lo de esta sección aplica a la SUBTAREA (el período de auditoría), no a la tarea contenedora — la contenedora no tiene nombre-con-período, campos personalizados, checklist, asignado ni watchers propios.
 
 - **Nombre**: `Tarea {cod}: {nombre} - {periodo}` donde periodo es:
   - Diario → `2026-06-26`
@@ -93,11 +104,11 @@ Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** 
 
 ## Estructura por sector (NEOMARKET SA)
 
-Cuando el Excel trae columna `SECTOR` para una fila, la jerarquía cambia: en vez de una lista por tarea, varias definiciones de tarea que comparten sector quedan en una sola lista nombrada como el sector (ej. `SALA VENTA` agrupa Tarea 55, 65 y 130). El folder pasa a ser `PANEL {SUCURSAL}` (sin prefijo de empresa). Decisión 100% por datos (`tarea_def["sector"]` no vacío), nunca por nombre de empresa — si APOLO IMPORT SA agregara SECTOR a su Excel, se agruparía igual sin tocar código.
+Cuando el Excel trae columna `SECTOR` para una fila, varias definiciones de tarea que comparten sector quedan bajo la misma tarea contenedora (ej. la contenedora `SALA VENTA` agrupa las subtareas de Tarea 55, 65 y 130). Decisión 100% por datos (`tarea_def["sector"]` no vacío), nunca por nombre de empresa — si APOLO IMPORT SA agregara SECTOR a su Excel, se agruparía igual sin tocar código.
 
 Dentro de una lista compartida:
 - Los 5 campos genéricos (`4 TIPO DE TAREA`, `1 AREA DE CONTROL`, `2 COD. TAREA`, `3 FRECUENCIA`, `6 COMENTARIOS`) y `5 RESULTADO` se crean una sola vez y los usa cualquier tarea de la lista (cada tarea de ClickUp carga su propio valor) — son igualmente relevantes para cualquier tarea, no generan clutter cruzado.
-- Los criterios y la evidencia por criterio **no** son campos de Lista — ClickUp no tiene ningún campo (ni siquiera de tipo number) cuya visibilidad se pueda acotar a una sola tarea dentro de una lista compartida; cualquier campo creado en la lista aparece en el detalle de todas sus tareas. Por eso viven en un checklist creado por tarea (ver arriba, "Checklist CRITERIOS") — los checklists de ClickUp son exclusivos de la tarea que los contiene, nunca se filtran a tareas hermanas de la misma lista. Antes de 2026-07-01 existían como campos de Lista (`CRITERIOS T{cod}` labels + `EVIDENCIA {CRITERIO}` number) y causaban que cada tarea mostrara también los criterios/evidencia de sus tareas hermanas de sector.
+- Los criterios y la evidencia por criterio **no** son campos de Lista — ClickUp no tiene ningún campo (ni siquiera de tipo number) cuya visibilidad se pueda acotar a una sola tarea dentro de una lista compartida; cualquier campo creado en la lista aparece en el detalle de todas sus tareas. Por eso viven en un checklist creado por subtarea (ver arriba, "Checklist CRITERIOS") — los checklists de ClickUp son exclusivos de la tarea que los contiene, nunca se filtran a tareas hermanas de la misma contenedora. Antes de 2026-07-01 existían como campos de Lista (`CRITERIOS T{cod}` labels + `EVIDENCIA {CRITERIO}` number) y causaban que cada tarea mostrara también los criterios/evidencia de sus tareas hermanas de sector.
 
 Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `list_name_for` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
 
