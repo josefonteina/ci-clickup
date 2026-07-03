@@ -37,8 +37,8 @@ python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clic
 # ADVERTENCIA: omitir --desde escanea desde 01/01/año y crea todos los períodos faltantes del año
 
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
-python limpiar_tareas.py --empresa "APOLO IMPORT SA"
-python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx --sucursal CDE
 
 # Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
 python exportar_tareas.py --excel ci_clickup.xlsx
@@ -61,11 +61,14 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 
 ## Estado actual en ClickUp
 
-**Spaces por empresa:**
-- `APOLO IMPORT SA` (Space `90176219637`): tareas creadas desde 2026-06-26, folders por sucursal `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`, listas Tarea {cod}: {nombre}
-- `NEOMARKET SA` (Space `90176217379`): tareas creadas desde 2026-06-26, folders por sucursal `PANEL BOX MINGA GUAZU`, `PANEL BOX SAN JOSE` (sin prefijo de empresa), listas por SECTOR (`SALA VENTA`, `DEPOSITO`) — varias tareas comparten una misma lista (ver "Estructura por sector" abajo)
-  - ⚠️ `gtecontrolinterno@apolo.com.py` todavía no tiene acceso a este Space en ClickUp — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las tareas de Neomarket quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space y se reparen los watchers faltantes.
-- `CONTROL INTERNO` (Space `90176162847`): sin uso — los folders históricos de Apolo ya fueron eliminados (limpieza manual previa al 2026-06-30); el espacio queda vacío, no se crean tareas nuevas aquí
+**Space único `CI CONTROL INTERNO`:** todas las empresas del Excel comparten este Space (resuelto por nombre fijo vía la constante `CLICKUP_SPACE_NAME` en `renovar_tareas.py`, no por el nombre de la empresa). El flag `--empresa` de los scripts sigue filtrando filas del Excel, pero ya no determina el Space.
+
+- `APOLO IMPORT SA`: folders por sucursal `PANEL APOLO IMPORT SA - CDE`, `PANEL APOLO IMPORT SA - MATRIZ`, `PANEL APOLO IMPORT SA - VILLA ELISA`, listas `Tarea {cod}: {nombre}`.
+- `NEOMARKET SA`: folders por sucursal `PANEL BOX MINGA GUAZU`, `PANEL BOX SAN JOSE` (sin prefijo de empresa — decisión deliberada; ver riesgo abajo), listas por SECTOR (`SALA VENTA`, `DEPOSITO`) — varias tareas comparten una misma lista (ver "Estructura por sector" abajo).
+  - ⚠️ Riesgo aceptado: si en el futuro se agrega una tercera empresa con una sucursal de nombre igual a una de NEOMARKET, habría colisión de nombre de folder dentro del mismo Space.
+  - ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CI CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Esto afecta a **todas** las tareas nuevas de **ambas** empresas (antes solo afectaba a NEOMARKET, cuando cada empresa tenía su propio Space), que quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space nuevo.
+
+**Spaces legacy (sin uso, sin datos migrados):** `APOLO IMPORT SA` (Space `90176219637`), `NEOMARKET SA` (Space `90176217379`) y `CONTROL INTERNO` (Space `90176162847`, ya documentado como vacío desde antes de este cambio). Ninguno de los tres recibe tareas nuevas; su historial no se migró a `CI CONTROL INTERNO`.
 
 Por defecto cada lista = una definición de tarea; cada tarea en la lista = un período. Excepción: si el Excel trae columna `SECTOR` para una fila (hoy solo NEOMARKET SA), la lista pasa a ser el sector y agrupa varias definiciones de tarea — ver "Estructura por sector" más abajo.
 Statuses: **PENDIENTE** (open) → **EN EJECUCIÓN** (custom) → **EJECUTADO** (closed)
@@ -196,6 +199,7 @@ pero solo corre si la sesión está activa (modo interactivo).
    python create_tasks.py --empresa "NUEVA EMPRESA SRL" --anio 2026 --excel ci_clickup.xlsx
    ```
    Se crea automáticamente folders `PANEL {EMPRESA} - {SUCURSAL}` con listas `Tarea {cod}: {nombre}` por cada tarea.
+   El Space (`CI CONTROL INTERNO`) ya existe y es compartido por todas las empresas — no hace falta crear uno nuevo.
 
 ## Usuarios pendientes de invitar a ClickUp
 
@@ -207,7 +211,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 
 ## Quirks conocidos de la API ClickUp v2
 
-- `GET /team/{team_id}/space`: se usa para resolver el Space por nombre de empresa — el nombre del Space debe coincidir exactamente con la columna EMPRESA del Excel; si no existe, el script falla con ValueError en vez de crearlo.
+- `GET /team/{team_id}/space`: se usa para resolver el Space por nombre fijo (`CLICKUP_SPACE_NAME` en `renovar_tareas.py`, hoy `CI CONTROL INTERNO`), no por el nombre de la empresa — el nombre debe coincidir exactamente con el Space en ClickUp; si no existe, el script falla con ValueError en vez de crearlo.
 - `--anio` usa ASCII (no `--año`) — `ñ` falla en Windows cmd.exe por codificación CP850/CP437
 - `create_list`: payload solo con `statuses`, NO incluir `status` (conflicto → 400)
 - `create_custom_field`: respuesta es `{"field": {"id": "..."}}`, no `{"id": "..."}`
