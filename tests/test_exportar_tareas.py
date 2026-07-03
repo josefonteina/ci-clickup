@@ -1,4 +1,6 @@
-from exportar_tareas import parse_checklist_item, build_folder_lookup, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
+import pandas as pd
+
+from exportar_tareas import parse_checklist_item, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -11,42 +13,6 @@ def test_parse_checklist_item_sin_anomalias_no_suffix():
 
 def test_parse_checklist_item_unmatched_text_returns_none_evidencia():
     assert parse_checklist_item("texto editado manualmente") == ("texto editado manualmente", None)
-
-
-def test_build_folder_lookup_without_sector_includes_empresa_prefix():
-    all_tasks = [
-        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "sector": "", "cod": 1, "nombre": "Conciliacion"},
-    ]
-    lookup = build_folder_lookup(all_tasks)
-    assert lookup == {"PANEL APOLO IMPORT SA - CDE": ("APOLO IMPORT SA", "CDE")}
-
-
-def test_build_folder_lookup_with_sector_excludes_empresa_prefix():
-    all_tasks = [
-        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 55, "nombre": "Arqueo"},
-        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 65, "nombre": "Fondo fijo"},
-    ]
-    lookup = build_folder_lookup(all_tasks)
-    assert lookup == {"PANEL BOX SAN JOSE": ("NEOMARKET SA", "BOX SAN JOSE")}
-
-
-def test_build_folder_lookup_covers_multiple_empresas_in_shared_space():
-    all_tasks = [
-        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 55, "nombre": "Arqueo"},
-        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "sector": "", "cod": 1, "nombre": "Conciliacion"},
-    ]
-    lookup = build_folder_lookup(all_tasks)
-    assert lookup == {
-        "PANEL BOX SAN JOSE": ("NEOMARKET SA", "BOX SAN JOSE"),
-        "PANEL APOLO IMPORT SA - CDE": ("APOLO IMPORT SA", "CDE"),
-    }
-
-
-def test_build_folder_lookup_ignores_rows_without_sucursal():
-    all_tasks = [
-        {"empresa": "APOLO IMPORT SA", "sucursal": None, "sector": "", "cod": 82, "nombre": "S/necesidad"},
-    ]
-    assert build_folder_lookup(all_tasks) == {}
 
 
 def test_parse_task_name_simple():
@@ -105,7 +71,7 @@ def _excel_lookup_fixture():
 
 def test_task_to_row_extracts_fields_and_expands_checklist():
     row = task_to_row(
-        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA",
+        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", container_name="SALA VENTA",
         excel_lookup=_excel_lookup_fixture(),
     )
 
@@ -137,7 +103,7 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
 
 def test_task_to_row_missing_excel_lookup_leaves_fixed_fields_blank():
     row = task_to_row(
-        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA",
+        _tarea_55_fixture(), empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", container_name="SALA VENTA",
         excel_lookup={},
     )
     assert row["Tipo de Tarea"] == ""
@@ -148,7 +114,7 @@ def test_task_to_row_missing_excel_lookup_leaves_fixed_fields_blank():
 def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
     task = _tarea_55_fixture()
     task["checklists"] = []
-    row = task_to_row(task, empresa="APOLO IMPORT SA", sucursal="CDE", list_name="Tarea 55: Arqueo en riñoneras de supervisores", excel_lookup=_excel_lookup_fixture())
+    row = task_to_row(task, empresa="APOLO IMPORT SA", sucursal="CDE", container_name="Tarea 55: Arqueo en riñoneras de supervisores", excel_lookup=_excel_lookup_fixture())
     assert "Criterio 1" not in row
     assert "Evidencia 1" not in row
 
@@ -156,7 +122,7 @@ def test_task_to_row_without_checklist_leaves_criterio_columns_absent():
 def test_task_to_row_without_assignees_gives_empty_responsable():
     task = _tarea_55_fixture()
     task["assignees"] = []
-    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", container_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
     assert row["Responsable(s)"] == ""
 
 
@@ -214,7 +180,7 @@ def test_task_to_row_no_resolved_criterios_leaves_columns_absent():
     task = _tarea_55_fixture()
     for item in task["checklists"][0]["items"]:
         item["resolved"] = False
-    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", list_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
+    row = task_to_row(task, empresa="NEOMARKET SA", sucursal="BOX SAN JOSE", container_name="SALA VENTA", excel_lookup=_excel_lookup_fixture())
     assert "Criterio 1" not in row
     assert "Evidencia 1" not in row
 
@@ -231,7 +197,7 @@ def test_parse_checklist_item_with_larger_thousands_separator():
     assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100000")
 
 
-def test_export_skips_unrecognized_folder_and_resolves_space_once(monkeypatch, tmp_path, capsys):
+def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_subtasks(monkeypatch, tmp_path):
     from unittest.mock import patch, MagicMock
     import exportar_tareas
 
@@ -248,11 +214,18 @@ def test_export_skips_unrecognized_folder_and_resolves_space_once(monkeypatch, t
     mock_client = MagicMock()
     mock_client.get_space_by_name.return_value = "space_1"
     mock_client.get_folders.return_value = [
-        {"id": "f_ok", "name": "PANEL BOX SAN JOSE"},
-        {"id": "f_unknown", "name": "PANEL DESCONOCIDO"},
+        {"id": "f_neo", "name": "NEOMARKET SA"},
+        {"id": "f_unknown", "name": "OTRA EMPRESA"},
     ]
-    mock_client.get_lists.return_value = [{"id": "l1", "name": "SALA VENTA"}]
-    mock_client.get_all_tasks.return_value = []
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "BOX SAN JOSE"}]
+    mock_client.get_all_tasks.return_value = [
+        {"id": "container_1", "name": "SALA VENTA", "parent": None},
+        {"id": "sub_1", "name": "Tarea 55: Arqueo - Semana 27 2026", "parent": "container_1"},
+    ]
+    mock_client.get_task_detail.return_value = {
+        "id": "sub_1", "name": "Tarea 55: Arqueo - Semana 27 2026",
+        "status": {"status": "pendiente"}, "assignees": [], "custom_fields": [], "checklists": [],
+    }
 
     output_path = str(tmp_path / "out.csv")
 
@@ -261,7 +234,13 @@ def test_export_skips_unrecognized_folder_and_resolves_space_once(monkeypatch, t
         exportar_tareas.export("dummy.xlsx", output_path=output_path)
 
     mock_client.get_space_by_name.assert_called_once_with("team1", exportar_tareas.CLICKUP_SPACE_NAME)
-    mock_client.get_lists.assert_called_once_with("f_ok")
-    out = capsys.readouterr().out
-    assert "PANEL DESCONOCIDO" in out
-    assert "no reconocido" in out
+    mock_client.get_lists.assert_called_once_with("f_neo")
+    mock_client.get_all_tasks.assert_called_once_with("l1", include_subtasks=True)
+    # la contenedora (container_1) no genera fila propia -- solo la subtarea
+    mock_client.get_task_detail.assert_called_once_with("sub_1")
+
+    df = pd.read_csv(output_path)
+    assert len(df) == 1
+    assert df.iloc[0]["Empresa"] == "NEOMARKET SA"
+    assert df.iloc[0]["Sucursal"] == "BOX SAN JOSE"
+    assert df.iloc[0]["Sector/Lista"] == "SALA VENTA"

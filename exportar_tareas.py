@@ -21,23 +21,6 @@ def parse_checklist_item(item_name: str) -> tuple:
     return item_name, None
 
 
-def build_folder_lookup(all_tasks: list) -> dict:
-    """Mapea nombre de folder esperado (via folder_name_for) -> (empresa, sucursal).
-
-    Necesario porque, con un Space compartido entre empresas, el nombre del
-    folder ya no alcanza por si solo para saber a que empresa pertenece
-    (los folders de NEOMARKET no llevan prefijo de empresa)."""
-    combos = {}
-    for t in all_tasks:
-        if not t.get("empresa") or not t.get("sucursal"):
-            continue
-        combos.setdefault((t["empresa"], t["sucursal"]), []).append(t)
-    return {
-        folder_name_for(empresa, sucursal, tareas): (empresa, sucursal)
-        for (empresa, sucursal), tareas in combos.items()
-    }
-
-
 def parse_task_name(name: str) -> tuple:
     prefix, periodo = name.rsplit(" - ", 1)
     cod_str, nombre = prefix.removeprefix("Tarea ").split(": ", 1)
@@ -67,7 +50,7 @@ def _dropdown_option_name(field: dict) -> str:
     return ""
 
 
-def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str, excel_lookup: dict) -> dict:
+def task_to_row(task: dict, empresa: str, sucursal: str, container_name: str, excel_lookup: dict) -> dict:
     cod, nombre, periodo = parse_task_name(task["name"])
     excel_def = excel_lookup.get((empresa, int(cod)), {})
     emails = [a["email"] for a in task.get("assignees", []) if a.get("email")]
@@ -77,7 +60,7 @@ def task_to_row(task: dict, empresa: str, sucursal: str, list_name: str, excel_l
     row = {
         "Empresa": empresa,
         "Sucursal": sucursal,
-        "Sector/Lista": list_name,
+        "Sector/Lista": container_name,
         "Cod. Tarea": cod,
         "Nombre": nombre,
         "Periodo": periodo,
@@ -116,7 +99,7 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
-from renovar_tareas import folder_name_for, CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME
 
 load_dotenv()
 
@@ -145,25 +128,28 @@ def export(excel_path: str, output_path: str = None) -> str:
 
     all_tasks = parse_excel(excel_path)
     excel_lookup = {(t["empresa"], t["cod"]): t for t in all_tasks}
-    folder_lookup = build_folder_lookup(all_tasks)
+    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
 
     print(f"\nExportando Space '{CLICKUP_SPACE_NAME}'...")
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     rows = []
     for folder in client.get_folders(space_id):
-        attribution = folder_lookup.get(folder["name"])
-        if attribution is None:
+        if folder["name"] not in empresas:
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite del export.")
             continue
-        empresa, sucursal = attribution
+        empresa = folder["name"]
         for lst in client.get_lists(folder["id"]):
-            task_refs = client.get_all_tasks(lst["id"])
-            print(f"  {folder['name']} / {lst['name']}: {len(task_refs)} tareas")
-            for task_ref in task_refs:
+            sucursal = lst["name"]
+            all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
+            containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+            subtasks   = [t for t in all_list_tasks if t.get("parent") is not None]
+            print(f"  {empresa} / {sucursal}: {len(subtasks)} tareas")
+            for task_ref in subtasks:
                 try:
                     task = client.get_task_detail(task_ref["id"])
-                    rows.append(task_to_row(task, empresa, sucursal, lst["name"], excel_lookup))
+                    container_name = containers.get(task_ref.get("parent"), "")
+                    rows.append(task_to_row(task, empresa, sucursal, container_name, excel_lookup))
                 except Exception as e:
                     print(f"    [WARN] {task_ref.get('name')}: {e}")
                     continue
