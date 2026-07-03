@@ -132,7 +132,8 @@ class ClickUpClient:
 
     def create_task(self, list_id: str, name: str, assignee_ids: list,
                     start_ms: int, due_ms: int = None, private: bool = True,
-                    custom_fields: list = None, description: str = "") -> str:
+                    custom_fields: list = None, description: str = "",
+                    parent: str = None) -> str:
         payload = {
             "name": name,
             "description": description,
@@ -146,6 +147,8 @@ class ClickUpClient:
         if due_ms is not None:
             payload["due_date"] = due_ms
             payload["due_date_time"] = True
+        if parent is not None:
+            payload["parent"] = parent
         return self._post(f"/list/{list_id}/task", payload)["id"]
 
     def get_open_tasks(self, list_id: str) -> list:
@@ -158,11 +161,15 @@ class ClickUpClient:
             page += 1
         return tasks
 
-    def get_all_tasks(self, list_id: str) -> list:
-        """Retorna todas las tareas incluyendo cerradas (COMPLETADA), paginado."""
+    def get_all_tasks(self, list_id: str, include_subtasks: bool = False) -> list:
+        """Retorna todas las tareas incluyendo cerradas (COMPLETADA), paginado.
+        include_subtasks=True tambien incluye subtareas — el campo 'parent' de
+        cada tarea distingue una contenedora (parent=None) de una subtarea
+        (parent=id de su contenedora)."""
         tasks, page = [], 0
+        subtasks_param = "&subtasks=true" if include_subtasks else ""
         while True:
-            batch = self._get(f"/list/{list_id}/task?include_closed=true&page={page}").get("tasks", [])
+            batch = self._get(f"/list/{list_id}/task?include_closed=true{subtasks_param}&page={page}").get("tasks", [])
             tasks.extend(batch)
             if len(batch) < 100:
                 break

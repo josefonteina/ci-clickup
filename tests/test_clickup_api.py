@@ -215,3 +215,50 @@ def test_get_task_detail_returns_raw_task(client):
     with patch('requests.Session.request', return_value=mock_response(data)):
         task = client.get_task_detail("task_1")
     assert task == data
+
+
+def test_create_task_sends_parent_when_provided(client):
+    task_data = {"id": "subtask_1"}
+    with patch('requests.Session.request', return_value=mock_response(task_data)) as mock_req:
+        client.create_task(
+            list_id="list_xyz",
+            name="Tarea 52: Arqueo sorpresivo a cajeros - Semana 27 2026",
+            assignee_ids=[111],
+            start_ms=1767225600000,
+            due_ms=None,
+            private=True,
+            custom_fields=[],
+            parent="container_1",
+        )
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert payload["parent"] == "container_1"
+
+
+def test_create_task_omits_parent_when_not_provided(client):
+    task_data = {"id": "container_1"}
+    with patch('requests.Session.request', return_value=mock_response(task_data)) as mock_req:
+        client.create_task(
+            list_id="list_xyz",
+            name="TESORERIA",
+            assignee_ids=[],
+            start_ms=1767225600000,
+            due_ms=None,
+            private=True,
+            custom_fields=[],
+        )
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert "parent" not in payload
+
+
+def test_get_all_tasks_without_subtasks_omits_query_param(client):
+    with patch('requests.Session.request', return_value=mock_response({"tasks": []})) as mock_req:
+        client.get_all_tasks("list_xyz")
+    url = mock_req.call_args_list[0][0][1]
+    assert "subtasks=true" not in url
+
+
+def test_get_all_tasks_with_subtasks_adds_query_param(client):
+    with patch('requests.Session.request', return_value=mock_response({"tasks": []})) as mock_req:
+        client.get_all_tasks("list_xyz", include_subtasks=True)
+    url = mock_req.call_args_list[0][0][1]
+    assert "subtasks=true" in url
