@@ -32,7 +32,8 @@ from renovar_tareas import (
     CUSTOM_FIELDS_DEF,
     _group_by_list,
     folder_name_for,
-    list_name_for,
+    container_name_for,
+    get_or_create_container,
     RESULTADO_FIELD_NAME,
     RESULTADO_OPTIONS,
     generate_periods,
@@ -65,36 +66,38 @@ def dry_run(empresa: str, año: int, excel_path: str,
     now = datetime.now(timezone.utc)
     total_periodos = 0
 
+    folder_name = folder_name_for(empresa)
+    print(f"\n[DRY RUN] Folder: {folder_name}\n")
+
     for s in target:
         s_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
-        folder_name = folder_name_for(empresa, s, s_tasks)
-        groups = _group_by_list(s_tasks)
-        print(f"\n[DRY RUN] Folder: {folder_name} | {len(groups)} listas a crear\n")
+        groups  = _group_by_list(s_tasks)
+        print(f"  Lista: {s} | {len(groups)} tareas contenedoras a crear\n")
 
         for group in groups:
-            list_label = list_name_for(group)
-            print(f"  Lista: {list_label}")
+            container_label = container_name_for(group)
+            print(f"    Contenedora: {container_label}")
             for t in group:
                 base_name = f"Tarea {t['cod']}: {t['nombre']}"
                 if t["frecuencia"] == "S/necesidad":
-                    print(f"    {base_name}")
-                    print(f"    Frecuencia : S/necesidad — no genera periodos fijos.")
-                    print(f"    (se crea una instancia la primera vez; una nueva cada vez que la anterior se cierra)")
-                    print(f"    Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
-                    print(f"    Responsables: {', '.join(t['correos'])}")
+                    print(f"      {base_name}")
+                    print(f"      Frecuencia : S/necesidad — no genera periodos fijos.")
+                    print(f"      (se crea una instancia la primera vez; una nueva cada vez que la anterior se cierra)")
+                    print(f"      Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
+                    print(f"      Responsables: {', '.join(t['correos'])}")
                     print()
                     continue
                 periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
                 labels    = [period_label(t["frecuencia"], ps) for ps, _ in periods]
 
                 total_periodos += len(periods)
-                print(f"    {base_name}")
-                print(f"    Frecuencia : {t['frecuencia']} | Periodos a crear: {len(periods)}")
+                print(f"      {base_name}")
+                print(f"      Frecuencia : {t['frecuencia']} | Periodos a crear: {len(periods)}")
                 preview = labels[:6]
                 suffix  = f" ... (+{len(labels)-6} mas)" if len(labels) > 6 else ""
-                print(f"    Periodos   : {', '.join(preview)}{suffix}")
-                print(f"    Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
-                print(f"    Responsables: {', '.join(t['correos'])}")
+                print(f"      Periodos   : {', '.join(preview)}{suffix}")
+                print(f"      Criterios  : {len(t['criterios'])} ({', '.join(t['criterios'][:3])}{'...' if len(t['criterios']) > 3 else ''})")
+                print(f"      Responsables: {', '.join(t['correos'])}")
                 print()
 
     print(f"  Total tareas a crear: {total_periodos}")
@@ -131,32 +134,34 @@ def run(empresa: str, año: int, excel_path: str,
     sucursales = _get_sucursales(empresa, excel_path)
     target     = [sucursal] if sucursal else sucursales
 
-    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    space_id    = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    folder_name = folder_name_for(empresa)
+    print(f"\nObteniendo/creando folder '{folder_name}'...")
+    folder_id = client.get_or_create_folder(space_id, folder_name)
 
     for s in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
-        folder_name = folder_name_for(empresa, s, suc_tasks)
-        print(f"\nObteniendo/creando folder '{folder_name}'...")
-        folder_id = client.get_or_create_folder(space_id, folder_name)
+        print(f"\n  Obteniendo/creando lista '{s}'...")
+        list_id = client.create_list(folder_id, s)
+
+        print("  Creando campos personalizados...")
+        field_ids = {}
+        for fname, ftype in CUSTOM_FIELDS_DEF:
+            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+
+        print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
+        resultado_id = client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+
+        print("  Creando/actualizando vista 'Vista CI'...")
+        client.create_list_view(list_id, custom_field_ids=[resultado_id])
 
         for group in _group_by_list(suc_tasks):
-            list_name = list_name_for(group)
-            print(f"\n  Creando lista '{list_name}'...")
-            list_id = client.create_list(folder_id, list_name)
-
-            print("  Creando campos personalizados...")
-            field_ids = {}
-            for fname, ftype in CUSTOM_FIELDS_DEF:
-                field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
-
-            print(f"  Creando campo '{RESULTADO_FIELD_NAME}'...")
-            resultado_id = client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
-
-            print("  Creando/actualizando vista 'Vista CI'...")
-            client.create_list_view(list_id, custom_field_ids=[resultado_id])
+            container_name = container_name_for(group)
+            print(f"\n    Obteniendo/creando tarea contenedora '{container_name}'...")
+            container_id = get_or_create_container(client, list_id, container_name)
 
             for tarea_def in group:
-                print("  Creando tareas por periodo...")
+                print("    Creando subtareas por periodo...")
                 renovar_run(
                     tarea_def=tarea_def,
                     año=año,
@@ -165,6 +170,7 @@ def run(empresa: str, año: int, excel_path: str,
                     members=members,
                     admin_id=admin_id,
                     list_id=list_id,
+                    container_id=container_id,
                     field_ids=field_ids,
                     watcher_ids=watcher_ids,
                 )
