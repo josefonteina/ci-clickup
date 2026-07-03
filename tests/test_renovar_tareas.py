@@ -314,3 +314,31 @@ def test_run_bajo_demanda_no_duplica_mismo_dia():
     )
 
     client.create_task.assert_not_called()
+
+
+def test_main_resolves_space_by_fixed_constant(monkeypatch):
+    import sys
+    from unittest.mock import patch, MagicMock
+    import renovar_tareas
+
+    tarea = {
+        "cod": 1, "nombre": "X", "empresa": "APOLO IMPORT SA", "sucursal": None,
+        "sector": "", "correos": [], "criterios": [], "tipo": "", "area": "",
+        "frecuencia": "Mensual", "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+    monkeypatch.setattr(sys, "argv", [
+        "renovar_tareas.py", "--empresa", "APOLO IMPORT SA",
+        "--anio", "2026", "--excel", "dummy.xlsx",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+
+    with patch("renovar_tareas.parse_excel", return_value=[tarea]), \
+         patch("renovar_tareas.ClickUpClient", return_value=mock_client):
+        renovar_tareas.main()
+
+    mock_client.get_space_by_name.assert_called_once_with("team1", renovar_tareas.CLICKUP_SPACE_NAME)

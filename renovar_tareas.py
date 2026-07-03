@@ -59,6 +59,8 @@ CUSTOM_FIELDS_DEF = [
 RESULTADO_FIELD_NAME = "5 RESULTADO"
 RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
+CLICKUP_SPACE_NAME = "CI CONTROL INTERNO"
+
 
 def _es_sin_anomalias(criterio: str) -> bool:
     return " ".join(criterio.strip().lower().split()) == "sin anomalías"
@@ -442,7 +444,7 @@ def main():
     all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
     target = [args.sucursal] if args.sucursal else all_sucursales
 
-    space_id = client.get_space_by_name(team_id, args.empresa)
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     for sucursal in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]

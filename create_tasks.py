@@ -28,6 +28,7 @@ from dotenv import load_dotenv
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import (
+    CLICKUP_SPACE_NAME,
     CUSTOM_FIELDS_DEF,
     _group_by_list,
     folder_name_for,
@@ -130,7 +131,7 @@ def run(empresa: str, año: int, excel_path: str,
     sucursales = _get_sucursales(empresa, excel_path)
     target     = [sucursal] if sucursal else sucursales
 
-    space_id = client.get_space_by_name(team_id, empresa)
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     for s in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
