@@ -408,22 +408,6 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
 # Entrada standalone (Task Scheduler)
 # ---------------------------------------------------------------------------
 
-def _setup_infra(client, space_id, empresa, sucursal, group: list[dict]) -> tuple:
-    """Devuelve (list_id, field_ids) para un grupo de tarea_defs que comparten una lista."""
-    folder_name = folder_name_for(empresa, sucursal, group)
-    folder_id   = client.get_or_create_folder(space_id, folder_name)
-    list_name   = list_name_for(group)
-    list_id     = client.create_list(folder_id, list_name)
-
-    field_ids = {}
-    for fname, ftype in CUSTOM_FIELDS_DEF:
-        field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
-
-    client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
-    client.create_list_view(list_id)
-    return list_id, field_ids
-
-
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Renovar tareas de Control Interno")
@@ -466,12 +450,21 @@ def main():
     all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
     target = [args.sucursal] if args.sucursal else all_sucursales
 
-    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    space_id  = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    folder_id = client.get_or_create_folder(space_id, folder_name_for(args.empresa))
 
     for sucursal in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
+        list_id   = client.create_list(folder_id, sucursal)
+
+        field_ids = {}
+        for fname, ftype in CUSTOM_FIELDS_DEF:
+            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+        client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+        client.create_list_view(list_id)
+
         for group in _group_by_list(suc_tasks):
-            list_id, field_ids = _setup_infra(client, space_id, args.empresa, sucursal, group)
+            container_id = get_or_create_container(client, list_id, container_name_for(group))
             for tarea_def in group:
                 run(
                     tarea_def=tarea_def,
@@ -481,6 +474,7 @@ def main():
                     members=members,
                     admin_id=admin_id,
                     list_id=list_id,
+                    container_id=container_id,
                     field_ids=field_ids,
                     watcher_ids=watcher_ids,
                 )

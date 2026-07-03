@@ -414,3 +414,46 @@ def test_main_resolves_space_by_fixed_constant(monkeypatch):
         renovar_tareas.main()
 
     mock_client.get_space_by_name.assert_called_once_with("team1", renovar_tareas.CLICKUP_SPACE_NAME)
+
+
+def test_main_creates_folder_once_list_once_per_sucursal_container_once_per_group(monkeypatch):
+    import sys
+    from unittest.mock import patch
+
+    tareas = [
+        {"cod": 55, "nombre": "Arqueo riñoneras", "empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE",
+         "sector": "SALA VENTA", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+        {"cod": 65, "nombre": "Arqueo fondo fijo", "empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE",
+         "sector": "SALA VENTA", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+    monkeypatch.setattr(sys, "argv", [
+        "renovar_tareas.py", "--empresa", "NEOMARKET SA",
+        "--anio", "2026", "--excel", "dummy.xlsx",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+    mock_client.create_list.return_value = "list_1"
+    mock_client.create_custom_field.return_value = "field_1"
+    mock_client.create_dropdown_field.return_value = "resultado_1"
+    mock_client.get_all_tasks.return_value = [{"id": "container_1", "name": "SALA VENTA"}]
+
+    with patch("renovar_tareas.parse_excel", return_value=tareas), \
+         patch("renovar_tareas.ClickUpClient", return_value=mock_client), \
+         patch("renovar_tareas.run") as mock_run:
+        import renovar_tareas
+        renovar_tareas.main()
+
+    mock_client.get_or_create_folder.assert_called_once_with(mock_client.get_space_by_name.return_value, "NEOMARKET SA")
+    mock_client.create_list.assert_called_once_with("folder_1", "BOX SAN JOSE")
+    # ambas tareas (55 y 65) comparten sector SALA VENTA -> una sola contenedora
+    assert mock_run.call_count == 2
+    for call in mock_run.call_args_list:
+        assert call.kwargs["container_id"] == "container_1"
+        assert call.kwargs["list_id"] == "list_1"
