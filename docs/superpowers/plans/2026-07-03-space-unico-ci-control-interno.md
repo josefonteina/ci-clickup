@@ -709,7 +709,25 @@ En el paso 4 de esa sección, después de la línea `Se crea automáticamente fo
    El Space (`CI CONTROL INTERNO`) ya existe y es compartido por todas las empresas — no hace falta crear uno nuevo.
 ```
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Actualizar los ejemplos de uso de `limpiar_tareas.py` en la sección "Cómo ejecutar"**
+
+`limpiar_tareas.py` ahora requiere `--excel` (agregado en Task 3). Reemplazar:
+
+```markdown
+# Eliminar todas las tareas y listas de una empresa (útil para resetear)
+python limpiar_tareas.py --empresa "APOLO IMPORT SA"
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
+```
+
+por:
+
+```markdown
+# Eliminar todas las tareas y listas de una empresa (útil para resetear)
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx --sucursal CDE
+```
+
+- [ ] **Step 5: Commit**
 
 ```bash
 git add CLAUDE.md
