@@ -1,4 +1,4 @@
-from exportar_tareas import parse_checklist_item, sucursal_from_folder_name, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
+from exportar_tareas import parse_checklist_item, build_folder_lookup, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -13,12 +13,40 @@ def test_parse_checklist_item_unmatched_text_returns_none_evidencia():
     assert parse_checklist_item("texto editado manualmente") == ("texto editado manualmente", None)
 
 
-def test_sucursal_from_folder_name_with_empresa_prefix():
-    assert sucursal_from_folder_name("PANEL APOLO IMPORT SA - CDE", "APOLO IMPORT SA") == "CDE"
+def test_build_folder_lookup_without_sector_includes_empresa_prefix():
+    all_tasks = [
+        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "sector": "", "cod": 1, "nombre": "Conciliacion"},
+    ]
+    lookup = build_folder_lookup(all_tasks)
+    assert lookup == {"PANEL APOLO IMPORT SA - CDE": ("APOLO IMPORT SA", "CDE")}
 
 
-def test_sucursal_from_folder_name_without_empresa_prefix():
-    assert sucursal_from_folder_name("PANEL BOX MINGA GUAZU", "NEOMARKET SA") == "BOX MINGA GUAZU"
+def test_build_folder_lookup_with_sector_excludes_empresa_prefix():
+    all_tasks = [
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 55, "nombre": "Arqueo"},
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 65, "nombre": "Fondo fijo"},
+    ]
+    lookup = build_folder_lookup(all_tasks)
+    assert lookup == {"PANEL BOX SAN JOSE": ("NEOMARKET SA", "BOX SAN JOSE")}
+
+
+def test_build_folder_lookup_covers_multiple_empresas_in_shared_space():
+    all_tasks = [
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA", "cod": 55, "nombre": "Arqueo"},
+        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "sector": "", "cod": 1, "nombre": "Conciliacion"},
+    ]
+    lookup = build_folder_lookup(all_tasks)
+    assert lookup == {
+        "PANEL BOX SAN JOSE": ("NEOMARKET SA", "BOX SAN JOSE"),
+        "PANEL APOLO IMPORT SA - CDE": ("APOLO IMPORT SA", "CDE"),
+    }
+
+
+def test_build_folder_lookup_ignores_rows_without_sucursal():
+    all_tasks = [
+        {"empresa": "APOLO IMPORT SA", "sucursal": None, "sector": "", "cod": 82, "nombre": "S/necesidad"},
+    ]
+    assert build_folder_lookup(all_tasks) == {}
 
 
 def test_parse_task_name_simple():
@@ -201,3 +229,39 @@ def test_parse_checklist_item_with_thousands_separator():
 
 def test_parse_checklist_item_with_larger_thousands_separator():
     assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100000")
+
+
+def test_export_skips_unrecognized_folder_and_resolves_space_once(monkeypatch, tmp_path, capsys):
+    from unittest.mock import patch, MagicMock
+    import exportar_tareas
+
+    excel_tasks = [{
+        "empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE", "sector": "SALA VENTA",
+        "cod": 55, "nombre": "Arqueo", "tipo": "CAMPO", "area": "Finanzas",
+        "frecuencia": "Semanal", "correos": [], "criterios": [],
+        "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }]
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [
+        {"id": "f_ok", "name": "PANEL BOX SAN JOSE"},
+        {"id": "f_unknown", "name": "PANEL DESCONOCIDO"},
+    ]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "SALA VENTA"}]
+    mock_client.get_all_tasks.return_value = []
+
+    output_path = str(tmp_path / "out.csv")
+
+    with patch("exportar_tareas.parse_excel", return_value=excel_tasks), \
+         patch("exportar_tareas.ClickUpClient", return_value=mock_client):
+        exportar_tareas.export("dummy.xlsx", output_path=output_path)
+
+    mock_client.get_space_by_name.assert_called_once_with("team1", exportar_tareas.CLICKUP_SPACE_NAME)
+    mock_client.get_lists.assert_called_once_with("f_ok")
+    out = capsys.readouterr().out
+    assert "PANEL DESCONOCIDO" in out
+    assert "no reconocido" in out

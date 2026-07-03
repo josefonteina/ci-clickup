@@ -21,13 +21,21 @@ def parse_checklist_item(item_name: str) -> tuple:
     return item_name, None
 
 
-def sucursal_from_folder_name(folder_name: str, empresa: str) -> str:
-    prefix_con_empresa = f"PANEL {empresa} - "
-    if folder_name.startswith(prefix_con_empresa):
-        return folder_name[len(prefix_con_empresa):]
-    if folder_name.startswith("PANEL "):
-        return folder_name[len("PANEL "):]
-    return folder_name
+def build_folder_lookup(all_tasks: list) -> dict:
+    """Mapea nombre de folder esperado (via folder_name_for) -> (empresa, sucursal).
+
+    Necesario porque, con un Space compartido entre empresas, el nombre del
+    folder ya no alcanza por si solo para saber a que empresa pertenece
+    (los folders de NEOMARKET no llevan prefijo de empresa)."""
+    combos = {}
+    for t in all_tasks:
+        if not t.get("empresa") or not t.get("sucursal"):
+            continue
+        combos.setdefault((t["empresa"], t["sucursal"]), []).append(t)
+    return {
+        folder_name_for(empresa, sucursal, tareas): (empresa, sucursal)
+        for (empresa, sucursal), tareas in combos.items()
+    }
 
 
 def parse_task_name(name: str) -> tuple:
@@ -108,6 +116,7 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
+from renovar_tareas import folder_name_for, CLICKUP_SPACE_NAME
 
 load_dotenv()
 
@@ -135,25 +144,29 @@ def export(excel_path: str, output_path: str = None) -> str:
     client = ClickUpClient(api_key)
 
     all_tasks = parse_excel(excel_path)
-    empresas = sorted(set(t["empresa"] for t in all_tasks if t.get("empresa")))
     excel_lookup = {(t["empresa"], t["cod"]): t for t in all_tasks}
+    folder_lookup = build_folder_lookup(all_tasks)
+
+    print(f"\nExportando Space '{CLICKUP_SPACE_NAME}'...")
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     rows = []
-    for empresa in empresas:
-        print(f"\nExportando '{empresa}'...")
-        space_id = client.get_space_by_name(team_id, empresa)
-        for folder in client.get_folders(space_id):
-            sucursal = sucursal_from_folder_name(folder["name"], empresa)
-            for lst in client.get_lists(folder["id"]):
-                task_refs = client.get_all_tasks(lst["id"])
-                print(f"  {folder['name']} / {lst['name']}: {len(task_refs)} tareas")
-                for task_ref in task_refs:
-                    try:
-                        task = client.get_task_detail(task_ref["id"])
-                        rows.append(task_to_row(task, empresa, sucursal, lst["name"], excel_lookup))
-                    except Exception as e:
-                        print(f"    [WARN] {task_ref.get('name')}: {e}")
-                        continue
+    for folder in client.get_folders(space_id):
+        attribution = folder_lookup.get(folder["name"])
+        if attribution is None:
+            print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite del export.")
+            continue
+        empresa, sucursal = attribution
+        for lst in client.get_lists(folder["id"]):
+            task_refs = client.get_all_tasks(lst["id"])
+            print(f"  {folder['name']} / {lst['name']}: {len(task_refs)} tareas")
+            for task_ref in task_refs:
+                try:
+                    task = client.get_task_detail(task_ref["id"])
+                    rows.append(task_to_row(task, empresa, sucursal, lst["name"], excel_lookup))
+                except Exception as e:
+                    print(f"    [WARN] {task_ref.get('name')}: {e}")
+                    continue
 
     max_criterios = max(
         (sum(1 for k in row if k.startswith("Criterio ")) for row in rows),
