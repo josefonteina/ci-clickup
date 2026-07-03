@@ -2,21 +2,20 @@
 """
 Setup inicial de Control Interno para una empresa en ClickUp.
 
-Crea el folder, las listas por sucursal (PANEL YYYY - SUCURSAL),
-los campos personalizados y todas las tareas de cada periodo
+Crea el folder (nombre de la empresa), una lista por sucursal, una tarea
+contenedora por sector (o por definicion de tarea si no hay sector) dentro
+de cada lista, los campos personalizados y las subtareas de cada periodo
 (dia/mes/semestre) desde 01/01/año hasta hoy.
-
-Opcionalmente elimina listas anteriores antes de crear las nuevas.
 
 Uso:
   # Vista previa sin tocar ClickUp
-  python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --dry-run
+  python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
 
-  # Ejecucion real (elimina CONTROLES 2026 y crea PANEL 2026 - SUCURSAL)
-  python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
+  # Ejecucion real (crea/reutiliza el folder de la empresa y sus listas)
+  python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx
 
   # Solo una sucursal
-  python create_tasks.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx --sucursal CDE
+  python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --sucursal CDE
 """
 
 import argparse
