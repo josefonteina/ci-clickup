@@ -148,13 +148,22 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 ## GitHub Actions (automatización en la nube)
 
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
-a las **6:00 AM Paraguay (UTC-3 = 9:00 UTC)** sin depender de que la PC esté encendida.
+con dos disparos programados, sin depender de que la PC esté encendida:
+
+- **Primario**: `13 6 * * *` → 3:13 AM Paraguay (UTC-3) — corre horas antes del objetivo de
+  las 6am para absorber los atrasos típicos del scheduler de GitHub Actions (ver quirks abajo).
+- **Respaldo**: `13 9 * * *` → 6:13 AM Paraguay (UTC-3) — como `renovar_tareas.py` es
+  idempotente, si el primario ya creó las tareas del día este disparo no hace nada extra;
+  si el primario se atrasó demasiado o no corrió, este lo cubre el mismo día.
+- Ambos usan el minuto `:13` (no `:00`) para evitar la punta de hora, el momento más
+  congestionado de la cola de schedulers de GitHub.
+
 ⚠️ Paraguay eliminó el horario de verano en octubre 2024 y quedó fijo en UTC-3 todo el año
 (antes alternaba UTC-4 invierno / UTC-3 verano) — si esto cambia por ley en el futuro, hay
-que actualizar tanto este cron como `PARAGUAY_TZ` en `exportar_tareas.py`.
+que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
-- Trigger automático: cron `0 9 * * *`
+- Trigger automático: cron `13 6 * * *` y `13 9 * * *`
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA y NEOMARKET SA
 - Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
