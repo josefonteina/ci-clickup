@@ -67,3 +67,16 @@ def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
         if task["status"]["type"] != "closed"
         and old_id in [a["id"] for a in task.get("assignees", [])]
     ]
+
+
+def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = False) -> bool:
+    if dry_run:
+        print(f"  [DRY-RUN] {task['name']}")
+        return True
+    try:
+        client.update_task_assignees(task["id"], add=[new_id], rem=[old_id])
+        print(f"  [OK] {task['name']}")
+        return True
+    except Exception as e:
+        print(f"  [ERROR] {task['name']}: {e}")
+        return False

@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
 from unittest.mock import MagicMock
-from reasignar_auditor import parse_swaps, find_folder_id, find_list_id, tasks_to_reassign
+from reasignar_auditor import parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task
 
 
 def test_parse_swaps_returns_list_of_dicts(tmp_path):
@@ -107,3 +107,27 @@ def test_tasks_to_reassign_includes_task_with_co_responsable():
     client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111, 999])]
     result = tasks_to_reassign(client, "list_1", old_id=111)
     assert len(result) == 1
+
+
+def test_reassign_task_calls_update_task_assignees():
+    client = MagicMock()
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222)
+    assert ok is True
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+
+
+def test_reassign_task_dry_run_does_not_call_api():
+    client = MagicMock()
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222, dry_run=True)
+    assert ok is True
+    client.update_task_assignees.assert_not_called()
+
+
+def test_reassign_task_returns_false_on_api_error():
+    client = MagicMock()
+    client.update_task_assignees.side_effect = Exception("boom")
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222)
+    assert ok is False
