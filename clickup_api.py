@@ -185,6 +185,9 @@ class ClickUpClient:
     def update_task_status(self, task_id: str, status: str) -> None:
         self._put(f"/task/{task_id}", {"status": status})
 
+    def update_task_assignees(self, task_id: str, add: list = None, rem: list = None) -> None:
+        self._put(f"/task/{task_id}", {"assignees": {"add": add or [], "rem": rem or []}})
+
     def delete_list(self, list_id: str) -> None:
         r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
         r.raise_for_status()
