@@ -80,3 +80,49 @@ def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = 
     except Exception as e:
         print(f"  [ERROR] {task['name']}: {e}")
         return False
+
+
+def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool = False) -> dict:
+    empresa         = swap["empresa"]
+    sucursal        = swap["sucursal"]
+    correo_anterior = swap["correo_anterior"]
+    correo_nuevo    = swap["correo_nuevo"]
+
+    print(f"\n{empresa} / {sucursal}: {correo_anterior} -> {correo_nuevo}")
+
+    folder_id = find_folder_id(client, space_id, empresa)
+    if folder_id is None:
+        print(f"  [ERROR] No existe el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    list_id = find_list_id(client, folder_id, sucursal)
+    if list_id is None:
+        print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    missing = [e for e in (correo_anterior, correo_nuevo) if e not in members]
+    if missing:
+        print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
+        return {"reasignadas": 0, "errores": 1}
+
+    if correo_anterior == correo_nuevo:
+        print("  [--] Sin cambios (correo anterior == correo nuevo)")
+        return {"reasignadas": 0, "errores": 0}
+
+    old_id = members[correo_anterior]
+    new_id = members[correo_nuevo]
+
+    tasks = tasks_to_reassign(client, list_id, old_id)
+    if not tasks:
+        print("  [--] 0 tareas abiertas con ese auditor")
+        return {"reasignadas": 0, "errores": 0}
+
+    reasignadas = errores = 0
+    for task in tasks:
+        if reassign_task(client, task, old_id, new_id, dry_run=dry_run):
+            reasignadas += 1
+        else:
+            errores += 1
+
+    print(f"  Resumen: {reasignadas} reasignadas | {errores} errores.")
+    return {"reasignadas": reasignadas, "errores": errores}
