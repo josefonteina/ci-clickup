@@ -126,3 +126,33 @@ def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool
 
     print(f"  Resumen: {reasignadas} reasignadas | {errores} errores.")
     return {"reasignadas": reasignadas, "errores": errores}
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Reasignar auditor responsable por sucursal")
+    parser.add_argument("--swaps", required=True,
+                        help="Excel con columnas EMPRESA, SUCURSAL, CORREO_ANTERIOR, CORREO_NUEVO")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    api_key = os.environ["CLICKUP_API_KEY"]
+    team_id = os.environ["CLICKUP_TEAM_ID"]
+
+    client   = ClickUpClient(api_key)
+    members  = client.get_members(team_id)
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+
+    swaps = parse_swaps(args.swaps)
+
+    total_reasignadas = total_errores = 0
+    for swap in swaps:
+        result = process_swap(swap, client, space_id, members, dry_run=args.dry_run)
+        total_reasignadas += result["reasignadas"]
+        total_errores += result["errores"]
+
+    print(f"\nTotal: {total_reasignadas} reasignadas | {total_errores} errores.")
+
+
+if __name__ == "__main__":
+    main()
