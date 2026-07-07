@@ -283,3 +283,39 @@ def test_main_dry_run_does_not_call_update(monkeypatch, tmp_path, capsys):
         reasignar_auditor.main()
 
     mock_client.update_task_assignees.assert_not_called()
+
+
+def test_main_continues_after_a_row_error_and_reassigns_the_next_row(monkeypatch, tmp_path, capsys):
+    import sys
+
+    data = {
+        "EMPRESA": ["NEOMARKET SA", "APOLO IMPORT SA"],
+        "SUCURSAL": ["BOX MINGA GUAZU", "CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py", "a@apolo.com.py"],
+        "CORREO_NUEVO": ["b@apolo.com.py", "b@apolo.com.py"],
+    }
+    swaps_path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(swaps_path, index=False)
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "reasignar_auditor.py", "--swaps", str(swaps_path),
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+    mock_client.get_space_by_name.return_value = "space_1"
+    # Solo existe el folder de APOLO IMPORT SA: la fila de NEOMARKET SA
+    # (procesada primero) falla por folder inexistente; la de APOLO
+    # (procesada despues) debe seguir su curso normal.
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    with patch("reasignar_auditor.ClickUpClient", return_value=mock_client):
+        reasignar_auditor.main()
+
+    mock_client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+    out = capsys.readouterr().out
+    assert "Total: 1 reasignadas | 1 errores." in out
