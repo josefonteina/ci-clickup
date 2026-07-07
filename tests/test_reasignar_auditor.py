@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
 from unittest.mock import MagicMock
-from reasignar_auditor import parse_swaps, find_folder_id, find_list_id
+from reasignar_auditor import parse_swaps, find_folder_id, find_list_id, tasks_to_reassign
 
 
 def test_parse_swaps_returns_list_of_dicts(tmp_path):
@@ -65,3 +65,45 @@ def test_find_list_id_returns_none_when_not_found():
     client = MagicMock()
     client.get_lists.return_value = [{"id": "l_cde", "name": "CDE"}]
     assert find_list_id(client, "folder_1", "SUCURSAL INEXISTENTE") is None
+
+
+def _task(name, status_type, assignee_ids):
+    return {
+        "id": f"id_{name}",
+        "name": name,
+        "status": {"type": status_type},
+        "assignees": [{"id": aid, "email": f"{aid}@apolo.com.py"} for aid in assignee_ids],
+    }
+
+
+def test_tasks_to_reassign_includes_open_task_with_old_auditor():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+    result = tasks_to_reassign(client, "list_1", old_id=111)
+    assert [t["name"] for t in result] == ["Tarea 1"]
+    client.get_all_tasks.assert_called_once_with("list_1", include_subtasks=True)
+
+
+def test_tasks_to_reassign_excludes_closed_task():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "closed", [111])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_excludes_task_without_old_auditor():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [222])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_excludes_container_without_assignees():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_includes_task_with_co_responsable():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111, 999])]
+    result = tasks_to_reassign(client, "list_1", old_id=111)
+    assert len(result) == 1

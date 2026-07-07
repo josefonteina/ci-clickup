@@ -58,3 +58,12 @@ def find_list_id(client, folder_id: str, sucursal: str) -> str:
         if lst["name"] == sucursal:
             return lst["id"]
     return None
+
+
+def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
+    tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    return [
+        task for task in tasks
+        if task["status"]["type"] != "closed"
+        and old_id in [a["id"] for a in task.get("assignees", [])]
+    ]
