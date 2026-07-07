@@ -1,0 +1,36 @@
+import pytest
+import pandas as pd
+from reasignar_auditor import parse_swaps
+
+
+def test_parse_swaps_returns_list_of_dicts(tmp_path):
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA", "NEOMARKET SA"],
+        "SUCURSAL": ["CDE", "BOX MINGA GUAZU"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py", "b@apolo.com.py"],
+        "CORREO_NUEVO": ["c@apolo.com.py", "d@apolo.com.py"],
+    }
+    path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(path, index=False)
+
+    swaps = parse_swaps(str(path))
+
+    assert swaps == [
+        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE",
+         "correo_anterior": "a@apolo.com.py", "correo_nuevo": "c@apolo.com.py"},
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "correo_anterior": "b@apolo.com.py", "correo_nuevo": "d@apolo.com.py"},
+    ]
+
+
+def test_parse_swaps_missing_column_raises_value_error(tmp_path):
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA"],
+        "SUCURSAL": ["CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py"],
+    }
+    path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(path, index=False)
+
+    with pytest.raises(ValueError, match="CORREO_NUEVO"):
+        parse_swaps(str(path))
