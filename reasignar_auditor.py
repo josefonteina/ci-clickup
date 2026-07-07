@@ -44,3 +44,17 @@ def parse_swaps(path: str) -> list[dict]:
             "correo_nuevo": str(row["CORREO_NUEVO"]).strip(),
         })
     return swaps
+
+
+def find_folder_id(client, space_id: str, empresa: str) -> str:
+    for folder in client.get_folders(space_id):
+        if folder["name"] == empresa:
+            return folder["id"]
+    return None
+
+
+def find_list_id(client, folder_id: str, sucursal: str) -> str:
+    for lst in client.get_lists(folder_id):
+        if lst["name"] == sucursal:
+            return lst["id"]
+    return None

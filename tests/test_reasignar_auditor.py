@@ -1,6 +1,7 @@
 import pytest
 import pandas as pd
-from reasignar_auditor import parse_swaps
+from unittest.mock import MagicMock
+from reasignar_auditor import parse_swaps, find_folder_id, find_list_id
 
 
 def test_parse_swaps_returns_list_of_dicts(tmp_path):
@@ -34,3 +35,33 @@ def test_parse_swaps_missing_column_raises_value_error(tmp_path):
 
     with pytest.raises(ValueError, match="CORREO_NUEVO"):
         parse_swaps(str(path))
+
+
+def test_find_folder_id_returns_id_on_exact_match():
+    client = MagicMock()
+    client.get_folders.return_value = [
+        {"id": "f_apolo", "name": "APOLO IMPORT SA"},
+        {"id": "f_neo", "name": "NEOMARKET SA"},
+    ]
+    assert find_folder_id(client, "space_1", "NEOMARKET SA") == "f_neo"
+
+
+def test_find_folder_id_returns_none_when_not_found():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f_apolo", "name": "APOLO IMPORT SA"}]
+    assert find_folder_id(client, "space_1", "EMPRESA INEXISTENTE") is None
+
+
+def test_find_list_id_returns_id_on_exact_match():
+    client = MagicMock()
+    client.get_lists.return_value = [
+        {"id": "l_cde", "name": "CDE"},
+        {"id": "l_matriz", "name": "MATRIZ"},
+    ]
+    assert find_list_id(client, "folder_1", "CDE") == "l_cde"
+
+
+def test_find_list_id_returns_none_when_not_found():
+    client = MagicMock()
+    client.get_lists.return_value = [{"id": "l_cde", "name": "CDE"}]
+    assert find_list_id(client, "folder_1", "SUCURSAL INEXISTENTE") is None
