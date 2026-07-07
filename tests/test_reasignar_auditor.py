@@ -1,0 +1,321 @@
+import pytest
+import pandas as pd
+from unittest.mock import MagicMock, patch
+import reasignar_auditor
+from reasignar_auditor import parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task, process_swap
+
+
+def test_parse_swaps_returns_list_of_dicts(tmp_path):
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA", "NEOMARKET SA"],
+        "SUCURSAL": ["CDE", "BOX MINGA GUAZU"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py", "b@apolo.com.py"],
+        "CORREO_NUEVO": ["c@apolo.com.py", "d@apolo.com.py"],
+    }
+    path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(path, index=False)
+
+    swaps = parse_swaps(str(path))
+
+    assert swaps == [
+        {"empresa": "APOLO IMPORT SA", "sucursal": "CDE",
+         "correo_anterior": "a@apolo.com.py", "correo_nuevo": "c@apolo.com.py"},
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "correo_anterior": "b@apolo.com.py", "correo_nuevo": "d@apolo.com.py"},
+    ]
+
+
+def test_parse_swaps_missing_column_raises_value_error(tmp_path):
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA"],
+        "SUCURSAL": ["CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py"],
+    }
+    path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(path, index=False)
+
+    with pytest.raises(ValueError, match="CORREO_NUEVO"):
+        parse_swaps(str(path))
+
+
+def test_find_folder_id_returns_id_on_exact_match():
+    client = MagicMock()
+    client.get_folders.return_value = [
+        {"id": "f_apolo", "name": "APOLO IMPORT SA"},
+        {"id": "f_neo", "name": "NEOMARKET SA"},
+    ]
+    assert find_folder_id(client, "space_1", "NEOMARKET SA") == "f_neo"
+
+
+def test_find_folder_id_returns_none_when_not_found():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f_apolo", "name": "APOLO IMPORT SA"}]
+    assert find_folder_id(client, "space_1", "EMPRESA INEXISTENTE") is None
+
+
+def test_find_list_id_returns_id_on_exact_match():
+    client = MagicMock()
+    client.get_lists.return_value = [
+        {"id": "l_cde", "name": "CDE"},
+        {"id": "l_matriz", "name": "MATRIZ"},
+    ]
+    assert find_list_id(client, "folder_1", "CDE") == "l_cde"
+
+
+def test_find_list_id_returns_none_when_not_found():
+    client = MagicMock()
+    client.get_lists.return_value = [{"id": "l_cde", "name": "CDE"}]
+    assert find_list_id(client, "folder_1", "SUCURSAL INEXISTENTE") is None
+
+
+def _task(name, status_type, assignee_ids):
+    return {
+        "id": f"id_{name}",
+        "name": name,
+        "status": {"type": status_type},
+        "assignees": [{"id": aid, "email": f"{aid}@apolo.com.py"} for aid in assignee_ids],
+    }
+
+
+def test_tasks_to_reassign_includes_open_task_with_old_auditor():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+    result = tasks_to_reassign(client, "list_1", old_id=111)
+    assert [t["name"] for t in result] == ["Tarea 1"]
+    client.get_all_tasks.assert_called_once_with("list_1", include_subtasks=True)
+
+
+def test_tasks_to_reassign_excludes_closed_task():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "closed", [111])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_excludes_task_without_old_auditor():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [222])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_excludes_container_without_assignees():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [])]
+    assert tasks_to_reassign(client, "list_1", old_id=111) == []
+
+
+def test_tasks_to_reassign_includes_task_with_co_responsable():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111, 999])]
+    result = tasks_to_reassign(client, "list_1", old_id=111)
+    assert len(result) == 1
+
+
+def test_reassign_task_calls_update_task_assignees():
+    client = MagicMock()
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222)
+    assert ok is True
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+
+
+def test_reassign_task_dry_run_does_not_call_api():
+    client = MagicMock()
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222, dry_run=True)
+    assert ok is True
+    client.update_task_assignees.assert_not_called()
+
+
+def test_reassign_task_returns_false_on_api_error():
+    client = MagicMock()
+    client.update_task_assignees.side_effect = Exception("boom")
+    task = _task("Tarea 1", "open", [111])
+    ok = reassign_task(client, task, old_id=111, new_id=222)
+    assert ok is False
+
+
+MEMBERS = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+
+
+def _swap(empresa="APOLO IMPORT SA", sucursal="CDE",
+          correo_anterior="a@apolo.com.py", correo_nuevo="b@apolo.com.py"):
+    return {"empresa": empresa, "sucursal": sucursal,
+            "correo_anterior": correo_anterior, "correo_nuevo": correo_nuevo}
+
+
+def test_process_swap_reassigns_matching_open_tasks():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    result = process_swap(_swap(), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+
+
+def test_process_swap_missing_folder_is_error_and_skips():
+    client = MagicMock()
+    client.get_folders.return_value = []
+
+    result = process_swap(_swap(), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_lists.assert_not_called()
+
+
+def test_process_swap_missing_list_is_error_and_skips():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = []
+
+    result = process_swap(_swap(), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_all_tasks.assert_not_called()
+
+
+def test_process_swap_unknown_email_is_error_and_skips():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+
+    result = process_swap(_swap(correo_nuevo="desconocido@apolo.com.py"), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_all_tasks.assert_not_called()
+
+
+def test_process_swap_same_email_is_noop():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+
+    result = process_swap(_swap(correo_nuevo="a@apolo.com.py"), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 0, "errores": 0}
+    client.get_all_tasks.assert_not_called()
+
+
+def test_process_swap_no_matching_tasks_is_not_an_error():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [999])]
+
+    result = process_swap(_swap(), client, "space_1", MEMBERS)
+
+    assert result == {"reasignadas": 0, "errores": 0}
+
+
+def test_process_swap_dry_run_does_not_call_update():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    result = process_swap(_swap(), client, "space_1", MEMBERS, dry_run=True)
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_not_called()
+
+
+def test_main_processes_all_swaps_and_prints_total(monkeypatch, tmp_path, capsys):
+    import sys
+
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA"],
+        "SUCURSAL": ["CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py"],
+        "CORREO_NUEVO": ["b@apolo.com.py"],
+    }
+    swaps_path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(swaps_path, index=False)
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "reasignar_auditor.py", "--swaps", str(swaps_path),
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    with patch("reasignar_auditor.ClickUpClient", return_value=mock_client):
+        reasignar_auditor.main()
+
+    mock_client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+    out = capsys.readouterr().out
+    assert "Total: 1 reasignadas | 0 errores." in out
+
+
+def test_main_dry_run_does_not_call_update(monkeypatch, tmp_path, capsys):
+    import sys
+
+    data = {
+        "EMPRESA": ["APOLO IMPORT SA"],
+        "SUCURSAL": ["CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py"],
+        "CORREO_NUEVO": ["b@apolo.com.py"],
+    }
+    swaps_path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(swaps_path, index=False)
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "reasignar_auditor.py", "--swaps", str(swaps_path), "--dry-run",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    with patch("reasignar_auditor.ClickUpClient", return_value=mock_client):
+        reasignar_auditor.main()
+
+    mock_client.update_task_assignees.assert_not_called()
+
+
+def test_main_continues_after_a_row_error_and_reassigns_the_next_row(monkeypatch, tmp_path, capsys):
+    import sys
+
+    data = {
+        "EMPRESA": ["NEOMARKET SA", "APOLO IMPORT SA"],
+        "SUCURSAL": ["BOX MINGA GUAZU", "CDE"],
+        "CORREO_ANTERIOR": ["a@apolo.com.py", "a@apolo.com.py"],
+        "CORREO_NUEVO": ["b@apolo.com.py", "b@apolo.com.py"],
+    }
+    swaps_path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(swaps_path, index=False)
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "reasignar_auditor.py", "--swaps", str(swaps_path),
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+    mock_client.get_space_by_name.return_value = "space_1"
+    # Solo existe el folder de APOLO IMPORT SA: la fila de NEOMARKET SA
+    # (procesada primero) falla por folder inexistente; la de APOLO
+    # (procesada despues) debe seguir su curso normal.
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    with patch("reasignar_auditor.ClickUpClient", return_value=mock_client):
+        reasignar_auditor.main()
+
+    mock_client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+    out = capsys.readouterr().out
+    assert "Total: 1 reasignadas | 1 errores." in out

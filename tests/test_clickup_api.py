@@ -262,3 +262,17 @@ def test_get_all_tasks_with_subtasks_adds_query_param(client):
         client.get_all_tasks("list_xyz", include_subtasks=True)
     url = mock_req.call_args_list[0][0][1]
     assert "subtasks=true" in url
+
+
+def test_update_task_assignees_sends_add_and_rem(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as mock_req:
+        client.update_task_assignees("task_1", add=[222], rem=[111])
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert payload == {"assignees": {"add": [222], "rem": [111]}}
+
+
+def test_update_task_assignees_defaults_empty_lists(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as mock_req:
+        client.update_task_assignees("task_1")
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert payload == {"assignees": {"add": [], "rem": []}}

@@ -1,0 +1,158 @@
+# -*- coding: utf-8 -*-
+"""
+Reasigna el auditor responsable de las tareas abiertas de una o varias
+sucursales, para cuando los auditores rotan de tienda.
+
+No toca: tareas cerradas (historial), tareas contenedoras (nunca tienen
+assignee), watchers, ni ci_clickup.xlsx — la fuente de verdad para futuras
+renovaciones se sigue editando a mano.
+
+Uso:
+  python reasignar_auditor.py --swaps swaps.xlsx --dry-run
+  python reasignar_auditor.py --swaps swaps.xlsx
+
+El archivo de swaps es un Excel con columnas:
+  EMPRESA, SUCURSAL, CORREO_ANTERIOR, CORREO_NUEVO
+"""
+
+import argparse
+import os
+import sys
+import pandas as pd
+from dotenv import load_dotenv
+
+from clickup_api import ClickUpClient
+from renovar_tareas import CLICKUP_SPACE_NAME
+
+load_dotenv()
+
+SWAP_COLUMNS = ["EMPRESA", "SUCURSAL", "CORREO_ANTERIOR", "CORREO_NUEVO"]
+
+
+def parse_swaps(path: str) -> list[dict]:
+    df = pd.read_excel(path, header=0, engine="openpyxl")
+    missing_cols = [c for c in SWAP_COLUMNS if c not in df.columns]
+    if missing_cols:
+        raise ValueError(f"Faltan columnas en el archivo de swaps: {missing_cols}")
+
+    swaps = []
+    for _, row in df.iterrows():
+        swaps.append({
+            "empresa": str(row["EMPRESA"]).strip(),
+            "sucursal": str(row["SUCURSAL"]).strip(),
+            "correo_anterior": str(row["CORREO_ANTERIOR"]).strip(),
+            "correo_nuevo": str(row["CORREO_NUEVO"]).strip(),
+        })
+    return swaps
+
+
+def find_folder_id(client, space_id: str, empresa: str) -> str:
+    for folder in client.get_folders(space_id):
+        if folder["name"] == empresa:
+            return folder["id"]
+    return None
+
+
+def find_list_id(client, folder_id: str, sucursal: str) -> str:
+    for lst in client.get_lists(folder_id):
+        if lst["name"] == sucursal:
+            return lst["id"]
+    return None
+
+
+def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
+    tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    return [
+        task for task in tasks
+        if task["status"]["type"] != "closed"
+        and old_id in [a["id"] for a in task.get("assignees", [])]
+    ]
+
+
+def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = False) -> bool:
+    if dry_run:
+        print(f"  [DRY-RUN] {task['name']}")
+        return True
+    try:
+        client.update_task_assignees(task["id"], add=[new_id], rem=[old_id])
+        print(f"  [OK] {task['name']}")
+        return True
+    except Exception as e:
+        print(f"  [ERROR] {task['name']}: {e}")
+        return False
+
+
+def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool = False) -> dict:
+    empresa         = swap["empresa"]
+    sucursal        = swap["sucursal"]
+    correo_anterior = swap["correo_anterior"]
+    correo_nuevo    = swap["correo_nuevo"]
+
+    print(f"\n{empresa} / {sucursal}: {correo_anterior} -> {correo_nuevo}")
+
+    folder_id = find_folder_id(client, space_id, empresa)
+    if folder_id is None:
+        print(f"  [ERROR] No existe el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    list_id = find_list_id(client, folder_id, sucursal)
+    if list_id is None:
+        print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    missing = [e for e in (correo_anterior, correo_nuevo) if e not in members]
+    if missing:
+        print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
+        return {"reasignadas": 0, "errores": 1}
+
+    if correo_anterior == correo_nuevo:
+        print("  [--] Sin cambios (correo anterior == correo nuevo)")
+        return {"reasignadas": 0, "errores": 0}
+
+    old_id = members[correo_anterior]
+    new_id = members[correo_nuevo]
+
+    tasks = tasks_to_reassign(client, list_id, old_id)
+    if not tasks:
+        print("  [--] 0 tareas abiertas con ese auditor")
+        return {"reasignadas": 0, "errores": 0}
+
+    reasignadas = errores = 0
+    for task in tasks:
+        if reassign_task(client, task, old_id, new_id, dry_run=dry_run):
+            reasignadas += 1
+        else:
+            errores += 1
+
+    print(f"  Resumen: {reasignadas} reasignadas | {errores} errores.")
+    return {"reasignadas": reasignadas, "errores": errores}
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Reasignar auditor responsable por sucursal")
+    parser.add_argument("--swaps", required=True,
+                        help="Excel con columnas EMPRESA, SUCURSAL, CORREO_ANTERIOR, CORREO_NUEVO")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    api_key = os.environ["CLICKUP_API_KEY"]
+    team_id = os.environ["CLICKUP_TEAM_ID"]
+
+    client   = ClickUpClient(api_key)
+    members  = client.get_members(team_id)
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+
+    swaps = parse_swaps(args.swaps)
+
+    total_reasignadas = total_errores = 0
+    for swap in swaps:
+        result = process_swap(swap, client, space_id, members, dry_run=args.dry_run)
+        total_reasignadas += result["reasignadas"]
+        total_errores += result["errores"]
+
+    print(f"\nTotal: {total_reasignadas} reasignadas | {total_errores} errores.")
+
+
+if __name__ == "__main__":
+    main()

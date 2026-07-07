@@ -12,6 +12,7 @@ create_tasks.py                        → setup inicial: crea folder, listas po
 renovar_tareas.py                      → renovación diaria: crea períodos nuevos
 limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
 exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
+reasignar_auditor.py                   → reasigna el auditor responsable de tareas abiertas cuando rota de sucursal (lee swaps.xlsx)
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
@@ -43,6 +44,11 @@ python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
 # Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
 python exportar_tareas.py --excel ci_clickup.xlsx
 python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01.csv
+
+# Reasignar auditor responsable de una o varias sucursales (rotación de auditores)
+# swaps.xlsx: columnas EMPRESA, SUCURSAL, CORREO_ANTERIOR, CORREO_NUEVO
+python reasignar_auditor.py --swaps swaps.xlsx --dry-run
+python reasignar_auditor.py --swaps swaps.xlsx
 
 # Tests
 python -m pytest tests/ -v
