@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Elimina todas las listas (y sus tareas/subtareas en cascada) del folder de
-una empresa, dentro del Space compartido `CI CONTROL INTERNO`. El Folder es
+una empresa, dentro del Space compartido `CONTROL INTERNO`. El Folder es
 literalmente el nombre de la empresa, así que no hace falta leer el Excel
 para saber qué folder le pertenece — es una comparación directa de nombre.
 

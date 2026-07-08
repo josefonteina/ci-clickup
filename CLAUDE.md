@@ -67,7 +67,7 @@ El archivo `.env` está en gitignore. Nunca commitear la API key.
 
 ## Estado actual en ClickUp
 
-**Space único `CI CONTROL INTERNO`:** todas las empresas del Excel comparten este Space (resuelto por nombre fijo vía la constante `CLICKUP_SPACE_NAME` en `renovar_tareas.py`). Dentro del Space, la jerarquía es:
+**Space único `CONTROL INTERNO`:** todas las empresas del Excel comparten este Space (resuelto por nombre fijo vía la constante `CLICKUP_SPACE_NAME` en `renovar_tareas.py`). Dentro del Space, la jerarquía es:
 
 ```
 Folder = {EMPRESA}            "NEOMARKET SA", "APOLO IMPORT SA" (sin prefijo "PANEL")
@@ -82,7 +82,7 @@ Folder = {EMPRESA}            "NEOMARKET SA", "APOLO IMPORT SA" (sin prefijo "PA
 - Empresas con SECTOR en el Excel (hoy NEOMARKET SA): la contenedora es el sector; varias definiciones de tarea comparten esa misma contenedora (ver "Estructura por sector" abajo).
 - Empresas sin SECTOR (hoy APOLO IMPORT SA): cada definición de tarea es su propia contenedora exclusiva.
 - ⚠️ Riesgo aceptado: los nombres de sucursal/sector no llevan prefijo de empresa — si dos empresas tuvieran una sucursal con el mismo nombre, no colisionarían entre sí porque ahora cada una vive en su propio Folder (a diferencia del modelo anterior a este cambio).
-- ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CI CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las subtareas nuevas de todas las empresas quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space.
+- ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las subtareas nuevas de todas las empresas quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space.
 
 **Spaces legacy (sin uso, sin datos migrados):** `APOLO IMPORT SA` (Space `90176219637`), `NEOMARKET SA` (Space `90176217379`) y `CONTROL INTERNO` (Space `90176162847`). Ninguno recibe tareas nuevas.
 
@@ -225,7 +225,7 @@ pero solo corre si la sesión está activa (modo interactivo).
    python create_tasks.py --empresa "NUEVA EMPRESA SRL" --anio 2026 --excel ci_clickup.xlsx
    ```
    Se crea automáticamente el folder `{EMPRESA}` (o se reutiliza si ya existe, compartido por todas las sucursales de esa empresa) y una lista `{SUCURSAL}` por cada sucursal, con una tarea contenedora por sector (o por definición de tarea si no hay sector) dentro de cada lista.
-   El Space (`CI CONTROL INTERNO`) ya existe y es compartido por todas las empresas — no hace falta crear uno nuevo.
+   El Space (`CONTROL INTERNO`) ya existe y es compartido por todas las empresas — no hace falta crear uno nuevo.
 
 ## Usuarios pendientes de invitar a ClickUp
 
@@ -237,7 +237,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 
 ## Quirks conocidos de la API ClickUp v2
 
-- `GET /team/{team_id}/space`: se usa para resolver el Space por nombre fijo (`CLICKUP_SPACE_NAME` en `renovar_tareas.py`, hoy `CI CONTROL INTERNO`), no por el nombre de la empresa — el nombre debe coincidir exactamente con el Space en ClickUp; si no existe, el script falla con ValueError en vez de crearlo.
+- `GET /team/{team_id}/space`: se usa para resolver el Space por nombre fijo (`CLICKUP_SPACE_NAME` en `renovar_tareas.py`, hoy `CONTROL INTERNO`), no por el nombre de la empresa — el nombre debe coincidir exactamente con el Space en ClickUp; si no existe, el script falla con ValueError en vez de crearlo.
 - `--anio` usa ASCII (no `--año`) — `ñ` falla en Windows cmd.exe por codificación CP850/CP437
 - `create_list`: payload solo con `statuses`, NO incluir `status` (conflicto → 400)
 - `create_custom_field`: respuesta es `{"field": {"id": "..."}}`, no `{"id": "..."}`
