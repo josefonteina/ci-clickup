@@ -82,7 +82,7 @@ Folder = {EMPRESA}            "NEOMARKET SA", "APOLO IMPORT SA" (sin prefijo "PA
 - Empresas con SECTOR en el Excel (hoy NEOMARKET SA): la contenedora es el sector; varias definiciones de tarea comparten esa misma contenedora (ver "Estructura por sector" abajo).
 - Empresas sin SECTOR (hoy APOLO IMPORT SA): cada definición de tarea es su propia contenedora exclusiva.
 - ⚠️ Riesgo aceptado: los nombres de sucursal/sector no llevan prefijo de empresa — si dos empresas tuvieran una sucursal con el mismo nombre, no colisionarían entre sí porque ahora cada una vive en su propio Folder (a diferencia del modelo anterior a este cambio).
-- ⚠️ `gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CONTROL INTERNO` — falla al intentar agregarlo como watcher (400 "must have access to all lists"). Las subtareas nuevas de todas las empresas quedan con `controlinternoauditorcampo9@apolo.com.py` como único watcher hasta que se le dé acceso al Space.
+- ~~`gtecontrolinterno@apolo.com.py` no tiene acceso al Space `CONTROL INTERNO`~~ — resuelto: verificado el 2026-07-11 (recreación de NEOMARKET SA) que las subtareas nuevas ya incluyen a todos los `CLICKUP_WATCHER_EMAILS` como watchers sin error 400, incluido `gtecontrolinterno@apolo.com.py`. Debe haberse otorgado acceso al Space en algún momento.
 
 **Spaces legacy (sin uso, sin datos migrados):** `APOLO IMPORT SA` (Space `90176219637`), `NEOMARKET SA` (Space `90176217379`) y `CONTROL INTERNO` (Space `90176162847`). Ninguno recibe tareas nuevas.
 
