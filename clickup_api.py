@@ -72,8 +72,17 @@ class ClickUpClient:
             if l["name"] == name:
                 return l["id"]
         list_id = self._post(f"/folder/{folder_id}/list", {"name": name})["id"]
-        # POST ignores statuses — must apply via PUT with override_statuses
-        self.update_list_statuses(list_id)
+        # POST ignores statuses — must apply via PUT with override_statuses.
+        # ClickUp aplica el override de forma asincrónica: si se crea una tarea
+        # inmediatamente después, a veces responde 400 "Status not found"
+        # porque el status "PENDIENTE" todavía no se propagó. Se reintenta el
+        # PUT y se confirma consultando la lista antes de devolver el control.
+        for attempt in range(5):
+            self.update_list_statuses(list_id)
+            statuses = {s["status"] for s in self._get(f"/list/{list_id}").get("statuses", [])}
+            if "pendiente" in statuses:
+                break
+            time.sleep(1.5)
         return list_id
 
     def create_custom_field(self, list_id: str, name: str, field_type: str) -> str:
