@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import reasignar_auditor
 from reasignar_auditor import (
     parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task, process_swap,
-    expected_correos_by_sucursal, open_subtareas,
+    expected_correos_by_sucursal, open_subtareas, sync_sucursal,
 )
 
 
@@ -558,3 +558,145 @@ def test_open_subtareas_llama_get_all_tasks_con_include_subtasks():
     client.get_all_tasks.return_value = []
     open_subtareas(client, "list_xyz")
     client.get_all_tasks.assert_called_once_with("list_xyz", include_subtasks=True)
+
+
+SYNC_MEMBERS = {"111@apolo.com.py": 111, "222@apolo.com.py": 222}
+
+
+def test_sync_sucursal_ya_coincide_no_llama_update():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["111@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 0, "errores": 0}
+    client.update_task_assignees.assert_not_called()
+
+
+def test_sync_sucursal_sin_assignee_asigna_directo():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [])]
+    client.add_guest_to_list.return_value = True
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["111@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[111], rem=[])
+
+
+def test_sync_sucursal_auditor_distinto_remueve_y_agrega():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+    client.add_guest_to_list.return_value = True
+    client.remove_guest_from_list.return_value = True
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["222@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
+
+
+def test_sync_sucursal_co_responsables_asigna_todos():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+    client.add_guest_to_list.return_value = True
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO",
+                            ["111@apolo.com.py", "222@apolo.com.py"], SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[111, 222], rem=[111])
+
+
+def test_sync_sucursal_sin_cambios_no_sincroniza_guest_access():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["111@apolo.com.py"], SYNC_MEMBERS, "space_1")
+
+    client.add_guest_to_list.assert_not_called()
+    client.remove_guest_from_list.assert_not_called()
+
+
+def test_sync_sucursal_con_cambios_comparte_y_revoca():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+    client.add_guest_to_list.return_value = True
+    client.remove_guest_from_list.return_value = True
+
+    sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["222@apolo.com.py"], SYNC_MEMBERS, "space_1")
+
+    client.add_guest_to_list.assert_called_once_with("l1", 222)
+    client.remove_guest_from_list.assert_called_once_with("l1", 111)
+
+
+def test_sync_sucursal_correo_no_encontrado_en_workspace_es_error():
+    client = MagicMock()
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["desconocido@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_folders.assert_not_called()
+
+
+def test_sync_sucursal_sin_correos_esperados_no_hace_nada():
+    client = MagicMock()
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", [], SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 0, "errores": 0}
+    client.get_folders.assert_not_called()
+
+
+def test_sync_sucursal_folder_inexistente_es_error():
+    client = MagicMock()
+    client.get_folders.return_value = []
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["111@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_lists.assert_not_called()
+
+
+def test_sync_sucursal_list_inexistente_es_error():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = []
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["111@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 0, "errores": 1}
+    client.get_all_tasks.assert_not_called()
+
+
+def test_sync_sucursal_dry_run_no_llama_api():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", ["222@apolo.com.py"],
+                            SYNC_MEMBERS, "space_1", dry_run=True)
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_not_called()
+    client.add_guest_to_list.assert_not_called()
+    client.remove_guest_from_list.assert_not_called()

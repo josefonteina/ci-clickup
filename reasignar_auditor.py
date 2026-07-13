@@ -91,6 +91,79 @@ def open_subtareas(client, list_id: str) -> list:
     ]
 
 
+def sync_sucursal(client, empresa: str, sucursal: str, correos_esperados: list,
+                   members: dict, space_id: str, dry_run: bool = False) -> dict:
+    """Reconcilia una sucursal: reasigna sus subtareas abiertas al/los
+    correo(s) esperado(s) del Excel cuando difieren de lo asignado hoy en
+    ClickUp, y sincroniza el guest access de la List si hubo cambios."""
+    print(f"\n{empresa} / {sucursal}: correo esperado = {correos_esperados or '(ninguno)'}")
+
+    if not correos_esperados:
+        print("  [--] Sin CORREO RESPONSABLE definido en el Excel")
+        return {"reasignadas": 0, "errores": 0}
+
+    missing = [e for e in correos_esperados if e not in members]
+    if missing:
+        print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
+        return {"reasignadas": 0, "errores": 1}
+
+    folder_id = find_folder_id(client, space_id, empresa)
+    if folder_id is None:
+        print(f"  [ERROR] No existe el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    list_id = find_list_id(client, folder_id, sucursal)
+    if list_id is None:
+        print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
+        return {"reasignadas": 0, "errores": 1}
+
+    desired_ids    = [members[e] for e in correos_esperados]
+    desired_emails = set(correos_esperados)
+
+    reasignadas = errores = 0
+    ids_seen_before = set()
+
+    for task in open_subtareas(client, list_id):
+        assignees      = task.get("assignees", [])
+        current_emails = {a["email"] for a in assignees}
+        current_ids    = [a["id"] for a in assignees]
+        ids_seen_before.update(current_ids)
+
+        if current_emails == desired_emails:
+            continue
+
+        if dry_run:
+            print(f"  [DRY-RUN] {task['name']}")
+            reasignadas += 1
+            continue
+
+        try:
+            client.update_task_assignees(task["id"], add=desired_ids, rem=current_ids)
+            print(f"  [OK] {task['name']}")
+            reasignadas += 1
+        except Exception as e:
+            print(f"  [ERROR] {task['name']}: {e}")
+            errores += 1
+
+    if reasignadas > 0 and not dry_run:
+        for correo, new_id in zip(correos_esperados, desired_ids):
+            if client.add_guest_to_list(list_id, new_id):
+                print(f"  [OK] List '{sucursal}' compartida con {correo}")
+            else:
+                print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo} desde la UI de ClickUp")
+
+        reverse_members = {v: k for k, v in members.items()}
+        for old_id in sorted(ids_seen_before - set(desired_ids)):
+            correo_old = reverse_members.get(old_id, str(old_id))
+            if client.remove_guest_from_list(list_id, old_id):
+                print(f"  [OK] Acceso de List revocado para {correo_old} en '{sucursal}'")
+            else:
+                print(f"  [ACCIÓN MANUAL] Revocar el acceso de {correo_old} a la List '{sucursal}' desde la UI de ClickUp")
+
+    print(f"  Resumen: {reasignadas} reasignadas | {errores} errores.")
+    return {"reasignadas": reasignadas, "errores": errores}
+
+
 def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
     """old_id=None: primera asignación — matchea subtareas abiertas SIN ningún
     asignado (nunca la contenedora, identificada por parent=None). old_id=int:
