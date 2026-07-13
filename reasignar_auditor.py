@@ -98,7 +98,7 @@ def sync_list_guest_access(client, list_id: str, sucursal: str,
         print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo_nuevo} desde la UI de ClickUp")
 
     if client.remove_guest_from_list(list_id, old_id):
-        print(f"  [OK] Acceso de {correo_anterior} revocado de la List '{sucursal}'")
+        print(f"  [OK] Acceso de List revocado para {correo_anterior} en '{sucursal}' (verificar que no quede acceso heredado de Folder)")
     else:
         print(f"  [ACCIÓN MANUAL] Revocar el acceso de {correo_anterior} a la List '{sucursal}' desde la UI de ClickUp")
 

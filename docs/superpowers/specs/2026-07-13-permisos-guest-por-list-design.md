@@ -57,7 +57,7 @@ No se comparte nada a nivel de Folder — `get_or_create_folder` queda sin cambi
 
 ## Cambio 4 — `reasignar_auditor.py`: sharing de List en el swap
 
-En `process_swap`, después del loop de `reassign_task` (que ya reasigna las tareas abiertas), agregar:
+En `process_swap`, antes del loop de `reassign_task` (que reasigna las tareas abiertas), agregar:
 
 ```python
 if correo_nuevo aún no comparte la List:
@@ -72,7 +72,7 @@ print("  [OK] Acceso de {correo_anterior} revocado" si ok_rem
 
 Respeta `--dry-run`: en modo dry-run se imprime qué se compartiría/revocaría sin llamar a la API, igual que ya hace con la reasignación de tareas.
 
-Este paso corre **siempre**, incluso si `tasks_to_reassign` devuelve 0 tareas — el objetivo es la corrección del acceso a la List, no solo la reasignación de tareas (puede haber un swap de auditor sin tareas abiertas pendientes en ese momento, y aun así hay que corregir el acceso).
+Este paso corre **siempre**, incluso si `tasks_to_reassign` devuelve 0 tareas — el objetivo es la corrección del acceso a la List, no solo la reasignación de tareas (puede haber un swap de auditor sin tareas abiertas pendientes en ese momento, y aun así hay que corregir el acceso). Por eso se ejecuta antes del loop de reasignación, de forma que siempre se alcanza sin depender de cuántas tareas se necesite reasignar.
 
 ## Cambio 5 — nuevo script `checklist_permisos.py`
 
