@@ -45,11 +45,11 @@ python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
 python exportar_tareas.py --excel ci_clickup.xlsx
 python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01.csv
 
-# Reasignar auditor responsable, sincronizado con CORREO RESPONSABLE de ci_clickup.xlsx
-# (sin archivo de swaps: compara el auditor asignado hoy en ClickUp contra el Excel,
-# y reasigna las sucursales donde difieren). El plan de ClickUp de este workspace no
-# soporta compartir List por API (confirmado) -> el output incluye [ACCION MANUAL] con
-# la List y los correos exactos para compartir/revocar a mano en la UI.
+# Reasignar auditor responsable: compara CORREO RESPONSABLE de ci_clickup.xlsx contra
+# el assignee actual en ClickUp por sucursal, y reasigna las que difieren. El plan de
+# ClickUp de este workspace no soporta compartir List por API (confirmado) -> el output
+# incluye [ACCION MANUAL] con la List y los correos exactos para compartir/revocar a
+# mano en la UI.
 python reasignar_auditor.py --excel ci_clickup.xlsx --dry-run
 python reasignar_auditor.py --excel ci_clickup.xlsx
 python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
@@ -132,7 +132,7 @@ Los auditores están dados de alta en el workspace de ClickUp como **Guests**. E
 - `create_task` con un guest sin acceso a la List crea la tarea igual, pero con `assignees: []` — falla en silencio, sin error.
 
 - `create_tasks.py` crea las subtareas con `renovar_tareas.run(..., assign=True)` — resuelve `CORREO RESPONSABLE` del Excel y asigna directo al crear, igual que `renovar_tareas.py` (cron diario). **Riesgo aceptado (2026-07-13, revertido a pedido):** si la List todavía no fue compartida con el guest en la UI (ver `_share_list_with_responsables` abajo, que también puede caer en `[ACCIÓN MANUAL]`), la asignación falla en silencio (`assignees: []`) sin ningún error — en ese caso hay que compartir la List a mano y correr `reasignar_auditor.py --excel ci_clickup.xlsx` para esa sucursal (ya detecta el assignee vacío como una diferencia contra el Excel, sin declarar nada aparte). `create_tasks.py --dry-run` no detecta este caso porque no toca ClickUp.
-- `reasignar_auditor.py` es el mecanismo para corregir asignaciones fallidas en silencio y para rotaciones — ya no usa un archivo de swaps: agrupa `CORREO RESPONSABLE` de `ci_clickup.xlsx` por sucursal (`expected_correos_by_sucursal`) y compara ese correo esperado contra el assignee actual de cada subtarea abierta de esa List (`sync_sucursal`). Si difieren (incluida una subtarea sin ningún assignee), reasigna. No hace falta declarar quién era el auditor anterior — se detecta solo comparando contra ClickUp.
+- `reasignar_auditor.py` es el mecanismo para corregir asignaciones fallidas en silencio y para rotaciones: agrupa `CORREO RESPONSABLE` de `ci_clickup.xlsx` por sucursal (`expected_correos_by_sucursal`) y compara ese correo esperado contra el assignee actual de cada subtarea abierta de esa List (`sync_sucursal`). Si difieren (incluida una subtarea sin ningún assignee), reasigna. No hace falta declarar quién era el auditor anterior — se detecta solo comparando contra ClickUp.
 - Si hubo al menos una reasignación en una List, `sync_sucursal` sincroniza también el guest access: comparte la List con los correos esperados y revoca a los que se quedaron sin ninguna tarea asignada ahí, vía `ClickUpClient.add_guest_to_list`/`remove_guest_from_list` — ambos devuelven `False` (sin excepción) si la API no lo permite, y el script imprime `[ACCIÓN MANUAL]` con la List y el correo exactos, sin abortar.
 - Asume que **una List tiene un solo auditor responsable a la vez** (confirmado: no hay sectores de una misma sucursal con auditores distintos simultáneos) — si `CORREO RESPONSABLE` varía entre filas de una misma sucursal, el correo esperado es la unión de todas (puede reasignar de más si esto no fuera realmente así).
 - **Flujo recomendado:**
