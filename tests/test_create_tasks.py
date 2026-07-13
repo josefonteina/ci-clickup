@@ -106,3 +106,80 @@ def test_run_creates_folder_once_per_empresa_list_once_per_sucursal_container_on
     # La tarea de la otra sucursal cae en una lista distinta.
     assert por_cod[70]["list_id"] == "list_BOX MINGA GUAZU"
     assert por_cod[70]["list_id"] != por_cod[55]["list_id"]
+
+
+def test_responsables_for_sucursal_returns_sorted_unique_emails():
+    suc_tasks = [
+        {"correos": ["b@apolo.com.py", "a@apolo.com.py"]},
+        {"correos": ["a@apolo.com.py"]},
+    ]
+    assert create_tasks._responsables_for_sucursal(suc_tasks) == ["a@apolo.com.py", "b@apolo.com.py"]
+
+
+def test_share_list_with_responsables_calls_add_guest_for_each_known_email(capsys):
+    from unittest.mock import MagicMock
+    client = MagicMock()
+    client.add_guest_to_list.return_value = True
+    members = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
+
+    create_tasks._share_list_with_responsables(client, "list_1", "CDE",
+                                                ["a@apolo.com.py", "b@apolo.com.py"], members)
+
+    client.add_guest_to_list.assert_any_call("list_1", 111)
+    client.add_guest_to_list.assert_any_call("list_1", 222)
+    out = capsys.readouterr().out
+    assert "[OK]" in out
+
+
+def test_share_list_with_responsables_warns_on_unknown_email(capsys):
+    from unittest.mock import MagicMock
+    client = MagicMock()
+    members = {}
+
+    create_tasks._share_list_with_responsables(client, "list_1", "CDE", ["x@apolo.com.py"], members)
+
+    client.add_guest_to_list.assert_not_called()
+    out = capsys.readouterr().out
+    assert "[WARN]" in out
+
+
+def test_share_list_with_responsables_prints_manual_action_on_api_failure(capsys):
+    from unittest.mock import MagicMock
+    client = MagicMock()
+    client.add_guest_to_list.return_value = False
+    members = {"a@apolo.com.py": 111}
+
+    create_tasks._share_list_with_responsables(client, "list_1", "CDE", ["a@apolo.com.py"], members)
+
+    out = capsys.readouterr().out
+    assert "[ACCIÓN MANUAL]" in out
+
+
+def test_run_shares_new_list_with_responsables_from_excel(monkeypatch):
+    from unittest.mock import patch, MagicMock
+
+    tareas = [
+        {"cod": 70, "nombre": "Arqueo caja fuerte", "empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": ["auditor9@apolo.com.py"], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1, "auditor9@apolo.com.py": 9}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+    mock_client.create_list.return_value = "list_1"
+    mock_client.create_custom_field.return_value = "field_1"
+    mock_client.create_dropdown_field.return_value = "resultado_1"
+    mock_client.get_all_tasks.return_value = []
+    mock_client.create_task.return_value = "container_1"
+    mock_client.add_guest_to_list.return_value = True
+
+    with patch("create_tasks.parse_excel", return_value=tareas), \
+         patch("create_tasks.ClickUpClient", return_value=mock_client), \
+         patch("create_tasks.renovar_run"):
+        create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx")
+
+    mock_client.add_guest_to_list.assert_called_once_with("list_1", 9)

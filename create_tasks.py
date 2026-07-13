@@ -51,6 +51,26 @@ def _get_sucursales(empresa: str, excel_path: str) -> list[str]:
     ))
 
 
+def _responsables_for_sucursal(suc_tasks: list) -> list:
+    correos = set()
+    for t in suc_tasks:
+        correos.update(t.get("correos", []))
+    return sorted(correos)
+
+
+def _share_list_with_responsables(client, list_id: str, sucursal: str,
+                                   correos: list, members: dict) -> None:
+    for correo in correos:
+        guest_id = members.get(correo)
+        if guest_id is None:
+            print(f"  [WARN] Responsable '{correo}' no encontrado en el workspace — no se pudo compartir la List.")
+            continue
+        if client.add_guest_to_list(list_id, guest_id):
+            print(f"  [OK] List '{sucursal}' compartida con {correo}")
+        else:
+            print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo} desde la UI de ClickUp")
+
+
 def dry_run(empresa: str, año: int, excel_path: str,
             sucursal: str = None, desde: datetime = None):
     tasks = parse_excel(excel_path)
@@ -142,6 +162,7 @@ def run(empresa: str, año: int, excel_path: str,
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
         print(f"\n  Obteniendo/creando lista '{s}'...")
         list_id = client.create_list(folder_id, s)
+        _share_list_with_responsables(client, list_id, s, _responsables_for_sucursal(suc_tasks), members)
 
         print("  Creando campos personalizados...")
         field_ids = {}
