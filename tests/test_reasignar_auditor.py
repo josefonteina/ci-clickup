@@ -25,6 +25,24 @@ def test_parse_swaps_returns_list_of_dicts(tmp_path):
     ]
 
 
+def test_parse_swaps_tolera_correo_anterior_vacio(tmp_path):
+    data = {
+        "EMPRESA": ["NEOMARKET SA"],
+        "SUCURSAL": ["BOX ABASTO"],
+        "CORREO_ANTERIOR": [None],
+        "CORREO_NUEVO": ["c@apolo.com.py"],
+    }
+    path = tmp_path / "swaps.xlsx"
+    pd.DataFrame(data).to_excel(path, index=False)
+
+    swaps = parse_swaps(str(path))
+
+    assert swaps == [
+        {"empresa": "NEOMARKET SA", "sucursal": "BOX ABASTO",
+         "correo_anterior": "", "correo_nuevo": "c@apolo.com.py"},
+    ]
+
+
 def test_parse_swaps_missing_column_raises_value_error(tmp_path):
     data = {
         "EMPRESA": ["APOLO IMPORT SA"],
@@ -68,12 +86,13 @@ def test_find_list_id_returns_none_when_not_found():
     assert find_list_id(client, "folder_1", "SUCURSAL INEXISTENTE") is None
 
 
-def _task(name, status_type, assignee_ids):
+def _task(name, status_type, assignee_ids, parent="container_1"):
     return {
         "id": f"id_{name}",
         "name": name,
         "status": {"type": status_type},
         "assignees": [{"id": aid, "email": f"{aid}@apolo.com.py"} for aid in assignee_ids],
+        "parent": parent,
     }
 
 
@@ -99,7 +118,7 @@ def test_tasks_to_reassign_excludes_task_without_old_auditor():
 
 def test_tasks_to_reassign_excludes_container_without_assignees():
     client = MagicMock()
-    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [])]
+    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [], parent=None)]
     assert tasks_to_reassign(client, "list_1", old_id=111) == []
 
 
@@ -108,6 +127,25 @@ def test_tasks_to_reassign_includes_task_with_co_responsable():
     client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111, 999])]
     result = tasks_to_reassign(client, "list_1", old_id=111)
     assert len(result) == 1
+
+
+def test_tasks_to_reassign_con_old_id_none_matchea_subtareas_sin_asignar():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [])]
+    result = tasks_to_reassign(client, "list_1", old_id=None)
+    assert [t["name"] for t in result] == ["Tarea 1"]
+
+
+def test_tasks_to_reassign_con_old_id_none_excluye_contenedora_sin_asignar():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [], parent=None)]
+    assert tasks_to_reassign(client, "list_1", old_id=None) == []
+
+
+def test_tasks_to_reassign_con_old_id_none_excluye_tareas_ya_asignadas():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [999])]
+    assert tasks_to_reassign(client, "list_1", old_id=None) == []
 
 
 def test_reassign_task_calls_update_task_assignees():
@@ -132,6 +170,14 @@ def test_reassign_task_returns_false_on_api_error():
     task = _task("Tarea 1", "open", [111])
     ok = reassign_task(client, task, old_id=111, new_id=222)
     assert ok is False
+
+
+def test_reassign_task_con_old_id_none_no_intenta_remover_nada():
+    client = MagicMock()
+    task = _task("Tarea 1", "open", [])
+    ok = reassign_task(client, task, old_id=None, new_id=222)
+    assert ok is True
+    client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[])
 
 
 MEMBERS = {"a@apolo.com.py": 111, "b@apolo.com.py": 222}
@@ -202,6 +248,19 @@ def test_sync_list_guest_access_dry_run_does_not_call_api(capsys):
     client.remove_guest_from_list.assert_not_called()
     out = capsys.readouterr().out
     assert "[DRY-RUN]" in out
+
+
+def test_sync_list_guest_access_old_id_none_no_intenta_revocar(capsys):
+    client = MagicMock()
+    client.add_guest_to_list.return_value = True
+
+    reasignar_auditor.sync_list_guest_access(
+        client, "list_1", "CDE", "", "b@apolo.com.py",
+        old_id=None, new_id=222,
+    )
+
+    client.add_guest_to_list.assert_called_once_with("list_1", 222)
+    client.remove_guest_from_list.assert_not_called()
 
 
 def test_process_swap_syncs_list_guest_access_even_with_zero_tasks():
@@ -306,6 +365,25 @@ def test_process_swap_dry_run_does_not_call_update():
 
     assert result == {"reasignadas": 1, "errores": 0}
     client.update_task_assignees.assert_not_called()
+
+
+def test_process_swap_correo_anterior_vacio_asigna_directo():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [_task("Tarea 50: Arqueos de Tesorería - Julio 2026", "open", [])]
+    members = {"c@apolo.com.py": 222}
+
+    swap = {"empresa": "NEOMARKET SA", "sucursal": "BOX ABASTO",
+            "correo_anterior": "", "correo_nuevo": "c@apolo.com.py"}
+
+    result = process_swap(swap, client, "space_1", members)
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with(
+        "id_Tarea 50: Arqueos de Tesorería - Julio 2026", add=[222], rem=[]
+    )
+    client.remove_guest_from_list.assert_not_called()
 
 
 def test_main_processes_all_swaps_and_prints_total(monkeypatch, tmp_path, capsys):

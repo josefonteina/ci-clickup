@@ -37,10 +37,12 @@ def parse_swaps(path: str) -> list[dict]:
 
     swaps = []
     for _, row in df.iterrows():
+        anterior_raw = row.get("CORREO_ANTERIOR")
+        correo_anterior = str(anterior_raw).strip() if pd.notna(anterior_raw) else ""
         swaps.append({
             "empresa": str(row["EMPRESA"]).strip(),
             "sucursal": str(row["SUCURSAL"]).strip(),
-            "correo_anterior": str(row["CORREO_ANTERIOR"]).strip(),
+            "correo_anterior": correo_anterior,
             "correo_nuevo": str(row["CORREO_NUEVO"]).strip(),
         })
     return swaps
@@ -61,12 +63,23 @@ def find_list_id(client, folder_id: str, sucursal: str) -> str:
 
 
 def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
+    """old_id=None: primera asignación — matchea subtareas abiertas SIN ningún
+    asignado (nunca la contenedora, identificada por parent=None). old_id=int:
+    rotación normal — matchea subtareas donde old_id ya es assignee."""
     tasks = client.get_all_tasks(list_id, include_subtasks=True)
-    return [
-        task for task in tasks
-        if task["status"]["type"] != "closed"
-        and old_id in [a["id"] for a in task.get("assignees", [])]
-    ]
+    matches = []
+    for task in tasks:
+        if task["status"]["type"] == "closed":
+            continue
+        if task.get("parent") is None:
+            continue
+        assignee_ids = [a["id"] for a in task.get("assignees", [])]
+        if old_id is None:
+            if not assignee_ids:
+                matches.append(task)
+        elif old_id in assignee_ids:
+            matches.append(task)
+    return matches
 
 
 def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = False) -> bool:
@@ -74,7 +87,8 @@ def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = 
         print(f"  [DRY-RUN] {task['name']}")
         return True
     try:
-        client.update_task_assignees(task["id"], add=[new_id], rem=[old_id])
+        rem = [old_id] if old_id is not None else []
+        client.update_task_assignees(task["id"], add=[new_id], rem=rem)
         print(f"  [OK] {task['name']}")
         return True
     except Exception as e:
@@ -86,16 +100,23 @@ def sync_list_guest_access(client, list_id: str, sucursal: str,
                             correo_anterior: str, correo_nuevo: str,
                             old_id: int, new_id: int, dry_run: bool = False) -> None:
     """Comparte la List con el auditor nuevo y revoca el acceso del anterior.
-    Si la API de guest-sharing no está disponible (plan no Enterprise), no
-    aborta: imprime la instrucción manual equivalente."""
+    old_id=None (primera asignación, sin auditor previo): solo comparte, no
+    intenta revocar nada. Si la API de guest-sharing no está disponible (plan
+    no Enterprise), no aborta: imprime la instrucción manual equivalente."""
     if dry_run:
-        print(f"  [DRY-RUN] Compartir List '{sucursal}' con {correo_nuevo} y revocar acceso de {correo_anterior}")
+        if old_id is None:
+            print(f"  [DRY-RUN] Compartir List '{sucursal}' con {correo_nuevo} (sin auditor anterior)")
+        else:
+            print(f"  [DRY-RUN] Compartir List '{sucursal}' con {correo_nuevo} y revocar acceso de {correo_anterior}")
         return
 
     if client.add_guest_to_list(list_id, new_id):
         print(f"  [OK] List '{sucursal}' compartida con {correo_nuevo}")
     else:
         print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo_nuevo} desde la UI de ClickUp")
+
+    if old_id is None:
+        return
 
     if client.remove_guest_from_list(list_id, old_id):
         print(f"  [OK] Acceso de List revocado para {correo_anterior} en '{sucursal}' (verificar que no quede acceso heredado de Folder)")
@@ -109,7 +130,7 @@ def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool
     correo_anterior = swap["correo_anterior"]
     correo_nuevo    = swap["correo_nuevo"]
 
-    print(f"\n{empresa} / {sucursal}: {correo_anterior} -> {correo_nuevo}")
+    print(f"\n{empresa} / {sucursal}: {correo_anterior or '(sin asignar)'} -> {correo_nuevo}")
 
     folder_id = find_folder_id(client, space_id, empresa)
     if folder_id is None:
@@ -121,16 +142,17 @@ def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool
         print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
         return {"reasignadas": 0, "errores": 1}
 
-    missing = [e for e in (correo_anterior, correo_nuevo) if e not in members]
+    correos_a_validar = [e for e in (correo_anterior, correo_nuevo) if e]
+    missing = [e for e in correos_a_validar if e not in members]
     if missing:
         print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
         return {"reasignadas": 0, "errores": 1}
 
-    if correo_anterior == correo_nuevo:
+    if correo_anterior and correo_anterior == correo_nuevo:
         print("  [--] Sin cambios (correo anterior == correo nuevo)")
         return {"reasignadas": 0, "errores": 0}
 
-    old_id = members[correo_anterior]
+    old_id = members[correo_anterior] if correo_anterior else None
     new_id = members[correo_nuevo]
 
     sync_list_guest_access(client, list_id, sucursal, correo_anterior, correo_nuevo,
