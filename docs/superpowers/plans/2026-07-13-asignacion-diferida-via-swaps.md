@@ -685,7 +685,7 @@ git commit -m "feat: reasignar_auditor.py soporta CORREO_ANTERIOR vacio para pri
 **Files:**
 - Modify: `CLAUDE.md`
 
-- [ ] **Step 1: Reescribir la sección "Permisos de auditores guest: acceso por List, no por Folder"**
+- [x] **Step 1: Reescribir la sección "Permisos de auditores guest: acceso por List, no por Folder"**
 
 Reemplazar la sección completa (desde `## Permisos de auditores guest...` hasta antes de `## Frecuencia "S/necesidad"`) por:
 
@@ -716,7 +716,7 @@ Por eso el flujo se invirtió: **las tareas se crean siempre sin asignar, y la a
 - **Riesgo sin verificar:** `permission_level="view"` (el default de `add_guest_to_list`) asume que el guest no necesita edición a nivel de List porque ya edita sus propias tareas asignadas — esto no está verificado contra el ClickUp real. Si un auditor no puede tildar su checklist o cambiar `5 RESULTADO` con ese nivel de permiso, hay que subir el nivel (ej. a `"edit"`) en el default de `add_guest_to_list` (`clickup_api.py`).
 ```
 
-- [ ] **Step 2: Actualizar el comentario del bloque de `reasignar_auditor.py` en "Cómo ejecutar"**
+- [x] **Step 2: Actualizar el comentario del bloque de `reasignar_auditor.py` en "Cómo ejecutar"**
 
 Reemplazar:
 
@@ -743,7 +743,7 @@ python reasignar_auditor.py --swaps swaps.xlsx --dry-run
 python reasignar_auditor.py --swaps swaps.xlsx
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add CLAUDE.md
