@@ -96,19 +96,17 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_esperados: list,
         print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
         return {"reasignadas": 0, "errores": 1}
 
-    desired_ids    = [members[e] for e in correos_esperados]
-    desired_emails = set(correos_esperados)
+    desired_ids = [members[e] for e in correos_esperados]
 
     reasignadas = errores = 0
     ids_seen_before = set()
 
     for task in open_subtareas(client, list_id):
-        assignees      = task.get("assignees", [])
-        current_emails = {a["email"] for a in assignees}
-        current_ids    = [a["id"] for a in assignees]
+        assignees   = task.get("assignees", [])
+        current_ids = [a["id"] for a in assignees]
         ids_seen_before.update(current_ids)
 
-        if current_emails == desired_emails:
+        if set(current_ids) == set(desired_ids):
             continue
 
         if dry_run:
