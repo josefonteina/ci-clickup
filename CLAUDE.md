@@ -50,6 +50,11 @@ python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01
 python reasignar_auditor.py --swaps swaps.xlsx --dry-run
 python reasignar_auditor.py --swaps swaps.xlsx
 
+# Generar checklist de a quién compartir cada List (sucursal) de ClickUp
+# (para la limpieza manual: sacar el acceso a nivel de Folder, compartir cada List por separado)
+python checklist_permisos.py --excel ci_clickup.xlsx
+python checklist_permisos.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
+
 # Tests
 python -m pytest tests/ -v
 ```
@@ -117,6 +122,16 @@ Dentro de una lista compartida:
 - Los criterios y la evidencia por criterio **no** son campos de Lista — ClickUp no tiene ningún campo (ni siquiera de tipo number) cuya visibilidad se pueda acotar a una sola tarea dentro de una lista compartida; cualquier campo creado en la lista aparece en el detalle de todas sus tareas. Por eso viven en un checklist creado por subtarea (ver arriba, "Checklist CRITERIOS") — los checklists de ClickUp son exclusivos de la tarea que los contiene, nunca se filtran a tareas hermanas de la misma contenedora. Antes de 2026-07-01 existían como campos de Lista (`CRITERIOS T{cod}` labels + `EVIDENCIA {CRITERIO}` number) y causaban que cada tarea mostrara también los criterios/evidencia de sus tareas hermanas de sector.
 
 Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `container_name_for`, `get_or_create_container` — los usan tanto `create_tasks.py` como `renovar_tareas.py`.
+
+## Permisos de auditores guest: acceso por List, no por Folder
+
+Los auditores están dados de alta en el workspace de ClickUp como **Guests**. El acceso compartido debe darse siempre a nivel de **List** (una sucursal), nunca a nivel de **Folder** (una empresa) — el acceso a Folder se hereda automáticamente a todas las Lists de adentro, exponiendo las tareas de todas las sucursales (y sus auditores) a cualquier guest que tenga ese acceso. El flag `"private": True` con el que se crean las tareas no evita esto: solo protege frente a alguien sin ningún acceso al contenedor, no frente a un guest que ya tiene acceso al Folder.
+
+- `create_tasks.py` comparte automáticamente cada List nueva con el/los correo(s) de `CORREO RESPONSABLE` de esa sucursal (`_share_list_with_responsables`).
+- `reasignar_auditor.py` (`sync_list_guest_access`, llamado desde `process_swap`) comparte la List con el auditor nuevo y revoca el acceso del anterior en cada swap — corre siempre, incluso si no hay tareas abiertas para reasignar en ese momento.
+- Ambos dependen de `ClickUpClient.add_guest_to_list` / `remove_guest_from_list`, que devuelven `False` (sin excepción) si la API no lo permite — en ese caso el script imprime `[ACCIÓN MANUAL]` con la List y el correo exactos, y sigue con el resto del trabajo sin abortar.
+- Asume que **una List tiene un solo auditor responsable a la vez** (confirmado: no hay sectores de una misma sucursal con auditores distintos simultáneos) — si esto cambiara, compartir toda la List ya no alcanzaría para aislar la privacidad entre auditores de una misma sucursal.
+- Limpieza inicial (una sola vez, manual): quitar el acceso a nivel de Folder que hoy tienen los auditores guest y compartir cada List individualmente con su responsable vigente. `checklist_permisos.py` genera esa lista a partir del Excel para no tener que revisarlo sucursal por sucursal a mano.
 
 ## Frecuencia "S/necesidad" (tareas a demanda)
 
@@ -249,6 +264,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 - `DELETE/PUT /list/{id}/field/{fid}`: devuelve **405 siempre** — no hay endpoint para renombrar ni eliminar campos customizados vía API v2; la única forma es eliminar la lista completa y recrearla
 - Campos de Space (`GET /space/{id}/field`) tampoco tienen endpoint de eliminación funcional en nuestro plan
 - `POST /list/{id}/view` y `PUT /view/{id}`: el payload `columns.fields` **solo acepta campos built-in** (`assignee`, `dueDate`, `dateUpdated`, etc.) — incluir un UUID de campo personalizado devuelve 400. Las columnas de campos custom (Resultado, Criterio, Evidencia) deben habilitarse manualmente en la UI: abrir la "Vista CI" → ícono de columnas → activar cada campo.
+- `Add Guest To List` / `Remove Guest From List` (`POST`/`DELETE /list/{list_id}/guest/{guest_id}`): son endpoints exclusivos del **plan Enterprise** de ClickUp — en planes inferiores devuelven error y hay que compartir/revocar manualmente desde la UI. `ClickUpClient.add_guest_to_list`/`remove_guest_from_list` devuelven `False` en ese caso en vez de propagar la excepción.
 
 ## Notificaciones ClickUp (comportamiento por defecto)
 
