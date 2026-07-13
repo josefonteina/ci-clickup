@@ -143,6 +143,93 @@ def _swap(empresa="APOLO IMPORT SA", sucursal="CDE",
             "correo_anterior": correo_anterior, "correo_nuevo": correo_nuevo}
 
 
+def test_sync_list_guest_access_shares_new_and_revokes_old(capsys):
+    client = MagicMock()
+    client.add_guest_to_list.return_value = True
+    client.remove_guest_from_list.return_value = True
+
+    reasignar_auditor.sync_list_guest_access(
+        client, "list_1", "CDE", "a@apolo.com.py", "b@apolo.com.py",
+        old_id=111, new_id=222,
+    )
+
+    client.add_guest_to_list.assert_called_once_with("list_1", 222)
+    client.remove_guest_from_list.assert_called_once_with("list_1", 111)
+    out = capsys.readouterr().out
+    assert "[OK]" in out
+
+
+def test_sync_list_guest_access_prints_manual_action_when_add_fails(capsys):
+    client = MagicMock()
+    client.add_guest_to_list.return_value = False
+    client.remove_guest_from_list.return_value = True
+
+    reasignar_auditor.sync_list_guest_access(
+        client, "list_1", "CDE", "a@apolo.com.py", "b@apolo.com.py",
+        old_id=111, new_id=222,
+    )
+
+    out = capsys.readouterr().out
+    assert "[ACCIÓN MANUAL]" in out
+    assert "CDE" in out
+    assert "b@apolo.com.py" in out
+
+
+def test_sync_list_guest_access_prints_manual_action_when_remove_fails(capsys):
+    client = MagicMock()
+    client.add_guest_to_list.return_value = True
+    client.remove_guest_from_list.return_value = False
+
+    reasignar_auditor.sync_list_guest_access(
+        client, "list_1", "CDE", "a@apolo.com.py", "b@apolo.com.py",
+        old_id=111, new_id=222,
+    )
+
+    out = capsys.readouterr().out
+    assert "[ACCIÓN MANUAL]" in out
+    assert "a@apolo.com.py" in out
+
+
+def test_sync_list_guest_access_dry_run_does_not_call_api(capsys):
+    client = MagicMock()
+
+    reasignar_auditor.sync_list_guest_access(
+        client, "list_1", "CDE", "a@apolo.com.py", "b@apolo.com.py",
+        old_id=111, new_id=222, dry_run=True,
+    )
+
+    client.add_guest_to_list.assert_not_called()
+    client.remove_guest_from_list.assert_not_called()
+    out = capsys.readouterr().out
+    assert "[DRY-RUN]" in out
+
+
+def test_process_swap_syncs_list_guest_access_even_with_zero_tasks():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = []
+
+    process_swap(_swap(), client, "space_1", MEMBERS)
+
+    client.add_guest_to_list.assert_called_once_with("l1", 222)
+    client.remove_guest_from_list.assert_called_once_with("l1", 111)
+
+
+def test_process_swap_dry_run_reports_guest_sync_without_calling_api(capsys):
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [_task("Tarea 1", "open", [111])]
+
+    process_swap(_swap(), client, "space_1", MEMBERS, dry_run=True)
+
+    client.add_guest_to_list.assert_not_called()
+    client.remove_guest_from_list.assert_not_called()
+    out = capsys.readouterr().out
+    assert "[DRY-RUN]" in out
+
+
 def test_process_swap_reassigns_matching_open_tasks():
     client = MagicMock()
     client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]

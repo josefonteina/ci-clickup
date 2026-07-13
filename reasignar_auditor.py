@@ -82,6 +82,27 @@ def reassign_task(client, task: dict, old_id: int, new_id: int, dry_run: bool = 
         return False
 
 
+def sync_list_guest_access(client, list_id: str, sucursal: str,
+                            correo_anterior: str, correo_nuevo: str,
+                            old_id: int, new_id: int, dry_run: bool = False) -> None:
+    """Comparte la List con el auditor nuevo y revoca el acceso del anterior.
+    Si la API de guest-sharing no está disponible (plan no Enterprise), no
+    aborta: imprime la instrucción manual equivalente."""
+    if dry_run:
+        print(f"  [DRY-RUN] Compartir List '{sucursal}' con {correo_nuevo} y revocar acceso de {correo_anterior}")
+        return
+
+    if client.add_guest_to_list(list_id, new_id):
+        print(f"  [OK] List '{sucursal}' compartida con {correo_nuevo}")
+    else:
+        print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo_nuevo} desde la UI de ClickUp")
+
+    if client.remove_guest_from_list(list_id, old_id):
+        print(f"  [OK] Acceso de {correo_anterior} revocado de la List '{sucursal}'")
+    else:
+        print(f"  [ACCIÓN MANUAL] Revocar el acceso de {correo_anterior} a la List '{sucursal}' desde la UI de ClickUp")
+
+
 def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool = False) -> dict:
     empresa         = swap["empresa"]
     sucursal        = swap["sucursal"]
@@ -111,6 +132,9 @@ def process_swap(swap: dict, client, space_id: str, members: dict, dry_run: bool
 
     old_id = members[correo_anterior]
     new_id = members[correo_nuevo]
+
+    sync_list_guest_access(client, list_id, sucursal, correo_anterior, correo_nuevo,
+                            old_id, new_id, dry_run=dry_run)
 
     tasks = tasks_to_reassign(client, list_id, old_id)
     if not tasks:
