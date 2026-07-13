@@ -201,6 +201,29 @@ class ClickUpClient:
         r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
         r.raise_for_status()
 
+    def _delete(self, path: str) -> None:
+        r = self.session.request("DELETE", f"{self.BASE}{path}")
+        r.raise_for_status()
+
+    def add_guest_to_list(self, list_id: str, guest_id: int, permission_level: str = "view") -> bool:
+        """Comparte una List con un guest. Devuelve False (sin excepción) si la
+        API no lo permite (ej. endpoint exclusivo del plan Enterprise) — quien
+        llama debe mostrar una instrucción manual en ese caso."""
+        try:
+            self._post(f"/list/{list_id}/guest/{guest_id}", {"permission_level": permission_level})
+            return True
+        except Exception:
+            return False
+
+    def remove_guest_from_list(self, list_id: str, guest_id: int) -> bool:
+        """Revoca el acceso de un guest a una List. Mismo contrato de error que
+        add_guest_to_list: devuelve False en vez de propagar."""
+        try:
+            self._delete(f"/list/{list_id}/guest/{guest_id}")
+            return True
+        except Exception:
+            return False
+
     def add_watcher(self, task_id: str, user_id: int) -> None:
         self._put(f"/task/{task_id}", {"watchers": {"add": [user_id]}})
 

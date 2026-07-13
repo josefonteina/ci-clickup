@@ -276,3 +276,50 @@ def test_update_task_assignees_defaults_empty_lists(client):
         client.update_task_assignees("task_1")
     payload = mock_req.call_args_list[0][1]["json"]
     assert payload == {"assignees": {"add": [], "rem": []}}
+
+
+def test_add_guest_to_list_returns_true_on_success(client):
+    with patch('requests.Session.request', return_value=mock_response({})):
+        result = client.add_guest_to_list("list_xyz", 222)
+    assert result is True
+
+
+def test_add_guest_to_list_sends_permission_level_and_endpoint(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as mock_req:
+        client.add_guest_to_list("list_xyz", 222)
+    url = mock_req.call_args_list[0][0][1]
+    assert url == f"{BASE}/list/list_xyz/guest/222"
+    assert mock_req.call_args_list[0][1]["json"] == {"permission_level": "view"}
+
+
+def test_add_guest_to_list_returns_false_on_error(client):
+    forbidden = MagicMock()
+    forbidden.status_code = 403
+    forbidden.raise_for_status.side_effect = requests.exceptions.HTTPError("403")
+    with patch('requests.Session.request', return_value=forbidden):
+        result = client.add_guest_to_list("list_xyz", 222)
+    assert result is False
+
+
+def test_remove_guest_from_list_returns_true_on_success(client):
+    with patch('requests.Session.request', return_value=mock_response({})):
+        result = client.remove_guest_from_list("list_xyz", 111)
+    assert result is True
+
+
+def test_remove_guest_from_list_calls_delete_on_correct_endpoint(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as mock_req:
+        client.remove_guest_from_list("list_xyz", 111)
+    method = mock_req.call_args_list[0][0][0]
+    url = mock_req.call_args_list[0][0][1]
+    assert method == "DELETE"
+    assert url == f"{BASE}/list/list_xyz/guest/111"
+
+
+def test_remove_guest_from_list_returns_false_on_error(client):
+    forbidden = MagicMock()
+    forbidden.status_code = 403
+    forbidden.raise_for_status.side_effect = requests.exceptions.HTTPError("403")
+    with patch('requests.Session.request', return_value=forbidden):
+        result = client.remove_guest_from_list("list_xyz", 111)
+    assert result is False
