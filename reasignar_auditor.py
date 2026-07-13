@@ -81,6 +81,16 @@ def find_list_id(client, folder_id: str, sucursal: str) -> str:
     return None
 
 
+def open_subtareas(client, list_id: str) -> list:
+    """Subtareas abiertas de una lista: excluye la contenedora (parent=None)
+    y las tareas cerradas."""
+    tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    return [
+        t for t in tasks
+        if t["status"]["type"] != "closed" and t.get("parent") is not None
+    ]
+
+
 def tasks_to_reassign(client, list_id: str, old_id: int) -> list:
     """old_id=None: primera asignación — matchea subtareas abiertas SIN ningún
     asignado (nunca la contenedora, identificada por parent=None). old_id=int:

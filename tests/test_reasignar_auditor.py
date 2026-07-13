@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import reasignar_auditor
 from reasignar_auditor import (
     parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task, process_swap,
-    expected_correos_by_sucursal,
+    expected_correos_by_sucursal, open_subtareas,
 )
 
 
@@ -529,3 +529,32 @@ def test_expected_correos_by_sucursal_sin_correos_devuelve_lista_vacia():
 def test_expected_correos_by_sucursal_omite_filas_sin_sucursal():
     tasks = [_tarea("NEOMARKET SA", "", ["a@apolo.com.py"])]
     assert expected_correos_by_sucursal(tasks) == {}
+
+
+def test_open_subtareas_excluye_cerradas():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "closed", [111])]
+    assert open_subtareas(client, "list_1") == []
+
+
+def test_open_subtareas_excluye_contenedora():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [], parent=None)]
+    assert open_subtareas(client, "list_1") == []
+
+
+def test_open_subtareas_incluye_abiertas_con_y_sin_assignees():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        _task("Tarea 1", "open", [111]),
+        _task("Tarea 2", "custom", []),
+    ]
+    result = open_subtareas(client, "list_1")
+    assert [t["name"] for t in result] == ["Tarea 1", "Tarea 2"]
+
+
+def test_open_subtareas_llama_get_all_tasks_con_include_subtasks():
+    client = MagicMock()
+    client.get_all_tasks.return_value = []
+    open_subtareas(client, "list_xyz")
+    client.get_all_tasks.assert_called_once_with("list_xyz", include_subtasks=True)
