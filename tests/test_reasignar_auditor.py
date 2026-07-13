@@ -2,7 +2,10 @@ import pytest
 import pandas as pd
 from unittest.mock import MagicMock, patch
 import reasignar_auditor
-from reasignar_auditor import parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task, process_swap
+from reasignar_auditor import (
+    parse_swaps, find_folder_id, find_list_id, tasks_to_reassign, reassign_task, process_swap,
+    expected_correos_by_sucursal,
+)
 
 
 def test_parse_swaps_returns_list_of_dicts(tmp_path):
@@ -484,3 +487,45 @@ def test_main_continues_after_a_row_error_and_reassigns_the_next_row(monkeypatch
     mock_client.update_task_assignees.assert_called_once_with("id_Tarea 1", add=[222], rem=[111])
     out = capsys.readouterr().out
     assert "Total: 1 reasignadas | 1 errores." in out
+
+
+def _tarea(empresa, sucursal, correos):
+    return {"empresa": empresa, "sucursal": sucursal, "correos": correos}
+
+
+def test_expected_correos_by_sucursal_agrupa_y_dedupe():
+    tasks = [
+        _tarea("NEOMARKET SA", "BOX ABASTO", ["a@apolo.com.py"]),
+        _tarea("NEOMARKET SA", "BOX ABASTO", ["a@apolo.com.py", "b@apolo.com.py"]),
+    ]
+    result = expected_correos_by_sucursal(tasks)
+    assert result == {("NEOMARKET SA", "BOX ABASTO"): ["a@apolo.com.py", "b@apolo.com.py"]}
+
+
+def test_expected_correos_by_sucursal_filtra_por_empresa():
+    tasks = [
+        _tarea("NEOMARKET SA", "BOX ABASTO", ["a@apolo.com.py"]),
+        _tarea("APOLO IMPORT SA", "MATRIZ", ["c@apolo.com.py"]),
+    ]
+    result = expected_correos_by_sucursal(tasks, empresa="APOLO IMPORT SA")
+    assert result == {("APOLO IMPORT SA", "MATRIZ"): ["c@apolo.com.py"]}
+
+
+def test_expected_correos_by_sucursal_filtra_por_sucursal():
+    tasks = [
+        _tarea("NEOMARKET SA", "BOX ABASTO", ["a@apolo.com.py"]),
+        _tarea("NEOMARKET SA", "BOX AHO AHO", ["b@apolo.com.py"]),
+    ]
+    result = expected_correos_by_sucursal(tasks, sucursal="BOX AHO AHO")
+    assert result == {("NEOMARKET SA", "BOX AHO AHO"): ["b@apolo.com.py"]}
+
+
+def test_expected_correos_by_sucursal_sin_correos_devuelve_lista_vacia():
+    tasks = [_tarea("NEOMARKET SA", "BOX ABASTO", [])]
+    result = expected_correos_by_sucursal(tasks)
+    assert result == {("NEOMARKET SA", "BOX ABASTO"): []}
+
+
+def test_expected_correos_by_sucursal_omite_filas_sin_sucursal():
+    tasks = [_tarea("NEOMARKET SA", "", ["a@apolo.com.py"])]
+    assert expected_correos_by_sucursal(tasks) == {}

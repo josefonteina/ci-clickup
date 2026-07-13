@@ -29,6 +29,25 @@ load_dotenv()
 SWAP_COLUMNS = ["EMPRESA", "SUCURSAL", "CORREO_ANTERIOR", "CORREO_NUEVO"]
 
 
+def expected_correos_by_sucursal(tasks: list, empresa: str = None, sucursal: str = None) -> dict:
+    """Agrupa tasks (de parse_excel) por (empresa, sucursal) -> lista
+    ordenada de correos unicos (union de CORREO RESPONSABLE de esas filas).
+    Filtra por empresa/sucursal si se pasan."""
+    if empresa:
+        tasks = [t for t in tasks if t["empresa"] == empresa]
+    if sucursal:
+        tasks = [t for t in tasks if t["sucursal"] == sucursal]
+
+    grouped = {}
+    for t in tasks:
+        if not t.get("sucursal"):
+            continue
+        key = (t["empresa"], t["sucursal"])
+        grouped.setdefault(key, set()).update(t.get("correos", []))
+
+    return {key: sorted(correos) for key, correos in sorted(grouped.items())}
+
+
 def parse_swaps(path: str) -> list[dict]:
     df = pd.read_excel(path, header=0, engine="openpyxl")
     missing_cols = [c for c in SWAP_COLUMNS if c not in df.columns]
