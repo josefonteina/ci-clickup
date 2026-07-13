@@ -53,11 +53,6 @@ python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01
 python reasignar_auditor.py --swaps swaps.xlsx --dry-run
 python reasignar_auditor.py --swaps swaps.xlsx
 
-# Generar checklist de a quién compartir cada List (sucursal) de ClickUp
-# (para la limpieza manual: sacar el acceso a nivel de Folder, compartir cada List por separado)
-python checklist_permisos.py --excel ci_clickup.xlsx
-python checklist_permisos.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
-
 # Tests
 python -m pytest tests/ -v
 ```
