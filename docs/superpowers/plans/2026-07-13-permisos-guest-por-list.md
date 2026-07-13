@@ -28,7 +28,7 @@
 **Interfaces:**
 - Produces: `ClickUpClient.add_guest_to_list(list_id: str, guest_id: int, permission_level: str = "view") -> bool`, `ClickUpClient.remove_guest_from_list(list_id: str, guest_id: int) -> bool`. Ambos devuelven `False` (nunca propagan excepción) si la llamada HTTP falla por cualquier motivo.
 
-- [ ] **Step 1: Escribir los tests que fallan**
+- [x] **Step 1: Escribir los tests que fallan**
 
 Agregar al final de `tests/test_clickup_api.py`:
 
@@ -80,12 +80,12 @@ def test_remove_guest_from_list_returns_false_on_error(client):
     assert result is False
 ```
 
-- [ ] **Step 2: Correr los tests y verificar que fallan**
+- [x] **Step 2: Correr los tests y verificar que fallan**
 
 Run: `python -m pytest tests/test_clickup_api.py -k guest -v`
 Expected: FAIL con `AttributeError: 'ClickUpClient' object has no attribute 'add_guest_to_list'`
 
-- [ ] **Step 3: Implementar los métodos**
+- [x] **Step 3: Implementar los métodos**
 
 En `clickup_api.py`, agregar después de `delete_list` (línea 202, antes de `add_watcher`):
 
@@ -114,17 +114,17 @@ En `clickup_api.py`, agregar después de `delete_list` (línea 202, antes de `ad
             return False
 ```
 
-- [ ] **Step 4: Correr los tests y verificar que pasan**
+- [x] **Step 4: Correr los tests y verificar que pasan**
 
 Run: `python -m pytest tests/test_clickup_api.py -k guest -v`
 Expected: 6 tests PASS
 
-- [ ] **Step 5: Correr toda la suite de `test_clickup_api.py` para descartar regresiones**
+- [x] **Step 5: Correr toda la suite de `test_clickup_api.py` para descartar regresiones**
 
 Run: `python -m pytest tests/test_clickup_api.py -v`
 Expected: todos PASS (sin cambios en el resto de los métodos)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add clickup_api.py tests/test_clickup_api.py
@@ -143,7 +143,7 @@ git commit -m "feat: agregar add_guest_to_list/remove_guest_from_list a ClickUpC
 - Consumes: `ClickUpClient.add_guest_to_list(list_id, guest_id) -> bool`, `ClickUpClient.remove_guest_from_list(list_id, guest_id) -> bool` (Task 1).
 - Produces: `sync_list_guest_access(client, list_id: str, sucursal: str, correo_anterior: str, correo_nuevo: str, old_id: int, new_id: int, dry_run: bool = False) -> None`.
 
-- [ ] **Step 1: Escribir los tests que fallan**
+- [x] **Step 1: Escribir los tests que fallan**
 
 Agregar a `tests/test_reasignar_auditor.py`, después de `_swap` (línea 143) y antes de `test_process_swap_reassigns_matching_open_tasks`:
 
@@ -235,12 +235,12 @@ def test_process_swap_dry_run_reports_guest_sync_without_calling_api(capsys):
     assert "[DRY-RUN]" in out
 ```
 
-- [ ] **Step 2: Correr los tests y verificar que fallan**
+- [x] **Step 2: Correr los tests y verificar que fallan**
 
 Run: `python -m pytest tests/test_reasignar_auditor.py -k "sync_list_guest_access or syncs_list_guest_access or dry_run_reports_guest_sync" -v`
 Expected: FAIL con `AttributeError: module 'reasignar_auditor' has no attribute 'sync_list_guest_access'`
 
-- [ ] **Step 3: Implementar `sync_list_guest_access` y usarla en `process_swap`**
+- [x] **Step 3: Implementar `sync_list_guest_access` y usarla en `process_swap`**
 
 En `reasignar_auditor.py`, agregar la función nueva antes de `def process_swap` (línea 85):
 
@@ -293,12 +293,12 @@ por:
 
 (El resto de `process_swap` — `tasks_to_reassign`, el loop de `reassign_task`, el resumen — queda sin cambios.)
 
-- [ ] **Step 4: Correr los tests y verificar que pasan**
+- [x] **Step 4: Correr los tests y verificar que pasan**
 
 Run: `python -m pytest tests/test_reasignar_auditor.py -v`
 Expected: todos PASS (los tests viejos de `process_swap` siguen pasando porque `MagicMock()` es truthy por defecto — `add_guest_to_list`/`remove_guest_from_list` "tienen éxito" salvo que un test configure explícitamente `return_value=False`)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add reasignar_auditor.py tests/test_reasignar_auditor.py
@@ -317,7 +317,7 @@ git commit -m "feat: sincronizar acceso de List al reasignar auditor entre sucur
 - Consumes: `ClickUpClient.add_guest_to_list(list_id, guest_id) -> bool` (Task 1).
 - Produces: `_responsables_for_sucursal(suc_tasks: list) -> list[str]`, `_share_list_with_responsables(client, list_id: str, sucursal: str, correos: list, members: dict) -> None`.
 
-- [ ] **Step 1: Escribir los tests que fallan**
+- [x] **Step 1: Escribir los tests que fallan**
 
 Agregar a `tests/test_create_tasks.py`:
 
@@ -399,12 +399,12 @@ def test_run_shares_new_list_with_responsables_from_excel(monkeypatch):
     mock_client.add_guest_to_list.assert_called_once_with("list_1", 9)
 ```
 
-- [ ] **Step 2: Correr los tests y verificar que fallan**
+- [x] **Step 2: Correr los tests y verificar que fallan**
 
 Run: `python -m pytest tests/test_create_tasks.py -k "responsables_for_sucursal or share_list_with_responsables or shares_new_list" -v`
 Expected: FAIL con `AttributeError: module 'create_tasks' has no attribute '_responsables_for_sucursal'`
 
-- [ ] **Step 3: Implementar los helpers y usarlos en `run()`**
+- [x] **Step 3: Implementar los helpers y usarlos en `run()`**
 
 En `create_tasks.py`, agregar después de `_get_sucursales` (línea 51), antes de `def dry_run`:
 
@@ -442,12 +442,12 @@ por:
         _share_list_with_responsables(client, list_id, s, _responsables_for_sucursal(suc_tasks), members)
 ```
 
-- [ ] **Step 4: Correr los tests y verificar que pasan**
+- [x] **Step 4: Correr los tests y verificar que pasan**
 
 Run: `python -m pytest tests/test_create_tasks.py -v`
 Expected: todos PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add create_tasks.py tests/test_create_tasks.py
@@ -458,6 +458,8 @@ git commit -m "feat: compartir la List con sus responsables al crear una sucursa
 
 ## Task 4: `checklist_permisos.py` — checklist de limpieza manual inicial
 
+> **Superseded (2026-07-13):** `checklist_permisos.py` se implementó y commiteó según esta task, pero el plan posterior `2026-07-13-asignacion-diferida-via-swaps.md` (Task 1) lo eliminó — dejó de encajar una vez que la asignación se movió por completo a `reasignar_auditor.py`. Ver ese plan para el detalle de la eliminación.
+
 **Files:**
 - Create: `checklist_permisos.py`
 - Test: `tests/test_checklist_permisos.py`
@@ -466,7 +468,7 @@ git commit -m "feat: compartir la List con sus responsables al crear una sucursa
 - Consumes: `excel_parser.parse_excel(path: str) -> list[dict]` (ya existente, devuelve dicts con `empresa`, `sucursal`, `correos`).
 - Produces: `build_checklist(tasks: list, empresa: str = None) -> dict[tuple[str, str], list[str]]`, `print_checklist(checklist: dict) -> None`, `main() -> None`.
 
-- [ ] **Step 1: Escribir los tests que fallan**
+- [x] **Step 1: Escribir los tests que fallan**
 
 Crear `tests/test_checklist_permisos.py`:
 
@@ -533,12 +535,12 @@ def test_main_reads_excel_and_prints_checklist(monkeypatch, capsys):
     assert "a@apolo.com.py" in out
 ```
 
-- [ ] **Step 2: Correr los tests y verificar que fallan**
+- [x] **Step 2: Correr los tests y verificar que fallan**
 
 Run: `python -m pytest tests/test_checklist_permisos.py -v`
 Expected: FAIL con `ModuleNotFoundError: No module named 'checklist_permisos'`
 
-- [ ] **Step 3: Implementar `checklist_permisos.py`**
+- [x] **Step 3: Implementar `checklist_permisos.py`**
 
 Crear `checklist_permisos.py`:
 
@@ -604,12 +606,12 @@ if __name__ == "__main__":
     main()
 ```
 
-- [ ] **Step 4: Correr los tests y verificar que pasan**
+- [x] **Step 4: Correr los tests y verificar que pasan**
 
 Run: `python -m pytest tests/test_checklist_permisos.py -v`
 Expected: todos PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add checklist_permisos.py tests/test_checklist_permisos.py
@@ -620,6 +622,8 @@ git commit -m "feat: agregar checklist_permisos.py para guiar la limpieza manual
 
 ## Task 5: `CLAUDE.md` — documentar el modelo de permisos
 
+> **Superseded (2026-07-13):** la sección de `CLAUDE.md` escrita según esta task fue reescrita por completo por el plan posterior `2026-07-13-asignacion-diferida-via-swaps.md` (Task 5), que documenta el flujo invertido (crear sin asignar → compartir List a mano → asignar vía `reasignar_auditor.py`). El contenido vigente hoy en `CLAUDE.md` es el de ese plan, no el de abajo.
+
 **Files:**
 - Modify: `CLAUDE.md`
 
@@ -627,7 +631,7 @@ git commit -m "feat: agregar checklist_permisos.py para guiar la limpieza manual
 - Consumes: nada (solo documentación).
 - Produces: nada (no afecta código ni tests de otras tareas).
 
-- [ ] **Step 1: Agregar el comando de `checklist_permisos.py` a "Cómo ejecutar"**
+- [x] **Step 1: Agregar el comando de `checklist_permisos.py` a "Cómo ejecutar"**
 
 En el bloque de comandos bajo `## Cómo ejecutar`, después del bloque de `reasignar_auditor.py` y antes de `# Tests`, agregar:
 
@@ -638,7 +642,7 @@ python checklist_permisos.py --excel ci_clickup.xlsx
 python checklist_permisos.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 ```
 
-- [ ] **Step 2: Agregar la sección nueva sobre el modelo de permisos**
+- [x] **Step 2: Agregar la sección nueva sobre el modelo de permisos**
 
 Insertar, después de la línea `Helpers en \`renovar_tareas.py\`: ...` (fin de la sección "Estructura por sector (NEOMARKET SA)") y antes de `## Frecuencia "S/necesidad" (tareas a demanda)`:
 
@@ -654,7 +658,7 @@ Los auditores están dados de alta en el workspace de ClickUp como **Guests**. E
 - Limpieza inicial (una sola vez, manual): quitar el acceso a nivel de Folder que hoy tienen los auditores guest y compartir cada List individualmente con su responsable vigente. `checklist_permisos.py` genera esa lista a partir del Excel para no tener que revisarlo sucursal por sucursal a mano.
 ```
 
-- [ ] **Step 3: Agregar el quirk de la API a "Quirks conocidos de la API ClickUp v2"**
+- [x] **Step 3: Agregar el quirk de la API a "Quirks conocidos de la API ClickUp v2"**
 
 Agregar al final de esa lista de bullets:
 
@@ -662,7 +666,7 @@ Agregar al final de esa lista de bullets:
 - `Add Guest To List` / `Remove Guest From List` (`POST`/`DELETE /list/{list_id}/guest/{guest_id}`): son endpoints exclusivos del **plan Enterprise** de ClickUp — en planes inferiores devuelven error y hay que compartir/revocar manualmente desde la UI. `ClickUpClient.add_guest_to_list`/`remove_guest_from_list` devuelven `False` en ese caso en vez de propagar la excepción.
 ```
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add CLAUDE.md
