@@ -388,6 +388,88 @@ def test_run_creates_subtask_scoped_to_its_own_container_not_siblings():
     client.get_all_tasks.assert_called_once_with("list_xyz", include_subtasks=True)
 
 
+def test_run_assign_false_crea_sin_asignados_pese_a_correos_validos():
+    from unittest.mock import patch
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 6, 15, 10, 0, 0, tzinfo=tz)
+
+    t = {
+        "cod": 55, "nombre": "Arqueo riñoneras", "empresa": "NEOMARKET SA",
+        "tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Mensual",
+        "correos": ["auditor@apolo.com.py"], "criterios": [],
+        "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }
+    client = MagicMock()
+    client.create_task.return_value = "sub_1"
+    client.get_all_tasks.return_value = []
+
+    with patch("renovar_tareas.datetime", _FixedDatetime):
+        run(
+            tarea_def=t, año=2026, desde=datetime(2026, 6, 1, tzinfo=timezone.utc),
+            client=client, members={"auditor@apolo.com.py": 999}, admin_id=1,
+            list_id="list_xyz", container_id="container_A",
+            field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                       "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+            watcher_ids=[1],
+            assign=False,
+        )
+
+    assert client.create_task.call_args.kwargs["assignee_ids"] == []
+
+
+def test_run_assign_true_por_defecto_sigue_asignando_igual_que_antes():
+    from unittest.mock import patch
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 6, 15, 10, 0, 0, tzinfo=tz)
+
+    t = {
+        "cod": 55, "nombre": "Arqueo riñoneras", "empresa": "NEOMARKET SA",
+        "tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Mensual",
+        "correos": ["auditor@apolo.com.py"], "criterios": [],
+        "metodologia": "", "premisas": "", "evidencia_instruc": "",
+    }
+    client = MagicMock()
+    client.create_task.return_value = "sub_1"
+    client.get_all_tasks.return_value = []
+
+    with patch("renovar_tareas.datetime", _FixedDatetime):
+        run(
+            tarea_def=t, año=2026, desde=datetime(2026, 6, 1, tzinfo=timezone.utc),
+            client=client, members={"auditor@apolo.com.py": 999}, admin_id=1,
+            list_id="list_xyz", container_id="container_A",
+            field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                       "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+            watcher_ids=[1],
+        )
+
+    assert client.create_task.call_args.kwargs["assignee_ids"] == [999]
+
+
+def test_run_bajo_demanda_assign_false_crea_sin_asignados():
+    t = _tarea_bajo_demanda()
+    client = MagicMock()
+    client.create_task.return_value = "task_1"
+    client.get_all_tasks.return_value = []
+
+    run(
+        tarea_def=t, año=2026,
+        client=client, members={"auditor@apolo.com.py": 999}, admin_id=1,
+        list_id="list_xyz", container_id="container_A",
+        field_ids={"4 TIPO DE TAREA": "id_tipo", "1 AREA DE CONTROL": "id_area",
+                   "2 COD. TAREA": "id_cod", "3 FRECUENCIA": "id_frecuencia"},
+        watcher_ids=[1],
+        assign=False,
+    )
+
+    assert client.create_task.call_args.kwargs["assignee_ids"] == []
+
+
 def test_main_resolves_space_by_fixed_constant(monkeypatch):
     import sys
     from unittest.mock import patch, MagicMock

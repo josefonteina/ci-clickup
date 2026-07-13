@@ -272,7 +272,8 @@ def build_custom_field_values(task: dict, field_ids: dict) -> list:
 def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: list,
                        existing_names: set, now: datetime,
                        client: ClickUpClient, list_id: str, container_id: str,
-                       field_ids: dict, members: dict, watcher_ids: list) -> None:
+                       field_ids: dict, members: dict, watcher_ids: list,
+                       assign: bool = True) -> None:
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     print(f"\n[{now_str}] '{base_name}' [S/necesidad]")
 
@@ -288,10 +289,13 @@ def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: li
         print(f"  [--] Ya se creó una instancia hoy ({task_name}).")
         return
 
-    assignee_ids = [members[e] for e in t["correos"] if e in members]
-    missing      = [e for e in t["correos"] if e not in members]
-    if missing:
-        print(f"  [WARN] Correos no encontrados: {missing}")
+    if assign:
+        assignee_ids = [members[e] for e in t["correos"] if e in members]
+        missing      = [e for e in t["correos"] if e not in members]
+        if missing:
+            print(f"  [WARN] Correos no encontrados: {missing}")
+    else:
+        assignee_ids = []
 
     cf_values   = build_custom_field_values(t, field_ids)
     description = build_doc_content(t, empresa)
@@ -335,11 +339,14 @@ def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
 def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
         admin_id: int = None, list_id: str = None, container_id: str = None,
-        field_ids: dict = None, watcher_ids: list = None):
+        field_ids: dict = None, watcher_ids: list = None, assign: bool = True):
     """
     Crea subtareas (una por período faltante) de UNA definición de tarea,
     dentro de su tarea contenedora (container_id).
     Requiere que client/members/admin_id/list_id/container_id/field_ids ya estén listos.
+    assign=False fuerza assignee_ids=[] sin resolver correos — usado por create_tasks.py,
+    que crea las tareas antes de que el auditor tenga acceso compartido a la List
+    (ver CLAUDE.md, seccion Permisos de auditores guest).
     """
     if not all([client, members is not None, admin_id, list_id, container_id, field_ids]):
         raise ValueError("run() requiere client, members, admin_id, list_id, container_id y field_ids.")
@@ -358,7 +365,8 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
 
     if t["frecuencia"] == FRECUENCIA_BAJO_DEMANDA:
         _run_bajo_demanda(t, empresa, base_name, container_tasks, existing_names, now,
-                           client, list_id, container_id, field_ids, members, watcher_ids)
+                           client, list_id, container_id, field_ids, members, watcher_ids,
+                           assign=assign)
         return
 
     periods   = generate_periods(t["frecuencia"], año, now, desde=desde)
@@ -376,10 +384,13 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
         print(f"  [--] Todos los periodos ya existen.")
         return
 
-    assignee_ids = [members[e] for e in t["correos"] if e in members]
-    missing      = [e for e in t["correos"] if e not in members]
-    if missing:
-        print(f"  [WARN] Correos no encontrados: {missing}")
+    if assign:
+        assignee_ids = [members[e] for e in t["correos"] if e in members]
+        missing      = [e for e in t["correos"] if e not in members]
+        if missing:
+            print(f"  [WARN] Correos no encontrados: {missing}")
+    else:
+        assignee_ids = []
 
     cf_values   = build_custom_field_values(t, field_ids)
     description = build_doc_content(t, empresa)
