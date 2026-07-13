@@ -130,20 +130,17 @@ Los auditores están dados de alta en el workspace de ClickUp como **Guests**. E
 - `update_task_assignees` (usado por `reasignar_auditor.py`) devuelve **400 Bad Request** si el guest no tiene la List compartida — no fallo silencioso, error real (atrapado, no rompe el script).
 - `create_task` con un guest sin acceso a la List crea la tarea igual, pero con `assignees: []` — falla en silencio, sin error.
 
-Por eso el flujo se invirtió: **las tareas se crean siempre sin asignar, y la asignación se hace después, vía `reasignar_auditor.py`, una vez que el guest ya tiene la List compartida.**
-
-- `create_tasks.py` crea las subtareas con `renovar_tareas.run(..., assign=False)` — nunca intenta asignar auditor al crear. `renovar_tareas.py` (cron diario) sigue llamando a `run()` sin ese flag (`assign=True` por default) — los períodos nuevos de una sucursal ya establecida se asignan igual que siempre, porque para entonces el auditor ya tiene la List compartida.
-- `reasignar_auditor.py` es el único mecanismo de asignación. Soporta dos casos según `swaps.xlsx`:
+- `create_tasks.py` crea las subtareas con `renovar_tareas.run(..., assign=True)` — resuelve `CORREO RESPONSABLE` del Excel y asigna directo al crear, igual que `renovar_tareas.py` (cron diario). **Riesgo aceptado (2026-07-13, revertido a pedido):** si la List todavía no fue compartida con el guest en la UI (ver `_share_list_with_responsables` abajo, que también puede caer en `[ACCIÓN MANUAL]`), la asignación falla en silencio (`assignees: []`) sin ningún error — en ese caso hay que compartir la List a mano y correr `reasignar_auditor.py` con `CORREO_ANTERIOR` vacío para asignar después. `create_tasks.py --dry-run` no detecta este caso porque no toca ClickUp.
+- `reasignar_auditor.py` sigue siendo el mecanismo para asignaciones que `create_tasks.py` dejó sin efecto (por el riesgo de arriba) y para rotaciones. Soporta dos casos según `swaps.xlsx`:
   - `CORREO_ANTERIOR` con valor: rotación normal — reasigna las tareas abiertas de ese auditor al nuevo.
-  - `CORREO_ANTERIOR` **vacío**: primera asignación — busca subtareas abiertas de esa List sin ningún asignado (nunca la contenedora) y les asigna `CORREO_NUEVO` directo, sin intentar revocar nada.
+  - `CORREO_ANTERIOR` **vacío**: primera asignación (o corrección de una asignación fallida en silencio) — busca subtareas abiertas de esa List sin ningún asignado (nunca la contenedora) y les asigna `CORREO_NUEVO` directo, sin intentar revocar nada.
 - `sync_list_guest_access` (llamado desde `process_swap`) intenta compartir la List con el auditor nuevo (y revocar la del anterior, si lo hay) vía `ClickUpClient.add_guest_to_list`/`remove_guest_from_list` — ambos devuelven `False` (sin excepción) si la API no lo permite, y el script imprime `[ACCIÓN MANUAL]` con la List y el correo exactos, sin abortar.
 - Asume que **una List tiene un solo auditor responsable a la vez** (confirmado: no hay sectores de una misma sucursal con auditores distintos simultáneos).
-- **Flujo recomendado, en este orden** (compartir SIEMPRE antes de asignar, porque la asignación falla con 400 si el guest todavía no tiene acceso):
-  1. `python create_tasks.py --empresa "X" --anio 2026 --excel ci_clickup.xlsx` (o esperar a que `renovar_tareas.py` cree el período) — la tarea queda sin asignar.
-  2. Compartir manualmente la List con el auditor correspondiente en la UI de ClickUp (el sharing por API no funciona en este plan).
-  3. `python reasignar_auditor.py --swaps swaps.xlsx` con `CORREO_ANTERIOR` vacío para una primera asignación, o con el correo real para una rotación — asigna la(s) tarea(s) ahora que el guest ya tiene acceso.
-  4. Si es una rotación (había un auditor anterior), revocarle manualmente el acceso a la List en la UI.
-  5. Actualizar `CORREO RESPONSABLE` en `ci_clickup.xlsx` para esa fila/sucursal — si no se hace, la próxima corrida de `renovar_tareas.py` sigue intentando asignar (y fallando en silencio) al auditor viejo en los períodos nuevos.
+- **Flujo recomendado:**
+  1. `python create_tasks.py --empresa "X" --anio 2026 --excel ci_clickup.xlsx` — intenta compartir la List y asignar en el mismo paso; si el guest ya tenía acceso previo a la List, queda asignado sin pasos extra.
+  2. Verificar en la UI de ClickUp si la tarea quedó asignada. Si no (assignees vacío por falta de acceso), compartir manualmente la List con el auditor y correr `python reasignar_auditor.py --swaps swaps.xlsx` con `CORREO_ANTERIOR` vacío para esa sucursal.
+  3. Para una rotación (había un auditor anterior), usar `CORREO_ANTERIOR` con el correo real y revocarle manualmente el acceso a la List en la UI si `sync_list_guest_access` cae en `[ACCIÓN MANUAL]`.
+  4. Actualizar `CORREO RESPONSABLE` en `ci_clickup.xlsx` para esa fila/sucursal — si no se hace, la próxima corrida de `renovar_tareas.py` sigue intentando asignar (y fallando en silencio si corresponde) al auditor viejo en los períodos nuevos.
 - Limpieza inicial (una sola vez, manual): quitar el acceso a nivel de Folder que hoy tienen los auditores guest y compartir cada List individualmente con su responsable vigente.
 - **Riesgo sin verificar:** `permission_level="view"` (el default de `add_guest_to_list`) asume que el guest no necesita edición a nivel de List porque ya edita sus propias tareas asignadas — esto no está verificado contra el ClickUp real. Si un auditor no puede tildar su checklist o cambiar `5 RESULTADO` con ese nivel de permiso, hay que subir el nivel (ej. a `"edit"`) en el default de `add_guest_to_list` (`clickup_api.py`).
 

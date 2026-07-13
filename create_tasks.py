@@ -193,7 +193,7 @@ def run(empresa: str, año: int, excel_path: str,
                     container_id=container_id,
                     field_ids=field_ids,
                     watcher_ids=watcher_ids,
-                    assign=False,
+                    assign=True,
                 )
 
 

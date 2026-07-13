@@ -185,7 +185,7 @@ def test_run_shares_new_list_with_responsables_from_excel(monkeypatch):
     mock_client.add_guest_to_list.assert_called_once_with("list_1", 9)
 
 
-def test_run_calls_renovar_run_with_assign_false():
+def test_run_calls_renovar_run_with_assign_true():
     from unittest.mock import patch, MagicMock
     import os
 
@@ -213,4 +213,4 @@ def test_run_calls_renovar_run_with_assign_false():
          patch("create_tasks.renovar_run") as mock_renovar_run:
         create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx")
 
-    assert mock_renovar_run.call_args.kwargs["assign"] is False
+    assert mock_renovar_run.call_args.kwargs["assign"] is True
