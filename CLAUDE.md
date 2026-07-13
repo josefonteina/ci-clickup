@@ -12,7 +12,7 @@ create_tasks.py                        → setup inicial: crea folder, listas po
 renovar_tareas.py                      → renovación diaria: crea períodos nuevos
 limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
 exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
-reasignar_auditor.py                   → reasigna el auditor responsable de tareas abiertas cuando rota de sucursal (lee swaps.xlsx)
+reasignar_auditor.py                   → sincroniza el auditor responsable de tareas abiertas contra ci_clickup.xlsx
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
