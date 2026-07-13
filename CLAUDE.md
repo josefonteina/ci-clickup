@@ -47,6 +47,9 @@ python exportar_tareas.py --excel ci_clickup.xlsx --output reporte_ci_2026-07-01
 
 # Reasignar auditor responsable de una o varias sucursales (rotación de auditores)
 # swaps.xlsx: columnas EMPRESA, SUCURSAL, CORREO_ANTERIOR, CORREO_NUEVO
+# El plan de ClickUp de este workspace no soporta compartir/revocar List por API (confirmado,
+# ver seccion "Permisos de auditores guest") -> el output incluye [ACCION MANUAL] con la List
+# y los correos exactos para hacerlo a mano en la UI despues de correr esto.
 python reasignar_auditor.py --swaps swaps.xlsx --dry-run
 python reasignar_auditor.py --swaps swaps.xlsx
 
@@ -130,8 +133,13 @@ Los auditores están dados de alta en el workspace de ClickUp como **Guests**. E
 - `create_tasks.py` comparte automáticamente cada List nueva con el/los correo(s) de `CORREO RESPONSABLE` de esa sucursal (`_share_list_with_responsables`).
 - `reasignar_auditor.py` (`sync_list_guest_access`, llamado desde `process_swap`) comparte la List con el auditor nuevo y revoca el acceso del anterior en cada swap — corre siempre, incluso si no hay tareas abiertas para reasignar en ese momento.
 - Ambos dependen de `ClickUpClient.add_guest_to_list` / `remove_guest_from_list`, que devuelven `False` (sin excepción) si la API no lo permite — en ese caso el script imprime `[ACCIÓN MANUAL]` con la List y el correo exactos, y sigue con el resto del trabajo sin abortar.
+- **Confirmado en este workspace** (2026-07-13, recreación completa de NEOMARKET SA desde cero): el sharing automático por API no funciona en este plan de ClickUp — las 12 sucursales cayeron a `[ACCIÓN MANUAL]`. `get_members` sí resuelve los `guest_id` por correo correctamente (si no los resolviera, el mensaje sería `[WARN]`, no `[ACCIÓN MANUAL]`). En la práctica, tanto crear una List nueva como cada rotación de auditor requieren el paso manual en la UI de ClickUp — ver "Flujo recomendado" abajo.
 - Asume que **una List tiene un solo auditor responsable a la vez** (confirmado: no hay sectores de una misma sucursal con auditores distintos simultáneos) — si esto cambiara, compartir toda la List ya no alcanzaría para aislar la privacidad entre auditores de una misma sucursal.
-- Limpieza inicial (una sola vez, manual): quitar el acceso a nivel de Folder que hoy tienen los auditores guest y compartir cada List individualmente con su responsable vigente. `checklist_permisos.py` genera esa lista a partir del Excel para no tener que revisarlo sucursal por sucursal a mano.
+- **Flujo recomendado para una rotación de auditor** (dado que el sharing por API no funciona en este plan):
+  1. `python reasignar_auditor.py --swaps swaps.xlsx` — reasigna las tareas abiertas (100% automático) e imprime el `[ACCIÓN MANUAL]` con la List exacta y ambos correos (a quién compartir, a quién revocar).
+  2. Hacer esos dos pasos a mano en la UI de ClickUp.
+  3. Actualizar `CORREO RESPONSABLE` en `ci_clickup.xlsx` para esa fila/sucursal — si no se hace, la próxima corrida de `renovar_tareas.py` sigue asignando los períodos nuevos al auditor viejo.
+- Limpieza inicial (una sola vez, manual): quitar el acceso a nivel de Folder que hoy tienen los auditores guest y compartir cada List individualmente con su responsable vigente. `checklist_permisos.py` genera esa lista a partir del Excel — sirve para esta limpieza masiva inicial y para auditorías periódicas (chequear que el acceso real en ClickUp no se haya desincronizado del Excel), pero no reemplaza el paso 1 de una rotación puntual: para eso alcanza con el output de `reasignar_auditor.py`, que ya trae la List y los correos exactos sin tener que cruzar el Excel a mano.
 - **Orden obligatorio:** la limpieza manual (quitar el acceso a Folder) tiene que hacerse ANTES de confiar en la revocación automática de `sync_list_guest_access` — mientras el Folder siga compartido con un guest, revocarle el acceso a una List individual no le quita la visibilidad heredada del Folder.
 - **Riesgo sin verificar:** `permission_level="view"` (el default de `add_guest_to_list`) asume que el guest no necesita edición a nivel de List porque ya edita sus propias tareas asignadas — esto no está verificado contra el ClickUp real. Si un auditor no puede tildar su checklist o cambiar `5 RESULTADO` con ese nivel de permiso, hay que subir el nivel (ej. a `"edit"`) en el default de `add_guest_to_list` (`clickup_api.py`).
 
