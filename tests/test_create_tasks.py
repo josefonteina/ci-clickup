@@ -183,3 +183,34 @@ def test_run_shares_new_list_with_responsables_from_excel(monkeypatch):
         create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx")
 
     mock_client.add_guest_to_list.assert_called_once_with("list_1", 9)
+
+
+def test_run_calls_renovar_run_with_assign_false():
+    from unittest.mock import patch, MagicMock
+    import os
+
+    tareas = [
+        {"cod": 70, "nombre": "Arqueo caja fuerte", "empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": ["auditor9@apolo.com.py"], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    os.environ["CLICKUP_API_KEY"] = "key"
+    os.environ["CLICKUP_TEAM_ID"] = "team1"
+    os.environ["CLICKUP_ADMIN_EMAIL"] = "admin@apolo.com.py"
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1, "auditor9@apolo.com.py": 9}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+    mock_client.create_list.return_value = "list_1"
+    mock_client.create_custom_field.return_value = "field_1"
+    mock_client.create_dropdown_field.return_value = "resultado_1"
+    mock_client.get_all_tasks.return_value = []
+    mock_client.create_task.return_value = "container_1"
+    mock_client.add_guest_to_list.return_value = True
+
+    with patch("create_tasks.parse_excel", return_value=tareas), \
+         patch("create_tasks.ClickUpClient", return_value=mock_client), \
+         patch("create_tasks.renovar_run") as mock_renovar_run:
+        create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx")
+
+    assert mock_renovar_run.call_args.kwargs["assign"] is False
