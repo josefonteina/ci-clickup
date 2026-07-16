@@ -77,3 +77,46 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
         "criterios": checklist_criterios(task),
     }
+
+
+def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_id: str,
+                     max_workers: int = 8) -> list:
+    """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
+    filtra por año, y retorna una lista de diccionarios con los datos de
+    cada instancia de tarea (período).
+
+    Args:
+        client: ClickUpClient con métodos get_folders, get_lists, get_all_tasks, get_task_detail
+        excel_lookup: dict para resolver campos de tarea por (empresa, cod)
+        año: año para filtrar subtareas (solo se incluyen las con start_date en ese año)
+        empresas: set de nombres de empresa a incluir (filtra carpetas)
+        space_id: ID del Space de ClickUp
+        max_workers: parámetro reservado para Task 5 (paralelismo futuro)
+
+    Returns:
+        list[dict]: una entrada por subtarea (período) que cumple los filtros
+    """
+    pending = []  # (task_id, empresa, sucursal, container_name)
+
+    for folder in client.get_folders(space_id):
+        if folder["name"] not in empresas:
+            print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite.")
+            continue
+        empresa = folder["name"]
+        for lst in client.get_lists(folder["id"]):
+            sucursal = lst["name"]
+            all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
+            containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+            subtasks = [
+                t for t in all_list_tasks
+                if t.get("parent") is not None and _is_current_year(t, año)
+            ]
+            for task_ref in subtasks:
+                container_name = containers.get(task_ref.get("parent"), "")
+                pending.append((task_ref["id"], empresa, sucursal, container_name))
+
+    instances = []
+    for task_id, empresa, sucursal, container_name in pending:
+        task = client.get_task_detail(task_id)
+        instances.append(instance_to_dict(task, empresa, sucursal, container_name, excel_lookup))
+    return instances

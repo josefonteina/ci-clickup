@@ -1,4 +1,5 @@
-from generar_snapshot_panel import _epoch_ms_to_iso, _is_current_year, checklist_criterios, instance_to_dict
+from unittest.mock import MagicMock
+from generar_snapshot_panel import _epoch_ms_to_iso, _is_current_year, checklist_criterios, instance_to_dict, fetch_instances
 
 
 def test_epoch_ms_to_iso_converts_to_utc_isoformat():
@@ -109,3 +110,48 @@ def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
     )
     assert row["area"] == ""
     assert row["frecuencia"] == ""
+
+
+def _mock_client_basico():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000"},   # año 2026
+        {"id": "sub_2025", "name": "Tarea 12: Arqueo de caja - 2025-07-15",
+         "parent": "cont_1", "start_date": "1721001600000"},   # año 2024 (fuera de rango)
+    ]
+    client.get_task_detail.return_value = {
+        "id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+    return client
+
+
+def test_fetch_instances_skips_folder_not_in_excel(capsys):
+    client = _mock_client_basico()
+    client.get_folders.return_value = [
+        {"id": "f1", "name": "APOLO IMPORT SA"},
+        {"id": "f2", "name": "OTRA EMPRESA"},
+    ]
+    fetch_instances(client, excel_lookup={}, año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    client.get_lists.assert_called_once_with("f1")
+    assert "OTRA EMPRESA" in capsys.readouterr().out
+
+
+def test_fetch_instances_filters_by_year_before_fetching_detail():
+    client = _mock_client_basico()
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    # sub_2025 esta fuera del año -> nunca se pide su detalle
+    client.get_task_detail.assert_called_once_with("sub_2026")
+
+
+def test_fetch_instances_returns_instance_dicts():
+    client = _mock_client_basico()
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert len(result) == 1
+    assert result[0]["cod"] == 12
+    assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
