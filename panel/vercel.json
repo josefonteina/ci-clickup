@@ -3,9 +3,17 @@
     "api/**/*.js": {
       "runtime": "nodejs18.x"
     },
+    "api/**/*.ts": {
+      "runtime": "nodejs18.x"
+    },
     "api/**/*.py": {
       "runtime": "python3.9"
     }
+  },
+  "env": {
+    "UPSTASH_REDIS_URL": "@upstash_redis_url",
+    "UPSTASH_REDIS_TOKEN": "@upstash_redis_token"
   }
 }
+
 
