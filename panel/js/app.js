@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen } from "./render.js";
+import { renderResumen, renderDesglose } from "./render.js";
 
 const state = {
   snapshot: null,
@@ -66,8 +66,13 @@ function instanciasFiltradas() {
 }
 
 function rerender() {
-  renderResumen(document.getElementById("tab-resumen"), instanciasFiltradas(), {
+  const filtradas = instanciasFiltradas();
+  renderResumen(document.getElementById("tab-resumen"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
+  });
+  renderDesglose(document.getElementById("tab-desglose"), filtradas, {
+    ventana: state.ventana, anio: state.anio, mes: state.mes,
+    agruparPor: document.getElementById("desglose-agrupar-por").value,
   });
 }
 
@@ -90,6 +95,7 @@ function wireFiltros() {
     state.mes = mes;
     rerender();
   });
+  document.getElementById("desglose-agrupar-por").addEventListener("change", rerender);
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#tabs button").forEach((b) => b.classList.remove("tab-active"));

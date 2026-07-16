@@ -35,7 +35,15 @@
 
     <main>
       <section id="tab-resumen" class="tab-panel"></section>
-      <section id="tab-desglose" class="tab-panel" hidden></section>
+      <section id="tab-desglose" class="tab-panel" hidden>
+        <label>Agrupar por:
+          <select id="desglose-agrupar-por">
+            <option value="area">Área de Control</option>
+            <option value="frecuencia">Frecuencia</option>
+          </select>
+        </label>
+        <div id="desglose-contenido"></div>
+      </section>
       <section id="tab-anomalias" class="tab-panel" hidden></section>
     </main>
   </div>

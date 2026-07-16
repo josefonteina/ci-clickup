@@ -37,3 +37,36 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
          </tbody></table>`}
   `;
 }
+
+export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor }) {
+  const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+  const grupos = agruparYCalcular(filtradas, agruparPor)
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+  const porCodigo = agruparYCalcular(filtradas, "cod")
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+
+  const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
+  const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
+  const frecuenciaDe = (cod) => filtradas.find((i) => i.cod === cod)?.frecuencia ?? "";
+
+  container.innerHTML = `
+    ${grupos.length === 0 ? "<p>No hay tareas para esta selección.</p>" : `
+      <table><thead><tr><th>${agruparPor === "area" ? "Área de Control" : "Frecuencia"}</th><th>Esperadas</th><th>Cumplidas</th><th>%</th></tr></thead><tbody>
+        ${grupos.map((g) => `
+          <tr class="badge-${clasificar(g.porcentaje)}">
+            <td>${g[agruparPor]}</td><td>${g.esperadas}</td><td>${g.cumplidas}</td>
+            <td>${g.porcentaje === null ? "Sin datos aún" : g.porcentaje + "%"}</td>
+          </tr>`).join("")}
+      </tbody></table>`}
+    <h3>Por Código de Tarea</h3>
+    ${porCodigo.length === 0 ? "<p>No hay tareas para esta selección.</p>" : `
+      <table><thead><tr><th>Código</th><th>Nombre</th><th>Área</th><th>Frecuencia</th><th>Esperadas</th><th>Cumplidas</th><th>%</th></tr></thead><tbody>
+        ${porCodigo.map((c) => `
+          <tr class="badge-${clasificar(c.porcentaje)}">
+            <td>${c.cod}</td><td>${nombreDe(c.cod)}</td><td>${areaDe(c.cod)}</td><td>${frecuenciaDe(c.cod)}</td>
+            <td>${c.esperadas}</td><td>${c.cumplidas}</td>
+            <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+          </tr>`).join("")}
+      </tbody></table>`}
+  `;
+}
