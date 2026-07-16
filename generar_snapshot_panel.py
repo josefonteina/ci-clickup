@@ -10,7 +10,7 @@ Uso:
 
 from datetime import datetime, timezone
 
-from exportar_tareas import parse_checklist_item
+from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name
 
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
@@ -51,3 +51,29 @@ def checklist_criterios(task: dict) -> list:
             "evidencia": int(evidencia) if evidencia else None,
         })
     return result
+
+
+def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: str,
+                      excel_lookup: dict) -> dict:
+    """Convierte una instancia de tarea (período) a un diccionario de fila
+    para el snapshot del panel. Reusa parse_task_name y _dropdown_option_name
+    de exportar_tareas."""
+    cod, nombre, periodo = parse_task_name(task["name"])
+    excel_def = excel_lookup.get((empresa, int(cod)), {})
+    resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
+    return {
+        "empresa": empresa,
+        "sucursal": sucursal,
+        "sector_lista": container_name,
+        "cod": int(cod),
+        "nombre": nombre,
+        "area": excel_def.get("area", ""),
+        "frecuencia": excel_def.get("frecuencia", ""),
+        "periodo": periodo,
+        "start_date": _epoch_ms_to_iso(task.get("start_date")),
+        "due_date": _epoch_ms_to_iso(task.get("due_date")),
+        "status_type": task.get("status", {}).get("type", ""),
+        "date_closed": _epoch_ms_to_iso(task.get("date_closed")),
+        "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
+        "criterios": checklist_criterios(task),
+    }
