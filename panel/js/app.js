@@ -1,0 +1,136 @@
+// panel/js/app.js
+import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
+
+const state = {
+  snapshot: null,
+  empresa: "todas",
+  sucursal: "todas",
+  ventana: "mes",
+  anio: new Date().getUTCFullYear(),
+  mes: new Date().getUTCMonth() + 1,
+};
+
+async function login(password) {
+  const res = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) {
+    const { error } = await res.json();
+    throw new Error(error || "No se pudo iniciar sesión");
+  }
+}
+
+async function cargarSnapshot() {
+  const res = await fetch("/api/snapshot");
+  if (!res.ok) {
+    const { error } = await res.json();
+    throw new Error(error || "No se pudo cargar el panel, reintentar");
+  }
+  return res.json();
+}
+
+function poblarFiltros(instances) {
+  const empresaSelect = document.getElementById("filtro-empresa");
+  const sucursalSelect = document.getElementById("filtro-sucursal");
+  const empresas = [...new Set(instances.map((i) => i.empresa))].sort();
+  for (const e of empresas) {
+    const opt = document.createElement("option");
+    opt.value = e;
+    opt.textContent = e;
+    empresaSelect.appendChild(opt);
+  }
+  const sucursales = [...new Set(instances.map((i) => i.sucursal))].sort();
+  for (const s of sucursales) {
+    const opt = document.createElement("option");
+    opt.value = s;
+    opt.textContent = s;
+    sucursalSelect.appendChild(opt);
+  }
+}
+
+function mostrarUltimaActualizacion(generatedAt) {
+  const el = document.getElementById("ultima-actualizacion");
+  const minutos = Math.round((Date.now() - new Date(generatedAt).getTime()) / 60000);
+  el.textContent = `Última actualización: hace ${minutos} min`;
+  el.classList.toggle("error", minutos > 180);
+}
+
+function instanciasFiltradas() {
+  return state.snapshot.instances.filter((i) => {
+    if (state.empresa !== "todas" && i.empresa !== state.empresa) return false;
+    if (state.sucursal !== "todas" && i.sucursal !== state.sucursal) return false;
+    return true;
+  });
+}
+
+function rerender() {
+  const filtradas = instanciasFiltradas();
+  renderResumen(document.getElementById("tab-resumen"), filtradas, {
+    ventana: state.ventana, anio: state.anio, mes: state.mes,
+  });
+  renderDesglose(document.getElementById("desglose-contenido"), filtradas, {
+    ventana: state.ventana, anio: state.anio, mes: state.mes,
+    agruparPor: document.getElementById("desglose-agrupar-por").value,
+  });
+  renderAnomalias(document.getElementById("tab-anomalias"), filtradas);
+}
+
+function wireFiltros() {
+  document.getElementById("filtro-empresa").addEventListener("change", (e) => {
+    state.empresa = e.target.value;
+    rerender();
+  });
+  document.getElementById("filtro-sucursal").addEventListener("change", (e) => {
+    state.sucursal = e.target.value;
+    rerender();
+  });
+  document.getElementById("filtro-ventana").addEventListener("change", (e) => {
+    state.ventana = e.target.value;
+    rerender();
+  });
+  document.getElementById("filtro-mes").addEventListener("change", (e) => {
+    const [anio, mes] = e.target.value.split("-").map(Number);
+    state.anio = anio;
+    state.mes = mes;
+    rerender();
+  });
+  document.getElementById("desglose-agrupar-por").addEventListener("change", rerender);
+  for (const btn of document.querySelectorAll("#tabs button")) {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tabs button").forEach((b) => b.classList.remove("tab-active"));
+      btn.classList.add("tab-active");
+      document.querySelectorAll(".tab-panel").forEach((p) => (p.hidden = true));
+      document.getElementById(`tab-${btn.dataset.tab}`).hidden = false;
+    });
+  }
+}
+
+let dashboardInitialized = false;
+
+async function iniciarDashboard() {
+  state.snapshot = await cargarSnapshot();
+  document.getElementById("login-screen").hidden = true;
+  document.getElementById("dashboard").hidden = false;
+  if (!dashboardInitialized) {
+    poblarFiltros(state.snapshot.instances);
+    wireFiltros();
+    dashboardInitialized = true;
+  }
+  mostrarUltimaActualizacion(state.snapshot.generated_at);
+  rerender();
+}
+
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errorEl = document.getElementById("login-error");
+  errorEl.hidden = true;
+  try {
+    await login(document.getElementById("login-password").value);
+    await iniciarDashboard();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  }
+});

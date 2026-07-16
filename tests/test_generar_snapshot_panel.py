@@ -1,0 +1,275 @@
+from unittest.mock import MagicMock, patch
+from datetime import datetime
+import generar_snapshot_panel
+from generar_snapshot_panel import _epoch_ms_to_iso, _is_current_year, checklist_criterios, instance_to_dict, fetch_instances
+
+
+def test_epoch_ms_to_iso_converts_to_utc_isoformat():
+    assert _epoch_ms_to_iso("1782086400000") == "2026-06-22T00:00:00+00:00"
+
+
+def test_epoch_ms_to_iso_none_input_returns_none():
+    assert _epoch_ms_to_iso(None) is None
+    assert _epoch_ms_to_iso("") is None
+
+
+def test_is_current_year_true_when_start_date_in_year():
+    task = {"start_date": "1782086400000"}  # 2026-06-22
+    assert _is_current_year(task, 2026) is True
+
+
+def test_is_current_year_false_when_start_date_in_other_year():
+    task = {"start_date": "1782086400000"}  # 2026-06-22
+    assert _is_current_year(task, 2027) is False
+
+
+def test_is_current_year_missing_start_date_defaults_to_true():
+    assert _is_current_year({}, 2026) is True
+
+
+def test_checklist_criterios_includes_all_items_resolved_and_unresolved():
+    task = {
+        "checklists": [
+            {"name": "CRITERIOS", "items": [
+                {"name": "Faltante — Evidencia: 0", "resolved": False},
+                {"name": "Sobrante — Evidencia: 5", "resolved": True},
+                {"name": "Sin anomalías", "resolved": False},
+            ]}
+        ]
+    }
+    result = checklist_criterios(task)
+    assert result == [
+        {"criterio": "Faltante", "resuelto": False, "evidencia": 0},
+        {"criterio": "Sobrante", "resuelto": True, "evidencia": 5},
+        {"criterio": "Sin anomalías", "resuelto": False, "evidencia": None},
+    ]
+
+
+def test_checklist_criterios_no_checklist_returns_empty_list():
+    assert checklist_criterios({"checklists": []}) == []
+    assert checklist_criterios({}) == []
+
+
+def _tarea_fixture():
+    return {
+        "id": "86e23vp5v",
+        "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+        "status": {"status": "pendiente", "type": "open"},
+        "start_date": "1784084400000",   # 2026-07-15T03:00:00+00:00
+        "due_date": "1784170799000",     # 2026-07-16T02:59:59+00:00
+        "date_closed": None,
+        "custom_fields": [
+            {
+                "name": "5 RESULTADO", "type": "drop_down",
+                "type_config": {"options": [
+                    {"name": "SIN ANOMALÍAS", "orderindex": 0},
+                    {"name": "CON ANOMALÍAS", "orderindex": 1},
+                ]},
+                "value": 1,
+            },
+        ],
+        "checklists": [
+            {"name": "CRITERIOS", "items": [
+                {"name": "Efectivo cuadra con arqueo — Evidencia: 3", "resolved": True},
+                {"name": "Sin anomalías", "resolved": False},
+            ]},
+        ],
+    }
+
+
+def _excel_lookup_fixture():
+    return {("APOLO IMPORT SA", 12): {"area": "TESORERÍA", "frecuencia": "Diario"}}
+
+
+def test_instance_to_dict_extracts_all_fields():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["empresa"] == "APOLO IMPORT SA"
+    assert row["sucursal"] == "CDE"
+    assert row["sector_lista"] == "Tarea 12: Arqueo de caja"
+    assert row["cod"] == 12
+    assert row["nombre"] == "Arqueo de caja"
+    assert row["area"] == "TESORERÍA"
+    assert row["frecuencia"] == "Diario"
+    assert row["periodo"] == "2026-07-15"
+    assert row["start_date"] == "2026-07-15T03:00:00+00:00"
+    assert row["due_date"] == "2026-07-16T02:59:59+00:00"
+    assert row["status_type"] == "open"
+    assert row["date_closed"] is None
+    assert row["resultado"] == "CON ANOMALÍAS"
+    assert row["criterios"] == [
+        {"criterio": "Efectivo cuadra con arqueo", "resuelto": True, "evidencia": 3},
+        {"criterio": "Sin anomalías", "resuelto": False, "evidencia": None},
+    ]
+
+
+def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup={},
+    )
+    assert row["area"] == ""
+    assert row["frecuencia"] == ""
+
+
+def _mock_client_basico():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000"},   # año 2026
+        {"id": "sub_2025", "name": "Tarea 12: Arqueo de caja - 2025-07-15",
+         "parent": "cont_1", "start_date": "1721001600000"},   # año 2024 (fuera de rango)
+    ]
+    client.get_task_detail.return_value = {
+        "id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+    return client
+
+
+def test_fetch_instances_skips_folder_not_in_excel(capsys):
+    client = _mock_client_basico()
+    client.get_folders.return_value = [
+        {"id": "f1", "name": "APOLO IMPORT SA"},
+        {"id": "f2", "name": "OTRA EMPRESA"},
+    ]
+    fetch_instances(client, excel_lookup={}, año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    client.get_lists.assert_called_once_with("f1")
+    assert "OTRA EMPRESA" in capsys.readouterr().out
+
+
+def test_fetch_instances_filters_by_year_before_fetching_detail():
+    client = _mock_client_basico()
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    # sub_2025 esta fuera del año -> nunca se pide su detalle
+    client.get_task_detail.assert_called_once_with("sub_2026")
+
+
+def test_fetch_instances_returns_instance_dicts():
+    client = _mock_client_basico()
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert len(result) == 1
+    assert result[0]["cod"] == 12
+    assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
+
+
+def test_fetch_instances_retries_transient_failure_then_succeeds(monkeypatch):
+    """Verifica que fetch_instances reintenta en caso de fallo transitorio."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    call_count = {"n": 0}
+
+    def flaky_detail(task_id):
+        call_count["n"] += 1
+        if call_count["n"] < 2:
+            raise ConnectionError("timeout")
+        return {
+            "id": task_id, "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+            "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+            "date_closed": None, "custom_fields": [], "checklists": [],
+        }
+
+    client.get_task_detail.side_effect = flaky_detail
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert len(result) == 1
+    assert call_count["n"] == 2
+
+
+def test_fetch_instances_skips_task_after_exhausting_retries(monkeypatch, capsys):
+    """Verifica que fetch_instances omita tarea que falla después de reintentos."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    client.get_task_detail.side_effect = ConnectionError("timeout")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert result == []
+    assert client.get_task_detail.call_count == 3  # exactly 3 attempts for 1 task
+    assert "[WARN]" in capsys.readouterr().out
+
+
+def test_fetch_instances_raises_when_majority_of_tasks_fail(monkeypatch):
+    """Verifica que fetch_instances levante RuntimeError si >50% de tareas fallan."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_a", "name": "Tarea 12: Arqueo de caja - 2026-07-01",
+         "parent": "cont_1", "start_date": "1782864000000"},
+        {"id": "sub_b", "name": "Tarea 12: Arqueo de caja - 2026-07-02",
+         "parent": "cont_1", "start_date": "1782950400000"},
+    ]
+    client.get_task_detail.side_effect = ConnectionError("timeout")
+    try:
+        fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+        assert False, "debía levantar RuntimeError"
+    except RuntimeError as e:
+        assert "2 de 2" in str(e)
+
+
+def test_fetch_instances_excludes_task_with_unrecognized_cod(capsys):
+    """Verifica que fetch_instances omita tareas con cod no reconocido en el Excel."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 99: Tarea fantasma", "parent": None},
+        {"id": "sub_99", "name": "Tarea 99: Tarea fantasma - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000"},
+    ]
+    client.get_task_detail.return_value = {
+        "id": "sub_99", "name": "Tarea 99: Tarea fantasma - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+    # excel_lookup solo conoce el cod 12 (via _excel_lookup_fixture), no el 99
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert result == []
+    output = capsys.readouterr().out
+    assert "[WARN]" in output
+    assert "99" in output
+    # Verifica que get_task_detail nunca se llamó (la exclusión ocurre antes de la API)
+    client.get_task_detail.assert_not_called()
+
+
+def test_build_snapshot_has_generated_at_and_instances():
+    snapshot = generar_snapshot_panel.build_snapshot([{"cod": 1}])
+    assert snapshot["instances"] == [{"cod": 1}]
+    assert "generated_at" in snapshot
+    # parseable como ISO 8601
+    datetime.fromisoformat(snapshot["generated_at"])
+
+
+def test_publish_snapshot_sends_post_with_bearer_token_and_json_body():
+    with patch("generar_snapshot_panel.requests.post") as mock_post:
+        mock_post.return_value.raise_for_status = lambda: None
+        generar_snapshot_panel.publish_snapshot(
+            {"instances": []}, upstash_url="https://x.upstash.io", upstash_token="tok123",
+        )
+    args, kwargs = mock_post.call_args
+    assert args[0] == "https://x.upstash.io/set/panel:snapshot"
+    assert kwargs["headers"]["Authorization"] == "Bearer tok123"
+    assert b'"instances"' in kwargs["data"]
+
+
+def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = []
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel.publish_snapshot") as mock_publish:
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    mock_client.get_space_by_name.assert_called_once_with("team1", generar_snapshot_panel.CLICKUP_SPACE_NAME)
+    mock_publish.assert_called_once()
+    assert snapshot["instances"] == []
