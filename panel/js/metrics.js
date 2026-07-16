@@ -58,3 +58,32 @@ export function filtrarInstanciasParaVentana(instances, { ventana, anio, mes }) 
     return true;
   });
 }
+
+export function estadoBajaFrecuencia(instance, now = new Date()) {
+  if (instance.status_type === "closed") return "cumplida";
+  if (instance.due_date && new Date(instance.due_date) <= now) return "vencida";
+  return "en_plazo";
+}
+
+const FRECUENCIAS_BAJA_MES = new Set(["Trimestral", "Semestral", "Anual", "S/necesidad"]);
+const FRECUENCIAS_BAJA_ANIO = new Set(["S/necesidad"]);
+
+export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
+  const frecuenciasIncluidas = ventana === "anio" ? FRECUENCIAS_BAJA_ANIO : FRECUENCIAS_BAJA_MES;
+  const relevantes = instances.filter((inst) => frecuenciasIncluidas.has(inst.frecuencia));
+
+  const porCodigo = new Map();
+  for (const inst of relevantes) {
+    const actual = porCodigo.get(inst.cod);
+    if (!actual || new Date(inst.start_date) > new Date(actual.start_date)) {
+      porCodigo.set(inst.cod, inst);
+    }
+  }
+
+  return Array.from(porCodigo.values()).map((inst) => ({
+    cod: inst.cod,
+    nombre: inst.nombre,
+    due_date: inst.due_date,
+    estado: estadoBajaFrecuencia(inst, now),
+  }));
+}
