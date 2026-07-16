@@ -149,6 +149,9 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
                 instances.append(result)
 
     total = len(pending)
+    # Only raise on majority failure if there's more than 1 task: a single isolated failure
+    # is a normal skip, not evidence of systemic ClickUp outage. The percentage-based threshold
+    # only carries meaning with sample size > 1.
     if total > 1 and failures / total > FAILURE_THRESHOLD:
         raise RuntimeError(
             f"Fallaron {failures} de {total} llamadas a get_task_detail — no se publica el snapshot."

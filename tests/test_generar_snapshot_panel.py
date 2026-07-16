@@ -186,6 +186,7 @@ def test_fetch_instances_skips_task_after_exhausting_retries(monkeypatch, capsys
     client.get_task_detail.side_effect = ConnectionError("timeout")
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
     assert result == []
+    assert client.get_task_detail.call_count == 3  # exactly 3 attempts for 1 task
     assert "[WARN]" in capsys.readouterr().out
 
 
