@@ -1,3 +1,11 @@
 {
-       "$schema": "https://openapi.vercel.sh/vercel.json"
-     }
+  "functions": {
+    "api/**/*.js": {
+      "runtime": "nodejs18.x"
+    },
+    "api/**/*.py": {
+      "runtime": "python3.9"
+    }
+  }
+}
+
