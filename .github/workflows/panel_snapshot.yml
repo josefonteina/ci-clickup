@@ -1,4 +1,3 @@
-# .github/workflows/panel_snapshot.yml
 name: Snapshot Panel de Control
 
 on:
