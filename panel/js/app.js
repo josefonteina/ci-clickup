@@ -101,9 +101,9 @@ function wireFiltros() {
 }
 
 async function iniciarDashboard() {
+  state.snapshot = await cargarSnapshot();
   document.getElementById("login-screen").hidden = true;
   document.getElementById("dashboard").hidden = false;
-  state.snapshot = await cargarSnapshot();
   poblarFiltros(state.snapshot.instances);
   mostrarUltimaActualizacion(state.snapshot.generated_at);
   wireFiltros();
