@@ -100,13 +100,18 @@ function wireFiltros() {
   }
 }
 
+let dashboardInitialized = false;
+
 async function iniciarDashboard() {
   state.snapshot = await cargarSnapshot();
   document.getElementById("login-screen").hidden = true;
   document.getElementById("dashboard").hidden = false;
-  poblarFiltros(state.snapshot.instances);
+  if (!dashboardInitialized) {
+    poblarFiltros(state.snapshot.instances);
+    wireFiltros();
+    dashboardInitialized = true;
+  }
   mostrarUltimaActualizacion(state.snapshot.generated_at);
-  wireFiltros();
   rerender();
 }
 
