@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, estadoBajaFrecuencia, tareasBajaFrecuencia } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -138,4 +138,41 @@ test("tareasBajaFrecuencia: ventana anio solo deja S/necesidad aparte (Trimestra
   ];
   const result = tareasBajaFrecuencia(instances, "anio", NOW);
   assert.deepEqual(result.map((r) => r.cod), [7]);
+});
+
+test("anomaliasDe: solo items resueltos y distintos de 'Sin anomalias'", () => {
+  const instances = [
+    {
+      cod: 12, nombre: "Arqueo", area: "TESORERÍA",
+      criterios: [
+        { criterio: "Faltante", resuelto: true, evidencia: 3 },
+        { criterio: "Sin anomalías", resuelto: false, evidencia: null },
+        { criterio: "Sobrante", resuelto: false, evidencia: null },
+      ],
+    },
+  ];
+  const result = anomaliasDe(instances);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].criterio, "Faltante");
+  assert.equal(result[0].evidencia, 3);
+  assert.equal(result[0].cod, 12);   // conserva los datos de la instancia original
+});
+
+test("anomaliasDe: 'Sin anomalias' resuelto NO cuenta como anomalia", () => {
+  const instances = [{ cod: 1, criterios: [{ criterio: "Sin anomalías", resuelto: true, evidencia: null }] }];
+  assert.deepEqual(anomaliasDe(instances), []);
+});
+
+test("rankingAnomalias: cuenta y ordena de mayor a menor", () => {
+  const anomalias = [
+    { area: "TESORERÍA" }, { area: "TESORERÍA" }, { area: "LOGÍSTICA" },
+  ];
+  const result = rankingAnomalias(anomalias, "area");
+  assert.deepEqual(result, [{ area: "TESORERÍA", count: 2 }, { area: "LOGÍSTICA", count: 1 }]);
+});
+
+test("rankingAnomalias: labelField opcional para conservar un texto legible junto a la clave", () => {
+  const anomalias = [{ cod: 12, nombre: "Arqueo de caja" }, { cod: 12, nombre: "Arqueo de caja" }];
+  const result = rankingAnomalias(anomalias, "cod", "nombre");
+  assert.deepEqual(result, [{ cod: 12, nombre: "Arqueo de caja", count: 2 }]);
 });

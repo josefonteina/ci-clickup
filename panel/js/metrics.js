@@ -87,3 +87,32 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
     estado: estadoBajaFrecuencia(inst, now),
   }));
 }
+
+export function anomaliasDe(instances) {
+  const anomalias = [];
+  for (const inst of instances) {
+    for (const c of inst.criterios || []) {
+      if (c.resuelto && c.criterio !== "Sin anomalías") {
+        anomalias.push({ ...inst, criterio: c.criterio, evidencia: c.evidencia });
+      }
+    }
+  }
+  return anomalias;
+}
+
+export function rankingAnomalias(anomalias, campo, labelField = null) {
+  const conteo = new Map();
+  const labels = new Map();
+  for (const a of anomalias) {
+    const key = a[campo];
+    conteo.set(key, (conteo.get(key) || 0) + 1);
+    if (labelField && !labels.has(key)) labels.set(key, a[labelField]);
+  }
+  return Array.from(conteo.entries())
+    .map(([key, count]) => ({
+      [campo]: key,
+      ...(labelField ? { [labelField]: labels.get(key) } : {}),
+      count,
+    }))
+    .sort((a, b) => b.count - a.count);
+}
