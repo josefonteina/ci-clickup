@@ -8,11 +8,21 @@ Uso:
   python generar_snapshot_panel.py --excel ci_clickup.xlsx --anio 2026
 """
 
+import argparse
+import json
+import os
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+import requests
+from dotenv import load_dotenv
+
+from clickup_api import ClickUpClient
+from excel_parser import parse_excel
 from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name
+from renovar_tareas import CLICKUP_SPACE_NAME
 
 
 FAILURE_THRESHOLD = 0.5
@@ -158,3 +168,60 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
         )
 
     return instances
+
+
+def build_snapshot(instances: list) -> dict:
+    """Construye el snapshot con timestamp de generación e instancias."""
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "instances": instances,
+    }
+
+
+def publish_snapshot(snapshot: dict, upstash_url: str, upstash_token: str) -> None:
+    """Publica el snapshot a Upstash Redis via REST API."""
+    r = requests.post(
+        f"{upstash_url}/set/panel:snapshot",
+        headers={"Authorization": f"Bearer {upstash_token}"},
+        data=json.dumps(snapshot).encode("utf-8"),
+    )
+    r.raise_for_status()
+
+
+def generate(excel_path: str, año: int = None) -> dict:
+    """Orquesta la generación del snapshot: lee Excel, consulta ClickUp, construye y publica."""
+    api_key = os.environ["CLICKUP_API_KEY"]
+    team_id = os.environ["CLICKUP_TEAM_ID"]
+    upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
+    upstash_token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
+    client = ClickUpClient(api_key)
+
+    if año is None:
+        año = datetime.now(timezone.utc).year
+
+    all_tasks = parse_excel(excel_path)
+    excel_lookup = {(t["empresa"], t["cod"]): t for t in all_tasks}
+    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
+
+    print(f"\nGenerando snapshot del Panel de Control (año {año})...")
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    instances = fetch_instances(client, excel_lookup, año, empresas, space_id)
+    snapshot = build_snapshot(instances)
+    publish_snapshot(snapshot, upstash_url, upstash_token)
+    print(f"Snapshot publicado: {len(instances)} instancias.")
+    return snapshot
+
+
+def main():
+    """Entry point CLI."""
+    sys.stdout.reconfigure(encoding="utf-8")
+    load_dotenv()
+    parser = argparse.ArgumentParser(description="Generar snapshot del Panel de Control")
+    parser.add_argument("--excel", required=True)
+    parser.add_argument("--anio", type=int, default=None)
+    args = parser.parse_args()
+    generate(args.excel, año=args.anio)
+
+
+if __name__ == "__main__":
+    main()
