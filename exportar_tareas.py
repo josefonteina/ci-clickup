@@ -15,9 +15,9 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 def parse_checklist_item(item_name: str) -> tuple:
-    m = re.match(r"^(.*) — Evidencia: ([\d.]+)$", item_name)
+    m = re.match(r"^(.*) — Evidencia: (-?[\d.]+)$", item_name)
     if m:
-        return m.group(1), m.group(2).replace(".", "")
+        return m.group(1), m.group(2).replace("-", "").replace(".", "")
     return item_name, None
 
 

@@ -197,6 +197,10 @@ def test_parse_checklist_item_with_larger_thousands_separator():
     assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100000")
 
 
+def test_parse_checklist_item_negative_evidencia_becomes_absolute():
+    assert parse_checklist_item("Faltante — Evidencia: -923.616") == ("Faltante", "923616")
+
+
 def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_subtasks(monkeypatch, tmp_path):
     from unittest.mock import patch, MagicMock
     import exportar_tareas
