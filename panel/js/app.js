@@ -70,7 +70,7 @@ function rerender() {
   renderResumen(document.getElementById("tab-resumen"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
   });
-  renderDesglose(document.getElementById("tab-desglose"), filtradas, {
+  renderDesglose(document.getElementById("desglose-contenido"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     agruparPor: document.getElementById("desglose-agrupar-por").value,
   });
