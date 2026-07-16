@@ -8,9 +8,14 @@ Uso:
   python generar_snapshot_panel.py --excel ci_clickup.xlsx --anio 2026
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name
+
+
+FAILURE_THRESHOLD = 0.5
 
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
@@ -82,8 +87,8 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
 def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_id: str,
                      max_workers: int = 8) -> list:
     """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
-    filtra por año, y retorna una lista de diccionarios con los datos de
-    cada instancia de tarea (período).
+    filtra por año, reintenta en caso de fallos transitorios, y retorna una
+    lista de diccionarios con los datos de cada instancia de tarea (período).
 
     Args:
         client: ClickUpClient con métodos get_folders, get_lists, get_all_tasks, get_task_detail
@@ -91,10 +96,13 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
         año: año para filtrar subtareas (solo se incluyen las con start_date en ese año)
         empresas: set de nombres de empresa a incluir (filtra carpetas)
         space_id: ID del Space de ClickUp
-        max_workers: parámetro reservado para Task 5 (paralelismo futuro)
+        max_workers: número de workers para ThreadPoolExecutor
 
     Returns:
         list[dict]: una entrada por subtarea (período) que cumple los filtros
+
+    Raises:
+        RuntimeError: si >50% de las tareas fallan tras reintentos
     """
     pending = []  # (task_id, empresa, sucursal, container_name)
 
@@ -112,11 +120,38 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
                 if t.get("parent") is not None and _is_current_year(t, año)
             ]
             for task_ref in subtasks:
+                cod_str, _, _ = parse_task_name(task_ref["name"])
+                if (empresa, int(cod_str)) not in excel_lookup:
+                    print(f"  [WARN] Código {cod_str} no reconocido en el Excel ('{task_ref['name']}') — se omite.")
+                    continue
                 container_name = containers.get(task_ref.get("parent"), "")
                 pending.append((task_ref["id"], empresa, sucursal, container_name))
 
-    instances = []
-    for task_id, empresa, sucursal, container_name in pending:
-        task = client.get_task_detail(task_id)
-        instances.append(instance_to_dict(task, empresa, sucursal, container_name, excel_lookup))
+    def _fetch_one(args):
+        task_id, empresa, sucursal, container_name = args
+        for attempt in range(3):
+            try:
+                task = client.get_task_detail(task_id)
+                return instance_to_dict(task, empresa, sucursal, container_name, excel_lookup)
+            except Exception as e:
+                if attempt < 2:
+                    time.sleep(2 ** attempt)
+                    continue
+                print(f"  [WARN] {task_id}: {e}")
+                return None
+
+    instances, failures = [], 0
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for result in executor.map(_fetch_one, pending):
+            if result is None:
+                failures += 1
+            else:
+                instances.append(result)
+
+    total = len(pending)
+    if total > 1 and failures / total > FAILURE_THRESHOLD:
+        raise RuntimeError(
+            f"Fallaron {failures} de {total} llamadas a get_task_detail — no se publica el snapshot."
+        )
+
     return instances

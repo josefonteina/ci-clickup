@@ -155,3 +155,77 @@ def test_fetch_instances_returns_instance_dicts():
     assert len(result) == 1
     assert result[0]["cod"] == 12
     assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
+
+
+def test_fetch_instances_retries_transient_failure_then_succeeds(monkeypatch):
+    """Verifica que fetch_instances reintenta en caso de fallo transitorio."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    call_count = {"n": 0}
+
+    def flaky_detail(task_id):
+        call_count["n"] += 1
+        if call_count["n"] < 2:
+            raise ConnectionError("timeout")
+        return {
+            "id": task_id, "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+            "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+            "date_closed": None, "custom_fields": [], "checklists": [],
+        }
+
+    client.get_task_detail.side_effect = flaky_detail
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert len(result) == 1
+    assert call_count["n"] == 2
+
+
+def test_fetch_instances_skips_task_after_exhausting_retries(monkeypatch, capsys):
+    """Verifica que fetch_instances omita tarea que falla después de reintentos."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    client.get_task_detail.side_effect = ConnectionError("timeout")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert result == []
+    assert "[WARN]" in capsys.readouterr().out
+
+
+def test_fetch_instances_raises_when_majority_of_tasks_fail(monkeypatch):
+    """Verifica que fetch_instances levante RuntimeError si >50% de tareas fallan."""
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_a", "name": "Tarea 12: Arqueo de caja - 2026-07-01",
+         "parent": "cont_1", "start_date": "1782864000000"},
+        {"id": "sub_b", "name": "Tarea 12: Arqueo de caja - 2026-07-02",
+         "parent": "cont_1", "start_date": "1782950400000"},
+    ]
+    client.get_task_detail.side_effect = ConnectionError("timeout")
+    try:
+        fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+        assert False, "debía levantar RuntimeError"
+    except RuntimeError as e:
+        assert "2 de 2" in str(e)
+
+
+def test_fetch_instances_excludes_task_with_unrecognized_cod(capsys):
+    """Verifica que fetch_instances omita tareas con cod no reconocido en el Excel."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 99: Tarea fantasma", "parent": None},
+        {"id": "sub_99", "name": "Tarea 99: Tarea fantasma - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000"},
+    ]
+    client.get_task_detail.return_value = {
+        "id": "sub_99", "name": "Tarea 99: Tarea fantasma - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+    # excel_lookup solo conoce el cod 12 (via _excel_lookup_fixture), no el 99
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert result == []
+    output = capsys.readouterr().out
+    assert "[WARN]" in output
+    assert "99" in output
+    # Verifica que get_task_detail nunca se llamó (la exclusión ocurre antes de la API)
+    client.get_task_detail.assert_not_called()
