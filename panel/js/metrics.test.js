@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -63,4 +63,43 @@ test("clasificar: bordes exactos de los umbrales", () => {
   assert.equal(clasificar(80), "alto");
   assert.equal(clasificar(100), "alto");
   assert.equal(clasificar(null), "sin_datos");
+});
+
+test("frecuenciasParaVentana: mes excluye Trimestral/Semestral/Anual", () => {
+  assert.deepEqual(frecuenciasParaVentana("mes"), ["Diario", "Semanal", "Quincenal", "Mensual"]);
+});
+
+test("frecuenciasParaVentana: anio incluye Trimestral/Semestral/Anual, nunca S/necesidad", () => {
+  const result = frecuenciasParaVentana("anio");
+  assert.ok(result.includes("Trimestral"));
+  assert.ok(result.includes("Anual"));
+  assert.ok(!result.includes("S/necesidad"));
+});
+
+test("filtrarInstanciasParaVentana: ventana mes filtra por año y mes exactos", () => {
+  const instances = [
+    { frecuencia: "Diario", start_date: "2026-07-15T00:00:00Z" },
+    { frecuencia: "Diario", start_date: "2026-06-15T00:00:00Z" },   // otro mes
+    { frecuencia: "Diario", start_date: "2025-07-15T00:00:00Z" },   // otro año
+    { frecuencia: "Trimestral", start_date: "2026-07-01T00:00:00Z" }, // frecuencia excluida en vista mes
+  ];
+  const result = filtrarInstanciasParaVentana(instances, { ventana: "mes", anio: 2026, mes: 7 });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].start_date, "2026-07-15T00:00:00Z");
+});
+
+test("filtrarInstanciasParaVentana: ventana anio incluye todo el año sin filtrar por mes", () => {
+  const instances = [
+    { frecuencia: "Trimestral", start_date: "2026-01-01T00:00:00Z" },
+    { frecuencia: "Trimestral", start_date: "2025-01-01T00:00:00Z" }, // otro año
+  ];
+  const result = filtrarInstanciasParaVentana(instances, { ventana: "anio", anio: 2026 });
+  assert.equal(result.length, 1);
+});
+
+test("filtrarInstanciasParaVentana: instancia sin start_date se excluye", () => {
+  const result = filtrarInstanciasParaVentana(
+    [{ frecuencia: "Diario", start_date: null }], { ventana: "mes", anio: 2026, mes: 7 },
+  );
+  assert.equal(result.length, 0);
 });
