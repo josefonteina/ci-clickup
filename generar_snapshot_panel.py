@@ -33,17 +33,21 @@ def _is_current_year(task: dict, año: int) -> bool:
 def checklist_criterios(task: dict) -> list:
     """Todos los items del checklist CRITERIOS (resueltos o no) — a
     diferencia de exportar_tareas.py, que solo exporta los resueltos, acá
-    se necesitan todos porque el frontend decide qué contar como anomalía."""
+    se necesitan todos porque el frontend decide qué contar como anomalía.
+
+    Nota: evidencia es None únicamente cuando el item no tiene sufijo
+    '— Evidencia: N' (ej. "Sin anomalías"). Un valor explícito de 0
+    (auditor marcó anomalía pero no editó la evidencia desde el default)
+    se preserva como el entero 0, distinto de None."""
     checklist = next((c for c in task.get("checklists", []) if c["name"] == "CRITERIOS"), None)
     if not checklist:
         return []
     result = []
     for item in checklist.get("items", []):
         criterio, evidencia = parse_checklist_item(item["name"])
-        ev = int(evidencia) if evidencia else None
         result.append({
             "criterio": criterio,
             "resuelto": bool(item.get("resolved")),
-            "evidencia": ev if ev else None,
+            "evidencia": int(evidencia) if evidencia else None,
         })
     return result

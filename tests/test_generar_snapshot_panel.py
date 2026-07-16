@@ -36,7 +36,7 @@ def test_checklist_criterios_includes_all_items_resolved_and_unresolved():
     }
     result = checklist_criterios(task)
     assert result == [
-        {"criterio": "Faltante", "resuelto": False, "evidencia": None},
+        {"criterio": "Faltante", "resuelto": False, "evidencia": 0},
         {"criterio": "Sobrante", "resuelto": True, "evidencia": 5},
         {"criterio": "Sin anomalías", "resuelto": False, "evidencia": None},
     ]
