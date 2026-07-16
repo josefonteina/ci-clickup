@@ -1,6 +1,6 @@
 import {
   filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
-  clasificar, tareasBajaFrecuencia,
+  clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
 } from "./metrics.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
@@ -66,6 +66,39 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
             <td>${c.cod}</td><td>${nombreDe(c.cod)}</td><td>${areaDe(c.cod)}</td><td>${frecuenciaDe(c.cod)}</td>
             <td>${c.esperadas}</td><td>${c.cumplidas}</td>
             <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+          </tr>`).join("")}
+      </tbody></table>`}
+  `;
+}
+
+function tablaRanking(titulo, ranking, campo, labelField) {
+  if (ranking.length === 0) return `<h3>${titulo}</h3><p>No hay anomalías para esta selección.</p>`;
+  return `
+    <h3>${titulo}</h3>
+    <table><thead><tr><th>${labelField ? "Nombre" : campo}</th><th>Anomalías</th></tr></thead><tbody>
+      ${ranking.map((r) => `<tr><td>${labelField ? r[labelField] : r[campo]}</td><td>${r.count}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+
+export function renderAnomalias(container, instances) {
+  const anomalias = anomaliasDe(instances);
+  const porArea = rankingAnomalias(anomalias, "area");
+  const porCodigo = rankingAnomalias(anomalias, "cod", "nombre");
+  const porCriterio = rankingAnomalias(anomalias, "criterio");
+
+  container.innerHTML = `
+    <div class="rankings">
+      ${tablaRanking("Por Área de Control", porArea, "area")}
+      ${tablaRanking("Por Código de Tarea", porCodigo, "cod", "nombre")}
+      ${tablaRanking("Por Criterio", porCriterio, "criterio")}
+    </div>
+    <h3>Detalle</h3>
+    ${anomalias.length === 0 ? "<p>No hay anomalías para esta selección.</p>" : `
+      <table><thead><tr><th>Empresa</th><th>Sucursal</th><th>Código</th><th>Nombre</th><th>Período</th><th>Criterio</th><th>Evidencia</th><th>Comentario</th></tr></thead><tbody>
+        ${anomalias.map((a) => `
+          <tr>
+            <td>${a.empresa}</td><td>${a.sucursal}</td><td>${a.cod}</td><td>${a.nombre}</td>
+            <td>${a.periodo}</td><td>${a.criterio}</td><td>${a.evidencia ?? ""}</td><td>${a.comentario ?? ""}</td>
           </tr>`).join("")}
       </tbody></table>`}
   `;

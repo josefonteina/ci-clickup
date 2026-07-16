@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
 
 const state = {
   snapshot: null,
@@ -74,6 +74,7 @@ function rerender() {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     agruparPor: document.getElementById("desglose-agrupar-por").value,
   });
+  renderAnomalias(document.getElementById("tab-anomalias"), filtradas);
 }
 
 function wireFiltros() {
