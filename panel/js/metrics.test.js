@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -42,4 +42,25 @@ test("calcularCumplimiento: pondera por instancias resueltas", () => {
 test("calcularCumplimiento: sin instancias resueltas devuelve porcentaje null", () => {
   const instances = [{ status_type: "open", date_closed: null, due_date: "2026-07-20T00:00:00Z" }];
   assert.deepEqual(calcularCumplimiento(instances, NOW), { esperadas: 0, cumplidas: 0, porcentaje: null });
+});
+
+test("agruparYCalcular: agrupa por el campo dado y calcula % por grupo", () => {
+  const instances = [
+    { area: "TESORERÍA", status_type: "closed", date_closed: "2026-07-10T00:00:00Z", due_date: "2026-07-10T23:59:00Z" },
+    { area: "TESORERÍA", status_type: "open", date_closed: null, due_date: "2026-07-01T00:00:00Z" },
+    { area: "LOGÍSTICA", status_type: "closed", date_closed: "2026-07-05T00:00:00Z", due_date: "2026-07-05T23:59:00Z" },
+  ];
+  const result = agruparYCalcular(instances, "area", NOW);
+  assert.deepEqual(result.find((r) => r.area === "TESORERÍA"), { area: "TESORERÍA", esperadas: 2, cumplidas: 1, porcentaje: 50 });
+  assert.deepEqual(result.find((r) => r.area === "LOGÍSTICA"), { area: "LOGÍSTICA", esperadas: 1, cumplidas: 1, porcentaje: 100 });
+});
+
+test("clasificar: bordes exactos de los umbrales", () => {
+  assert.equal(clasificar(0), "bajo");
+  assert.equal(clasificar(49), "bajo");
+  assert.equal(clasificar(50), "medio");
+  assert.equal(clasificar(79), "medio");
+  assert.equal(clasificar(80), "alto");
+  assert.equal(clasificar(100), "alto");
+  assert.equal(clasificar(null), "sin_datos");
 });

@@ -17,3 +17,23 @@ export function calcularCumplimiento(instances, now = new Date()) {
     porcentaje: resueltas.length === 0 ? null : Math.round((cumplidas.length / resueltas.length) * 100),
   };
 }
+
+export function agruparYCalcular(instances, campo, now = new Date()) {
+  const grupos = new Map();
+  for (const inst of instances) {
+    const key = inst[campo];
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(inst);
+  }
+  return Array.from(grupos.entries()).map(([key, group]) => ({
+    [campo]: key,
+    ...calcularCumplimiento(group, now),
+  }));
+}
+
+export function clasificar(porcentaje) {
+  if (porcentaje === null) return "sin_datos";
+  if (porcentaje < 50) return "bajo";
+  if (porcentaje < 80) return "medio";
+  return "alto";
+}
