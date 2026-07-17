@@ -1,5 +1,84 @@
-:root { color-scheme: light dark; }
-body { font-family: system-ui, sans-serif; margin: 0; }
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #f8fafc;
+  --color-bg-card: #ffffff;
+  --color-texto: #0f172a;
+  --color-texto-secundario: #475569;
+  --color-borde: #e2e8f0;
+  --color-acento: #1e3a5f;
+  --color-acento-texto: #ffffff;
+
+  --color-alto: #15803d;
+  --color-medio: #a16207;
+  --color-bajo: #b91c1c;
+  --color-sin-datos: #94a3b8;
+
+  --sombra-card: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --radio-card: 8px;
+  --espaciado: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0b1220;
+    --color-bg-card: #131c2e;
+    --color-texto: #e2e8f0;
+    --color-texto-secundario: #94a3b8;
+    --color-borde: #263449;
+    --color-acento: #3b6ea5;
+    --color-acento-texto: #0b1220;
+
+    --color-alto: #4ade80;
+    --color-medio: #facc15;
+    --color-bajo: #f87171;
+    --color-sin-datos: #64748b;
+
+    --sombra-card: none;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-texto);
+}
+
+button, input, select { font-family: inherit; font-size: 1rem; }
+
+:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
+
+.card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-card);
+  box-shadow: var(--sombra-card);
+  padding: calc(var(--espaciado) * 2);
+}
+
+.estado-vacio { color: var(--color-texto-secundario); font-style: italic; }
+
+.badge-alto, .badge-cumplida { color: var(--color-alto); }
+.badge-medio, .badge-en_plazo { color: var(--color-medio); }
+.badge-bajo, .badge-vencida { color: var(--color-bajo); }
+.badge-sin_datos { color: var(--color-sin-datos); }
+
+.fila-alto { border-left: 3px solid var(--color-alto); }
+.fila-medio { border-left: 3px solid var(--color-medio); }
+.fila-bajo { border-left: 3px solid var(--color-bajo); }
+.fila-sin_datos { border-left: 3px solid var(--color-sin-datos); }
+
+.barra-alto, .donut-relleno.donut-alto { background: var(--color-alto); stroke: var(--color-alto); }
+.barra-medio, .donut-relleno.donut-medio { background: var(--color-medio); stroke: var(--color-medio); }
+.barra-bajo, .donut-relleno.donut-bajo { background: var(--color-bajo); stroke: var(--color-bajo); }
+.barra-sin_datos, .donut-relleno.donut-sin_datos { background: var(--color-sin-datos); stroke: var(--color-sin-datos); }
+.barra-accent { background: var(--color-acento); }
+
+.donut-relleno { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.donut-fondo { fill: none; stroke: var(--color-borde); stroke-width: 10; }
 #login-screen { display: flex; align-items: center; justify-content: center; height: 100vh; }
 #login-form { display: flex; flex-direction: column; gap: 0.75rem; width: 260px; }
 .error { color: #c0392b; }
