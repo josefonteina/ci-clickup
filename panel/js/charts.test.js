@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
+} from "./charts.js";
+
+test("anchoBarraPct: null se trata como 0", () => {
+  assert.equal(anchoBarraPct(null), 0);
+});
+
+test("anchoBarraPct: clamps a 0-100", () => {
+  assert.equal(anchoBarraPct(-5), 0);
+  assert.equal(anchoBarraPct(150), 100);
+  assert.equal(anchoBarraPct(61), 61);
+});
+
+test("donutDasharray: 0% no rellena nada, 100% rellena toda la circunferencia", () => {
+  assert.equal(donutDasharray(0), `0.00 ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
+  assert.equal(donutDasharray(100), `${DONUT_CIRCUNFERENCIA.toFixed(2)} ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
+});
+
+test("donutDasharray: null se trata como 0%", () => {
+  assert.equal(donutDasharray(null), `0.00 ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
+});
+
+test("donutSVG: muestra el porcentaje y la clase de clasificacion", () => {
+  const svg = donutSVG({ porcentaje: 61, clasificacion: "medio" });
+  assert.match(svg, />61%</);
+  assert.match(svg, /donut-medio/);
+});
+
+test("donutSVG: sin datos muestra guion y aria-label explicito", () => {
+  const svg = donutSVG({ porcentaje: null, clasificacion: "sin_datos" });
+  assert.match(svg, />—</);
+  assert.match(svg, /aria-label="Sin datos aún"/);
+});
+
+test("barraHorizontalHTML: ancho proporcional al porcentaje y clase de color", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "TESORERÍA", porcentaje: 61, color: "medio" });
+  assert.match(html, /width: 61%/);
+  assert.match(html, /barra-medio/);
+  assert.match(html, /TESORERÍA/);
+});
+
+test("barraHorizontalHTML: sin filtroCampo no es clickeable (sin role=button)", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 50, color: "alto" });
+  assert.doesNotMatch(html, /role="button"/);
+});
+
+test("barraHorizontalHTML: con filtroCampo agrega atributos de filtro y accesibilidad", () => {
+  const html = barraHorizontalHTML({
+    id: "b1", label: "X", porcentaje: 50, color: "alto", filtroCampo: "area", filtroValor: "TESORERÍA",
+  });
+  assert.match(html, /role="button"/);
+  assert.match(html, /tabindex="0"/);
+  assert.match(html, /data-filtro-campo="area"/);
+  assert.match(html, /data-filtro-valor="TESORERÍA"/);
+});
+
+test("barraHorizontalHTML: valorTexto explicito reemplaza el porcentaje mostrado", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 40, color: "accent", valorTexto: "7" });
+  assert.match(html, />7</);
+});
+
+test("rankingBarrasHTML: escala cada barra relativa al maximo del ranking", () => {
+  const ranking = [{ area: "TESORERÍA", count: 4 }, { area: "LOGÍSTICA", count: 2 }];
+  const html = rankingBarrasHTML(ranking, { campo: "area", filtroCampo: "area", idPrefijo: "rk" });
+  assert.match(html, /width: 100%/);
+  assert.match(html, /width: 50%/);
+});
+
+test("rankingBarrasHTML: ranking vacio devuelve string vacio", () => {
+  assert.equal(rankingBarrasHTML([], { campo: "area", filtroCampo: "area", idPrefijo: "rk" }), "");
+});

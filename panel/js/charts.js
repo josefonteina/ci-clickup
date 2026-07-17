@@ -1,0 +1,50 @@
+const DONUT_RADIO = 40;
+export const DONUT_CIRCUNFERENCIA = 2 * Math.PI * DONUT_RADIO;
+
+export function anchoBarraPct(porcentaje) {
+  if (porcentaje === null || porcentaje === undefined) return 0;
+  return Math.max(0, Math.min(100, porcentaje));
+}
+
+export function donutDasharray(porcentaje) {
+  const relleno = (anchoBarraPct(porcentaje) / 100) * DONUT_CIRCUNFERENCIA;
+  return `${relleno.toFixed(2)} ${DONUT_CIRCUNFERENCIA.toFixed(2)}`;
+}
+
+export function donutSVG({ porcentaje, clasificacion }) {
+  const texto = porcentaje === null ? "—" : `${porcentaje}%`;
+  const ariaLabel = porcentaje === null ? "Sin datos aún" : `${porcentaje} por ciento de cumplimiento`;
+  return `<svg class="donut" viewBox="0 0 100 100" role="img" aria-label="${ariaLabel}">
+    <circle class="donut-fondo" cx="50" cy="50" r="${DONUT_RADIO}"></circle>
+    <circle class="donut-relleno donut-${clasificacion}" cx="50" cy="50" r="${DONUT_RADIO}" stroke-dasharray="${donutDasharray(porcentaje)}" transform="rotate(-90 50 50)"></circle>
+    <text x="50" y="56" text-anchor="middle" class="donut-texto">${texto}</text>
+  </svg>`;
+}
+
+export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, activa = false }) {
+  const ancho = anchoBarraPct(porcentaje);
+  const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
+  const clickable = filtroCampo != null;
+  const attrsClickable = clickable
+    ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${filtroValor}"`
+    : "";
+  return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${id}"${attrsClickable} aria-label="${label}: ${texto}">
+    <span class="barra-label">${label}</span>
+    <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div></div>
+    <span class="barra-valor">${texto}</span>
+  </div>`;
+}
+
+export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo }) {
+  if (ranking.length === 0) return "";
+  const max = Math.max(...ranking.map((r) => r.count));
+  return ranking.map((r, idx) => barraHorizontalHTML({
+    id: `${idPrefijo}-${idx}`,
+    label: labelField ? r[labelField] : String(r[campo]),
+    porcentaje: (r.count / max) * 100,
+    color: "accent",
+    valorTexto: String(r.count),
+    filtroCampo,
+    filtroValor: r[campo],
+  })).join("");
+}
