@@ -1,7 +1,10 @@
 # panel/api/login.py
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler
+
+sys.path.insert(0, os.path.dirname(__file__))
 
 from _auth import (
     check_password, make_session_cookie, is_rate_limited, register_failed_attempt,
