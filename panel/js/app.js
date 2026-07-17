@@ -12,6 +12,8 @@ const state = {
   agruparPor: "area",
   desgloseOrden: null,
   desgloseBusqueda: "",
+  anomaliasOrden: null,
+  anomaliasBusqueda: "",
 };
 
 async function login(password) {
@@ -81,6 +83,7 @@ function rerender() {
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
+    filtro: state.filtro, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
   });
 }
 
@@ -115,7 +118,7 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda" };
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {

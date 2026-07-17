@@ -180,3 +180,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
   background: var(--color-bg); color: var(--color-texto); margin: 8px 0; width: 100%; max-width: 320px;
 }
+
+.rankings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+
+@media (max-width: 900px) {
+  .rankings { grid-template-columns: 1fr; }
+}

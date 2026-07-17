@@ -2,7 +2,7 @@ import {
   filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML } from "./charts.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
@@ -129,36 +129,61 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
   `;
 }
 
-function tablaRanking(titulo, ranking, campo, labelField) {
-  if (ranking.length === 0) return `<h3>${titulo}</h3><p>No hay anomalías para esta selección.</p>`;
-  return `
-    <h3>${titulo}</h3>
-    <table><thead><tr><th>${labelField ? "Nombre" : campo}</th><th>Anomalías</th></tr></thead><tbody>
-      ${ranking.map((r) => `<tr><td>${labelField ? r[labelField] : r[campo]}</td><td>${r.count}</td></tr>`).join("")}
-    </tbody></table>`;
-}
-
-export function renderAnomalias(container, instances, { ventana, anio, mes }) {
+export function renderAnomalias(container, instances, { ventana, anio, mes, filtro, orden, busqueda }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
-  const anomalias = anomaliasDe(filtradas);
+  let anomalias = anomaliasDe(filtradas);
+
   const porArea = rankingAnomalias(anomalias, "area");
   const porCodigo = rankingAnomalias(anomalias, "cod", "nombre");
   const porCriterio = rankingAnomalias(anomalias, "criterio");
 
+  anomalias = aplicarFiltroActivo(anomalias, filtro, "anomalias");
+
+  if (busqueda) {
+    const q = busqueda.toLowerCase();
+    anomalias = anomalias.filter((a) =>
+      String(a.cod).includes(q) || a.nombre.toLowerCase().includes(q) || a.criterio.toLowerCase().includes(q));
+  }
+  if (orden) {
+    const { campo, dir } = orden;
+    anomalias = [...anomalias].sort((a, b) => {
+      const va = a[campo] ?? "", vb = b[campo] ?? "";
+      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
+      return dir === "asc" ? cmp : -cmp;
+    });
+  }
+
+  const seccionRanking = (titulo, ranking, opts) => `
+    <div>
+      <h3>${titulo}</h3>
+      ${rankingBarrasHTML(ranking, opts) || `<p class="estado-vacio">No hay anomalías para esta selección.</p>`}
+    </div>`;
+
   container.innerHTML = `
+    ${filtro && filtro.tab === "anomalias" ? `<div class="chip-filtro-activo">Filtrado: ${filtro.valor} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="rankings">
-      ${tablaRanking("Por Área de Control", porArea, "area")}
-      ${tablaRanking("Por Código de Tarea", porCodigo, "cod", "nombre")}
-      ${tablaRanking("Por Criterio", porCriterio, "criterio")}
+      ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
+      ${seccionRanking("Por Código de Tarea", porCodigo, { campo: "cod", labelField: "nombre", filtroCampo: "cod", idPrefijo: "rk-cod" })}
+      ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
     </div>
     <h3>Detalle</h3>
-    ${anomalias.length === 0 ? "<p>No hay anomalías para esta selección.</p>" : `
-      <table><thead><tr><th>Empresa</th><th>Sucursal</th><th>Código</th><th>Nombre</th><th>Período</th><th>Criterio</th><th>Evidencia</th><th>Comentario</th></tr></thead><tbody>
+    <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${busqueda ?? ""}" />
+    ${anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
+      <div class="tabla-scroll"><table><thead><tr>
+        ${encabezadoOrdenable("empresa", "Empresa", orden)}
+        ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+        ${encabezadoOrdenable("cod", "Código", orden)}
+        ${encabezadoOrdenable("nombre", "Nombre", orden)}
+        ${encabezadoOrdenable("periodo", "Período", orden)}
+        ${encabezadoOrdenable("criterio", "Criterio", orden)}
+        ${encabezadoOrdenable("evidencia", "Evidencia", orden)}
+        <th>Comentario</th>
+      </tr></thead><tbody>
         ${anomalias.map((a) => `
           <tr>
             <td>${a.empresa}</td><td>${a.sucursal}</td><td>${a.cod}</td><td>${a.nombre}</td>
             <td>${a.periodo}</td><td>${a.criterio}</td><td>${a.evidencia ?? ""}</td><td>${a.comentario ?? ""}</td>
           </tr>`).join("")}
-      </tbody></table>`}
+      </tbody></table></div>`}
   `;
 }
