@@ -74,7 +74,9 @@ function rerender() {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     agruparPor: document.getElementById("desglose-agrupar-por").value,
   });
-  renderAnomalias(document.getElementById("tab-anomalias"), filtradas);
+  renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
+    ventana: state.ventana, anio: state.anio, mes: state.mes,
+  });
 }
 
 function wireFiltros() {
