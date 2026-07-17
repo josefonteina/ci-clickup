@@ -8,6 +8,7 @@ const state = {
   ventana: "mes",
   anio: new Date().getUTCFullYear(),
   mes: new Date().getUTCMonth() + 1,
+  filtro: null,
 };
 
 async function login(password) {
@@ -110,6 +111,19 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
+  document.querySelector("main").addEventListener("click", (e) => {
+    const filtroEl = e.target.closest("[data-filtro-campo]");
+    if (filtroEl) {
+      const tabActual = document.querySelector("#tabs button.tab-active").dataset.tab;
+      state.filtro = {
+        tab: filtroEl.dataset.filtroTab || tabActual,
+        campo: filtroEl.dataset.filtroCampo,
+        valor: filtroEl.dataset.filtroValor,
+      };
+      if (filtroEl.dataset.filtroTab) activarTab(filtroEl.dataset.filtroTab);
+      rerender();
+    }
+  });
 }
 
 let dashboardInitialized = false;

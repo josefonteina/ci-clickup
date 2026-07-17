@@ -2,6 +2,7 @@ import {
   filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
 } from "./metrics.js";
+import { donutSVG } from "./charts.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
@@ -13,28 +14,38 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
     if (clase !== "sin_datos") clasificaciones[clase]++;
   }
   const bajaFrecuencia = tareasBajaFrecuencia(instances, ventana);
+  const clasificacionGeneral = clasificar(general.porcentaje);
+
+  const columnas = [
+    { estado: "vencida", titulo: "Vencidas" },
+    { estado: "en_plazo", titulo: "En plazo" },
+    { estado: "cumplida", titulo: "Cumplidas" },
+  ];
 
   container.innerHTML = `
-    <div class="resumen-general">
-      <p class="porcentaje-general">${general.porcentaje === null ? "Sin datos aún" : general.porcentaje + "%"}</p>
-      <p>${general.cumplidas} de ${general.esperadas} instancias cumplidas</p>
+    <div class="card kpi-hero">
+      ${donutSVG({ porcentaje: general.porcentaje, clasificacion: clasificacionGeneral })}
+      <p class="kpi-detalle">${general.porcentaje === null ? "Sin datos aún" : `${general.cumplidas} de ${general.esperadas} instancias cumplidas`}</p>
     </div>
     <div class="chips">
-      <span class="badge-alto">Alto: ${clasificaciones.alto}</span>
-      <span class="badge-medio">Medio: ${clasificaciones.medio}</span>
-      <span class="badge-bajo">Bajo: ${clasificaciones.bajo}</span>
+      <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose">Alto: ${clasificaciones.alto}</button>
+      <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose">Medio: ${clasificaciones.medio}</button>
+      <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose">Bajo: ${clasificaciones.bajo}</button>
     </div>
     <h2>Tareas de baja frecuencia</h2>
-    ${bajaFrecuencia.length === 0
-      ? "<p>No hay tareas para esta selección.</p>"
-      : `<table><thead><tr><th>Código</th><th>Nombre</th><th>Estado</th><th>Vencimiento</th></tr></thead><tbody>
-          ${bajaFrecuencia.map((t) => `
-            <tr>
-              <td>${t.cod}</td><td>${t.nombre}</td>
-              <td class="badge-${t.estado}">${t.estado.replace("_", " ")}</td>
-              <td>${t.due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(t.due_date)) : "—"}</td>
-            </tr>`).join("")}
-         </tbody></table>`}
+    ${bajaFrecuencia.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
+      <div class="kanban">
+        ${columnas.map((col) => `
+          <div class="kanban-columna">
+            <h3 class="badge-${col.estado}">${col.titulo}</h3>
+            ${bajaFrecuencia.filter((t) => t.estado === col.estado).map((t) => `
+              <div class="card kanban-tarjeta">
+                <p class="kanban-cod">Tarea ${t.cod}</p>
+                <p class="kanban-nombre">${t.nombre}</p>
+                <p class="kanban-fecha">${t.due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(t.due_date)) : "—"}</p>
+              </div>`).join("") || `<p class="estado-vacio">—</p>`}
+          </div>`).join("")}
+      </div>`}
   `;
 }
 
