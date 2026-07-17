@@ -2,27 +2,31 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Panel de Control — Control Interno</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div id="login-screen">
-    <form id="login-form">
-      <h1>Panel de Control</h1>
-      <input type="password" id="login-password" placeholder="Contraseña" required />
-      <button type="submit">Entrar</button>
-      <p id="login-error" class="error" hidden></p>
-    </form>
+    <div class="card login-card">
+      <form id="login-form">
+        <h1>Panel de Control</h1>
+        <p class="login-subtitulo">Control Interno</p>
+        <input type="password" id="login-password" placeholder="Contraseña" required autocomplete="current-password" />
+        <button type="submit" id="login-submit">Entrar</button>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </div>
   </div>
 
   <div id="dashboard" hidden>
     <header id="global-bar">
       <select id="filtro-empresa"><option value="todas">Todas las empresas</option></select>
       <select id="filtro-sucursal"><option value="todas">Todas las sucursales</option></select>
-      <select id="filtro-ventana">
-        <option value="mes">Mes actual</option>
-        <option value="anio">Año completo</option>
-      </select>
+      <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
+        <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes actual</button>
+        <button type="button" class="toggle-btn" data-ventana="anio">Año completo</button>
+      </div>
       <input type="month" id="filtro-mes" />
       <span id="ultima-actualizacion"></span>
     </header>
@@ -34,17 +38,16 @@
     </nav>
 
     <main>
-      <section id="tab-resumen" class="tab-panel"></section>
-      <section id="tab-desglose" class="tab-panel" hidden>
-        <label>Agrupar por:
-          <select id="desglose-agrupar-por">
-            <option value="area">Área de Control</option>
-            <option value="frecuencia">Frecuencia</option>
-          </select>
-        </label>
-        <div id="desglose-contenido"></div>
-      </section>
-      <section id="tab-anomalias" class="tab-panel" hidden></section>
+      <div id="main-skeleton" class="skeleton" hidden>
+        <div class="skeleton-bloque"></div>
+        <div class="skeleton-bloque"></div>
+        <div class="skeleton-bloque"></div>
+      </div>
+      <div id="main-contenido">
+        <section id="tab-resumen" class="tab-panel"></section>
+        <section id="tab-desglose" class="tab-panel" hidden></section>
+        <section id="tab-anomalias" class="tab-panel" hidden></section>
+      </div>
     </main>
   </div>
 

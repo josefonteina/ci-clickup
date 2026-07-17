@@ -53,8 +53,8 @@ function poblarFiltros(instances) {
 function mostrarUltimaActualizacion(generatedAt) {
   const el = document.getElementById("ultima-actualizacion");
   const minutos = Math.round((Date.now() - new Date(generatedAt).getTime()) / 60000);
-  el.textContent = `Última actualización: hace ${minutos} min`;
-  el.classList.toggle("error", minutos > 180);
+  const estado = minutos < 60 ? "alto" : minutos <= 180 ? "medio" : "bajo";
+  el.innerHTML = `<span class="punto-estado punto-${estado}"></span> Última actualización: hace ${minutos} min`;
 }
 
 function instanciasFiltradas() {
@@ -79,6 +79,11 @@ function rerender() {
   });
 }
 
+function activarTab(tab) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
+}
+
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
@@ -88,8 +93,12 @@ function wireFiltros() {
     state.sucursal = e.target.value;
     rerender();
   });
-  document.getElementById("filtro-ventana").addEventListener("change", (e) => {
-    state.ventana = e.target.value;
+  document.getElementById("toggle-ventana").addEventListener("click", (e) => {
+    const btn = e.target.closest(".toggle-btn");
+    if (!btn) return;
+    state.ventana = btn.dataset.ventana;
+    document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => b.classList.toggle("toggle-activo", b === btn));
+    document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
     rerender();
   });
   document.getElementById("filtro-mes").addEventListener("change", (e) => {
@@ -98,30 +107,28 @@ function wireFiltros() {
     state.mes = mes;
     rerender();
   });
-  document.getElementById("desglose-agrupar-por").addEventListener("change", rerender);
   for (const btn of document.querySelectorAll("#tabs button")) {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#tabs button").forEach((b) => b.classList.remove("tab-active"));
-      btn.classList.add("tab-active");
-      document.querySelectorAll(".tab-panel").forEach((p) => (p.hidden = true));
-      document.getElementById(`tab-${btn.dataset.tab}`).hidden = false;
-    });
+    btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
 }
 
 let dashboardInitialized = false;
 
 async function iniciarDashboard() {
-  state.snapshot = await cargarSnapshot();
   document.getElementById("login-screen").hidden = true;
   document.getElementById("dashboard").hidden = false;
+  document.getElementById("main-skeleton").hidden = false;
+  document.getElementById("main-contenido").hidden = true;
+  state.snapshot = await cargarSnapshot();
+  document.getElementById("main-skeleton").hidden = true;
+  document.getElementById("main-contenido").hidden = false;
   if (!dashboardInitialized) {
     poblarFiltros(state.snapshot.instances);
     wireFiltros();
     dashboardInitialized = true;
   }
-  document.getElementById("filtro-mes").value =
-    `${state.anio}-${String(state.mes).padStart(2, "0")}`;
+  document.getElementById("filtro-mes").value = `${state.anio}-${String(state.mes).padStart(2, "0")}`;
+  document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
   mostrarUltimaActualizacion(state.snapshot.generated_at);
   rerender();
 }
@@ -129,12 +136,18 @@ async function iniciarDashboard() {
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const errorEl = document.getElementById("login-error");
+  const submitBtn = document.getElementById("login-submit");
   errorEl.hidden = true;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Verificando…";
   try {
     await login(document.getElementById("login-password").value);
     await iniciarDashboard();
   } catch (err) {
     errorEl.textContent = err.message;
     errorEl.hidden = false;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Entrar";
   }
 });
