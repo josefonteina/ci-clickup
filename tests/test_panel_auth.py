@@ -2,7 +2,7 @@ from unittest.mock import MagicMock
 
 from _auth import (
     check_password, make_session_cookie, is_valid_session_cookie,
-    register_failed_attempt, is_rate_limited,
+    register_failed_attempt, is_rate_limited, clear_failed_attempts,
 )
 
 
@@ -62,3 +62,9 @@ def test_is_rate_limited_false_below_threshold_or_missing():
     assert is_rate_limited(upstash, "1.2.3.4") is False
     upstash.get.return_value = None
     assert is_rate_limited(upstash, "1.2.3.4") is False
+
+
+def test_clear_failed_attempts_resets_counter_to_zero():
+    upstash = MagicMock()
+    clear_failed_attempts(upstash, "1.2.3.4")
+    upstash.set.assert_called_once_with("panel:login_attempts:1.2.3.4", "0")

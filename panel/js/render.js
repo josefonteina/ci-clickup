@@ -80,8 +80,9 @@ function tablaRanking(titulo, ranking, campo, labelField) {
     </tbody></table>`;
 }
 
-export function renderAnomalias(container, instances) {
-  const anomalias = anomaliasDe(instances);
+export function renderAnomalias(container, instances, { ventana, anio, mes }) {
+  const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+  const anomalias = anomaliasDe(filtradas);
   const porArea = rankingAnomalias(anomalias, "area");
   const porCodigo = rankingAnomalias(anomalias, "cod", "nombre");
   const porCriterio = rankingAnomalias(anomalias, "criterio");

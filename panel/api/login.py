@@ -3,7 +3,10 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler
 
-from _auth import check_password, make_session_cookie, is_rate_limited, register_failed_attempt
+from _auth import (
+    check_password, make_session_cookie, is_rate_limited, register_failed_attempt,
+    clear_failed_attempts,
+)
 from _upstash import UpstashClient
 
 
@@ -25,6 +28,7 @@ class handler(BaseHTTPRequestHandler):
             self._send_json(401, {"error": "Contraseña incorrecta"})
             return
 
+        clear_failed_attempts(upstash, ip)
         cookie = make_session_cookie(os.environ["PANEL_SESSION_SECRET"])
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
