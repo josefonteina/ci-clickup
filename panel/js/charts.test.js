@@ -72,3 +72,17 @@ test("rankingBarrasHTML: escala cada barra relativa al maximo del ranking", () =
 test("rankingBarrasHTML: ranking vacio devuelve string vacio", () => {
   assert.equal(rankingBarrasHTML([], { campo: "area", filtroCampo: "area", idPrefijo: "rk" }), "");
 });
+
+test("barraHorizontalHTML: escapa HTML en el label para evitar inyeccion", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: '<script>alert(1)</script>', porcentaje: 50, color: "alto" });
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;/);
+});
+
+test("barraHorizontalHTML: escapa comillas en filtroValor para no romper el atributo", () => {
+  const html = barraHorizontalHTML({
+    id: "b1", label: "X", porcentaje: 50, color: "alto", filtroCampo: "area", filtroValor: 'TESORERÍA" onclick="alert(1)',
+  });
+  assert.doesNotMatch(html, /onclick="alert/);
+  assert.match(html, /&quot;/);
+});

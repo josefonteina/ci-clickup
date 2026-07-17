@@ -1,6 +1,15 @@
 const DONUT_RADIO = 40;
 export const DONUT_CIRCUNFERENCIA = 2 * Math.PI * DONUT_RADIO;
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function anchoBarraPct(porcentaje) {
   if (porcentaje === null || porcentaje === undefined) return 0;
   return Math.max(0, Math.min(100, porcentaje));
@@ -25,13 +34,17 @@ export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, 
   const ancho = anchoBarraPct(porcentaje);
   const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
   const clickable = filtroCampo != null;
+  const escapedId = escapeHtml(id);
+  const escapedLabel = escapeHtml(label);
+  const escapedTexto = escapeHtml(texto);
+  const escapedFiltroValor = escapeHtml(filtroValor);
   const attrsClickable = clickable
-    ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${filtroValor}"`
+    ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${escapedFiltroValor}"`
     : "";
-  return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${id}"${attrsClickable} aria-label="${label}: ${texto}">
-    <span class="barra-label">${label}</span>
+  return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${escapedId}"${attrsClickable} aria-label="${escapedLabel}: ${escapedTexto}">
+    <span class="barra-label">${escapedLabel}</span>
     <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div></div>
-    <span class="barra-valor">${texto}</span>
+    <span class="barra-valor">${escapedTexto}</span>
   </div>`;
 }
 
