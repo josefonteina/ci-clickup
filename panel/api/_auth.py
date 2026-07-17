@@ -46,3 +46,7 @@ def register_failed_attempt(upstash, ip: str) -> int:
 def is_rate_limited(upstash, ip: str) -> bool:
     count = upstash.get(f"panel:login_attempts:{ip}")
     return bool(count) and int(count) >= RATE_LIMIT_MAX_ATTEMPTS
+
+
+def clear_failed_attempts(upstash, ip: str) -> None:
+    upstash.set(f"panel:login_attempts:{ip}", "0")

@@ -120,6 +120,8 @@ async function iniciarDashboard() {
     wireFiltros();
     dashboardInitialized = true;
   }
+  document.getElementById("filtro-mes").value =
+    `${state.anio}-${String(state.mes).padStart(2, "0")}`;
   mostrarUltimaActualizacion(state.snapshot.generated_at);
   rerender();
 }
