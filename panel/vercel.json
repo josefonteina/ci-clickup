@@ -1,16 +1,7 @@
 {
   "functions": {
-    "panel/api/**/*.py": {
-      "runtime": "python3.9"
-    },
-    "panel/js/**/*.js": {
-      "runtime": "nodejs18.x"
+    "api/*.py": {
+      "runtime": "python3.11"
     }
-  },
-  "builds": [
-    { "src": "panel/api/**/*.py", "use": "@vercel/python" },
-    { "src": "panel/js/**/*.js", "use": "@vercel/node" }
-  ]
+  }
 }
-
-
