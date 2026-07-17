@@ -1,8 +1,11 @@
 # panel/api/snapshot.py
 import json
 import os
+import sys
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
+
+sys.path.insert(0, os.path.dirname(__file__))
 
 from _auth import is_valid_session_cookie
 from _upstash import UpstashClient
