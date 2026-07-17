@@ -186,3 +186,12 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 @media (max-width: 900px) {
   .rankings { grid-template-columns: 1fr; }
 }
+
+@media (max-width: 640px) {
+  #global-bar { flex-direction: column; align-items: stretch; }
+  #global-bar select, #global-bar .toggle, #global-bar input { width: 100%; }
+  .barra-fila { grid-template-columns: 90px 1fr 50px; }
+  .barra-label { font-size: 0.8rem; }
+}
+
+[role="button"]:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
