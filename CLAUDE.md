@@ -13,7 +13,10 @@ renovar_tareas.py                      → renovación diaria: crea períodos nu
 limpiar_tareas.py                      → elimina todas las listas (y tareas en cascada) de los folders de una empresa
 exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
 reasignar_auditor.py                   → sincroniza el auditor responsable de tareas abiertas contra ci_clickup.xlsx
+generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
+panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
+.github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 15 min (6am-8pm Paraguay)
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
 ```
@@ -176,6 +179,41 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 - Todos los cell values se sanitizan contra CSV formula injection antes de escribir (un valor que empieza con `=`, `+`, `-`, `@`, tab o retorno de carro se prefija con `'`) — el CSV está pensado para abrirse en Excel.
 - El archivo generado (`reporte_ci_*.csv`) no se versiona (`.gitignore`) — contiene datos de auditoría (comentarios, evidencia, responsables).
 
+## Panel de Control (dashboard web)
+
+Dashboard de solo lectura para gerencia y auditores: % de cumplimiento (general, por área/frecuencia/código de tarea) y vista de anomalías detectadas. Diseño completo en `docs/superpowers/specs/2026-07-16-panel-control-design.md`, plan de implementación en `docs/superpowers/plans/2026-07-16-panel-control.md`.
+
+```
+GitHub Actions (cron cada 15 min, 6am-8pm hora Paraguay — .github/workflows/panel_snapshot.yml)
+  └─ generar_snapshot_panel.py: recorre ClickUp en paralelo, arma una fila por instancia
+       (empresa, sucursal, cod, área, frecuencia, período, fechas, checklist CRITERIOS
+       completo), y publica el JSON crudo a Upstash Redis (clave "panel:snapshot")
+
+Vercel (proyecto con Root Directory = panel/)
+  ├─ panel/api/login.py    → valida PANEL_PASSWORD, setea cookie de sesión firmada (HMAC)
+  ├─ panel/api/snapshot.py → valida la cookie, sirve el JSON de Upstash tal cual
+  └─ panel/index.html + panel/js/*.js → sitio estático (login, filtros, 3 pestañas);
+       todo el cálculo de % / clasificación / anomalías se hace en el navegador
+       (panel/js/metrics.js), no en el backend — el snapshot es crudo, fila por instancia
+```
+
+- **Autenticación:** una sola contraseña compartida para todo el equipo (gerencia + auditores ven el panel completo, sin filtrado por rol). Sesión vía cookie HMAC-firmada (`panel/api/_auth.py`), con rate-limit de intentos fallidos guardado en Upstash.
+- **Fórmulas de cumplimiento** (implementadas en `panel/js/metrics.js`, no en Python): una instancia "cuenta" cuando ya cerró o ya venció su `due_date`; "cumple" si está cerrada (a tiempo o tarde, cuenta igual). Trimestral/Semestral/Anual solo entran al % en la ventana "Año completo"; S/necesidad nunca entra al %, vive siempre en el panel de baja frecuencia aparte.
+- **Variables de entorno nuevas** (además de las de `.env` de arriba):
+
+| Dónde | Variable | Uso |
+|-------|----------|-----|
+| GitHub Actions secret + Vercel env var | `UPSTASH_REDIS_REST_URL` | URL REST de la base de datos Upstash |
+| GitHub Actions secret + Vercel env var | `UPSTASH_REDIS_REST_TOKEN` | Token de Upstash |
+| Vercel env var | `PANEL_PASSWORD` | Contraseña compartida del panel |
+| Vercel env var | `PANEL_SESSION_SECRET` | Secreto de firma HMAC de la cookie de sesión |
+
+- **Decisiones de alcance tomadas conscientemente (2026-07-17), documentadas acá para que no se redescubran como bugs:**
+  - `fetch_instances` vuelve a pedir el detalle de **todas** las instancias del año en curso en cada corrida, incluidas las ya cerradas hace meses — no reutiliza el snapshot anterior para las cerradas. Barato hoy, pero a medida que crece el volumen dentro del año (miles de instancias hacia fin de año) el tiempo de corrida y la carga sobre la API de ClickUp van a crecer. **No se optimizó a propósito** — revisar si una corrida completa empieza a tardar mucho o si empieza a chocar con el umbral de aborto por fallas (`FAILURE_THRESHOLD` en `generar_snapshot_panel.py`).
+  - La pestaña Desglose y la tabla de anomalías muestran **tablas simples**, no los gráficos de barras (Chart.js) que menciona el spec original, y la tabla de Código de Tarea no tiene orden por columna ni buscador de texto libre. Decisión deliberada: las tablas ya transmiten los datos con precisión; agregar gráficos/orden/búsqueda es trabajo futuro, no un defecto.
+  - La tabla de detalle de Anomalías no tiene columnas `Responsable` ni `fecha` (el spec original las mencionaba) y la columna `Comentario` siempre queda vacía — `instance_to_dict` (`generar_snapshot_panel.py`) no captura el campo `6 COMENTARIOS` de ClickUp en el snapshot. Agregar estos 3 campos es un cambio chico si se decide hacerlo más adelante (tocaría `instance_to_dict` + la tabla de detalle en `panel/js/render.js`).
+- **Deploy:** paso manual (cuenta de Upstash, proyecto de Vercel, variables de entorno) — ver Task 1 y Task 19 del plan de implementación. Al momento de escribir esto, el snapshot job y el frontend están implementados y testeados, pero **todavía no desplegados** — confirmar en Vercel/GitHub Actions antes de asumir que el panel ya está en producción.
+
 ## GitHub Actions (automatización en la nube)
 
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
@@ -214,6 +252,8 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 | `CLICKUP_TEAM_ID` | `90171024921` |
 | `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
+
+`panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba.
 
 ### Task Scheduler local (respaldo, no es el principal)
 
