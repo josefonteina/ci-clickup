@@ -152,3 +152,31 @@ main { padding: 16px; }
   .kanban { grid-template-columns: 1fr; }
   .kpi-hero { flex-direction: column; text-align: center; }
 }
+
+.grafico-barras { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+.barra-fila { display: grid; grid-template-columns: 160px 1fr 60px; align-items: center; gap: 8px; }
+.barra-clickeable { cursor: pointer; border-radius: 6px; padding: 4px; }
+.barra-clickeable:hover { background: var(--color-bg); }
+.barra-activa { outline: 2px solid var(--color-acento); border-radius: 6px; }
+.barra-label { font-size: 0.9rem; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-track { background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
+.barra-relleno { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+.barra-valor { font-size: 0.85rem; font-weight: 600; }
+
+.chip-filtro-activo {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px;
+  padding: 4px 10px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-borde);
+}
+.chip-filtro-activo button { border: none; background: none; cursor: pointer; font-weight: 700; color: var(--color-texto-secundario); }
+
+.tabla-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--color-borde); text-align: left; }
+th[data-orden] { cursor: pointer; user-select: none; }
+th[data-orden]:hover { color: var(--color-acento); }
+tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(--color-bg-card); }
+
+#desglose-buscador, #anomalias-buscador {
+  padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg); color: var(--color-texto); margin: 8px 0; width: 100%; max-width: 320px;
+}

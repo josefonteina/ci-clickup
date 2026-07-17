@@ -9,6 +9,9 @@ const state = {
   anio: new Date().getUTCFullYear(),
   mes: new Date().getUTCMonth() + 1,
   filtro: null,
+  agruparPor: "area",
+  desgloseOrden: null,
+  desgloseBusqueda: "",
 };
 
 async function login(password) {
@@ -71,9 +74,10 @@ function rerender() {
   renderResumen(document.getElementById("tab-resumen"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
   });
-  renderDesglose(document.getElementById("desglose-contenido"), filtradas, {
+  renderDesglose(document.getElementById("tab-desglose"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
-    agruparPor: document.getElementById("desglose-agrupar-por").value,
+    agruparPor: state.agruparPor, filtro: state.filtro,
+    orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
@@ -111,6 +115,9 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda" };
+  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden" };
+
   document.querySelector("main").addEventListener("click", (e) => {
     const filtroEl = e.target.closest("[data-filtro-campo]");
     if (filtroEl) {
@@ -122,7 +129,50 @@ function wireFiltros() {
       };
       if (filtroEl.dataset.filtroTab) activarTab(filtroEl.dataset.filtroTab);
       rerender();
+      return;
     }
+
+    const limpiarEl = e.target.closest("[data-limpiar-filtro]");
+    if (limpiarEl) {
+      state.filtro = null;
+      rerender();
+      return;
+    }
+
+    const agruparEl = e.target.closest("[data-agrupar-por]");
+    if (agruparEl) {
+      state.agruparPor = agruparEl.dataset.agruparPor;
+      rerender();
+      return;
+    }
+
+    const ordenEl = e.target.closest("[data-orden]");
+    if (ordenEl) {
+      const contenedor = ordenEl.closest(".tab-panel");
+      const key = ORDEN_STATE_KEY[contenedor?.id];
+      if (!key) return;
+      const campo = ordenEl.dataset.orden;
+      const actual = state[key];
+      state[key] = actual && actual.campo === campo && actual.dir === "asc" ? { campo, dir: "desc" } : { campo, dir: "asc" };
+      rerender();
+    }
+  });
+
+  document.querySelector("main").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"]')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
+  document.querySelector("main").addEventListener("input", (e) => {
+    const key = BUSQUEDA_STATE_KEY[e.target.id];
+    if (!key) return;
+    const cursor = e.target.selectionStart;
+    state[key] = e.target.value;
+    rerender();
+    const nuevo = document.getElementById(e.target.id);
+    if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(cursor, cursor); }
   });
 }
 
