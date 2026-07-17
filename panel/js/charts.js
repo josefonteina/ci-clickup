@@ -1,7 +1,7 @@
 const DONUT_RADIO = 40;
 export const DONUT_CIRCUNFERENCIA = 2 * Math.PI * DONUT_RADIO;
 
-function escapeHtml(str) {
+export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

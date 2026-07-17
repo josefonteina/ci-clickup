@@ -2,7 +2,7 @@ import {
   filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, escapeHtml } from "./charts.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
@@ -41,7 +41,7 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
             ${bajaFrecuencia.filter((t) => t.estado === col.estado).map((t) => `
               <div class="card kanban-tarjeta">
                 <p class="kanban-cod">Tarea ${t.cod}</p>
-                <p class="kanban-nombre">${t.nombre}</p>
+                <p class="kanban-nombre">${escapeHtml(t.nombre)}</p>
                 <p class="kanban-fecha">${t.due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(t.due_date)) : "—"}</p>
               </div>`).join("") || `<p class="estado-vacio">—</p>`}
           </div>`).join("")}
@@ -94,7 +94,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       <button type="button" class="toggle-btn${agruparPor === "area" ? " toggle-activo" : ""}" data-agrupar-por="area">Área de Control</button>
       <button type="button" class="toggle-btn${agruparPor === "frecuencia" ? " toggle-activo" : ""}" data-agrupar-por="frecuencia">Frecuencia</button>
     </div>
-    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${filtro.valor} <button data-limpiar-filtro>✕</button></div>` : ""}
+    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="grafico-barras">
       ${grupos.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` :
         grupos.map((g) => barraHorizontalHTML({
@@ -108,7 +108,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
         })).join("")}
     </div>
     <h3>Por Código de Tarea</h3>
-    <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${busqueda ?? ""}" />
+    <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
     ${porCodigo.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         ${encabezadoOrdenable("cod", "Código", orden)}
@@ -121,7 +121,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       </tr></thead><tbody>
         ${porCodigo.map((c) => `
           <tr class="fila-${clasificar(c.porcentaje)}">
-            <td>${c.cod}</td><td>${c.nombre}</td><td>${c.area}</td><td>${c.frecuencia}</td>
+            <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td><td>${escapeHtml(c.frecuencia)}</td>
             <td>${c.esperadas}</td><td>${c.cumplidas}</td>
             <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
           </tr>`).join("")}
@@ -160,14 +160,14 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
     </div>`;
 
   container.innerHTML = `
-    ${filtro && filtro.tab === "anomalias" ? `<div class="chip-filtro-activo">Filtrado: ${filtro.valor} <button data-limpiar-filtro>✕</button></div>` : ""}
+    ${filtro && filtro.tab === "anomalias" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="rankings">
       ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
       ${seccionRanking("Por Código de Tarea", porCodigo, { campo: "cod", labelField: "nombre", filtroCampo: "cod", idPrefijo: "rk-cod" })}
       ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
     </div>
     <h3>Detalle</h3>
-    <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${busqueda ?? ""}" />
+    <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
     ${anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         ${encabezadoOrdenable("empresa", "Empresa", orden)}
@@ -181,8 +181,8 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
       </tr></thead><tbody>
         ${anomalias.map((a) => `
           <tr>
-            <td>${a.empresa}</td><td>${a.sucursal}</td><td>${a.cod}</td><td>${a.nombre}</td>
-            <td>${a.periodo}</td><td>${a.criterio}</td><td>${a.evidencia ?? ""}</td><td>${a.comentario ?? ""}</td>
+            <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
+            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${a.evidencia ?? ""}</td><td>${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`}
   `;
