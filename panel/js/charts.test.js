@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
+  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
 } from "./charts.js";
 
 test("anchoBarraPct: null se trata como 0", () => {
@@ -85,4 +85,39 @@ test("barraHorizontalHTML: escapa comillas en filtroValor para no romper el atri
   });
   assert.doesNotMatch(html, /onclick="alert/);
   assert.match(html, /&quot;/);
+});
+
+test("barraHorizontalHTML: con filtroTab agrega data-filtro-tab", () => {
+  const html = barraHorizontalHTML({
+    id: "b1", label: "CDE", porcentaje: 70, color: "medio",
+    filtroCampo: "sucursal", filtroValor: "CDE", filtroTab: "desglose",
+  });
+  assert.match(html, /data-filtro-tab="desglose"/);
+});
+
+test("barraHorizontalHTML: sin filtroTab no agrega el atributo", () => {
+  const html = barraHorizontalHTML({
+    id: "b1", label: "CDE", porcentaje: 70, color: "medio", filtroCampo: "sucursal", filtroValor: "CDE",
+  });
+  assert.doesNotMatch(html, /data-filtro-tab/);
+});
+
+test("barraVerticalHTML: alto proporcional al porcentaje y clase de color", () => {
+  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio" });
+  assert.match(html, /height: 61%/);
+  assert.match(html, /barra-medio/);
+  assert.match(html, />Ene</);
+  assert.match(html, />61%</);
+});
+
+test("barraVerticalHTML: sin datos muestra guion", () => {
+  const html = barraVerticalHTML({ id: "mes-3", label: "Mar", porcentaje: null, color: "sin_datos" });
+  assert.match(html, /height: 0%/);
+  assert.match(html, />—</);
+});
+
+test("barraVerticalHTML: escapa HTML en el label", () => {
+  const html = barraVerticalHTML({ id: "mes-1", label: "<b>Ene</b>", porcentaje: 50, color: "alto" });
+  assert.doesNotMatch(html, /<b>Ene<\/b>/);
+  assert.match(html, /&lt;b&gt;/);
 });

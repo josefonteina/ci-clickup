@@ -30,7 +30,7 @@ export function donutSVG({ porcentaje, clasificacion }) {
   </svg>`;
 }
 
-export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, activa = false }) {
+export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false }) {
   const ancho = anchoBarraPct(porcentaje);
   const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
   const clickable = filtroCampo != null;
@@ -38,13 +38,26 @@ export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, 
   const escapedLabel = escapeHtml(label);
   const escapedTexto = escapeHtml(texto);
   const escapedFiltroValor = escapeHtml(filtroValor);
+  const atributoTab = filtroTab ? ` data-filtro-tab="${escapeHtml(filtroTab)}"` : "";
   const attrsClickable = clickable
-    ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${escapedFiltroValor}"`
+    ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${escapedFiltroValor}"${atributoTab}`
     : "";
   return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${escapedId}"${attrsClickable} aria-label="${escapedLabel}: ${escapedTexto}">
     <span class="barra-label">${escapedLabel}</span>
     <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div></div>
     <span class="barra-valor">${escapedTexto}</span>
+  </div>`;
+}
+
+export function barraVerticalHTML({ id, label, porcentaje, color }) {
+  const alto = anchoBarraPct(porcentaje);
+  const texto = porcentaje === null ? "—" : `${porcentaje}%`;
+  const escapedId = escapeHtml(id);
+  const escapedLabel = escapeHtml(label);
+  return `<div class="barra-vertical-col" id="${escapedId}" aria-label="${escapedLabel}: ${texto}">
+    <div class="barra-vertical-track"><div class="barra-vertical-relleno barra-${color}" style="height: ${alto}%"></div></div>
+    <span class="barra-vertical-valor">${texto}</span>
+    <span class="barra-vertical-label">${escapedLabel}</span>
   </div>`;
 }
 
