@@ -103,6 +103,7 @@ def test_instance_to_dict_extracts_all_fields():
         {"criterio": "Efectivo cuadra con arqueo", "resuelto": True, "evidencia": 3},
         {"criterio": "Sin anomalías", "resuelto": False, "evidencia": None},
     ]
+    assert row["responsable"] == ""
 
 
 def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
@@ -112,6 +113,34 @@ def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
     )
     assert row["area"] == ""
     assert row["frecuencia"] == ""
+
+
+def test_instance_to_dict_responsable_empty_string_when_no_assignees():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["responsable"] == ""
+
+
+def test_instance_to_dict_responsable_single_assignee():
+    tarea = _tarea_fixture()
+    tarea["assignees"] = [{"email": "auditor1@apolo.com.py"}]
+    row = instance_to_dict(
+        tarea, empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["responsable"] == "auditor1@apolo.com.py"
+
+
+def test_instance_to_dict_responsable_joins_multiple_emails():
+    tarea = _tarea_fixture()
+    tarea["assignees"] = [{"email": "auditor1@apolo.com.py"}, {"email": "auditor2@apolo.com.py"}]
+    row = instance_to_dict(
+        tarea, empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["responsable"] == "auditor1@apolo.com.py, auditor2@apolo.com.py"
 
 
 def _mock_client_basico():

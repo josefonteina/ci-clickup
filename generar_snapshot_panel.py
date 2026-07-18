@@ -90,6 +90,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "status_type": task.get("status", {}).get("type", ""),
         "date_closed": _epoch_ms_to_iso(task.get("date_closed")),
         "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
+        "responsable": ", ".join(a["email"] for a in task.get("assignees", []) if a.get("email")),
         "criterios": checklist_criterios(task),
     }
 
