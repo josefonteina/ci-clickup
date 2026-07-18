@@ -186,6 +186,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
   const porArea = rankingAnomalias(anomalias, "area");
   const porCodigo = rankingAnomalias(anomalias, "cod", "nombre");
   const porCriterio = rankingAnomalias(anomalias, "criterio");
+  const porSucursal = rankingAnomalias(anomalias, "sucursal");
 
   anomalias = aplicarFiltroActivo(anomalias, filtro, "anomalias");
 
@@ -215,6 +216,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
       ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
       ${seccionRanking("Por Código de Tarea", porCodigo, { campo: "cod", labelField: "nombre", filtroCampo: "cod", idPrefijo: "rk-cod" })}
       ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
+      ${seccionRanking("Por Sucursal", porSucursal, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk-sucursal" })}
     </div>
     <h3>Detalle</h3>
     <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
@@ -224,6 +226,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
         ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
         ${encabezadoOrdenable("cod", "Código", orden)}
         ${encabezadoOrdenable("nombre", "Nombre", orden)}
+        ${encabezadoOrdenable("responsable", "Responsable", orden)}
         ${encabezadoOrdenable("periodo", "Período", orden)}
         ${encabezadoOrdenable("criterio", "Criterio", orden)}
         ${encabezadoOrdenable("evidencia", "Evidencia", orden)}
@@ -232,6 +235,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
         ${anomalias.map((a) => `
           <tr>
             <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
+            <td>${escapeHtml(a.responsable ?? "")}</td>
             <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${a.evidencia ?? ""}</td><td>${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`}
