@@ -1,6 +1,7 @@
 import {
   filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
+  atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, escapeHtml } from "./charts.js";
 
@@ -15,6 +16,9 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
   }
   const bajaFrecuencia = tareasBajaFrecuencia(instances, ventana);
   const clasificacionGeneral = clasificar(general.porcentaje);
+  const porSucursal = agruparYCalcular(filtradas, "sucursal")
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+  const atraso = atrasoAgregado(filtradas);
 
   const columnas = [
     { estado: "vencida", titulo: "Vencidas" },
@@ -31,6 +35,20 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
       <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose">Alto: ${clasificaciones.alto}</button>
       <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose">Medio: ${clasificaciones.medio}</button>
       <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose">Bajo: ${clasificaciones.bajo}</button>
+      <span class="chip chip-informativo">${atraso.cantidad} con atraso${atraso.promedioDias !== null ? ` · ${atraso.promedioDias} d prom.` : ""}</span>
+    </div>
+    <h2>Cumplimiento por Sucursal</h2>
+    <div class="grafico-barras">
+      ${porSucursal.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` :
+        porSucursal.map((s) => barraHorizontalHTML({
+          id: `resumen-sucursal-${s.sucursal}`,
+          label: s.sucursal,
+          porcentaje: s.porcentaje,
+          color: clasificar(s.porcentaje),
+          filtroCampo: "sucursal",
+          filtroValor: s.sucursal,
+          filtroTab: "desglose",
+        })).join("")}
     </div>
     <h2>Tareas de baja frecuencia</h2>
     ${bajaFrecuencia.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
