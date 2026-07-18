@@ -3,7 +3,7 @@ import {
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
   atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, escapeHtml } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml } from "./charts.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
@@ -80,19 +80,38 @@ function aplicarFiltroActivo(rows, filtro, tabEsperado) {
   return rows.filter((r) => String(r[filtro.campo]) === String(filtro.valor));
 }
 
+const NOMBRES_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
 export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
-  const grupos = agruparYCalcular(filtradas, agruparPor)
+
+  const instanciasParaGrafico = agruparPor === "responsable"
+    ? filtradas.map((i) => ({ ...i, responsable: i.responsable || "Sin responsable" }))
+    : filtradas;
+  const grupos = agruparYCalcular(instanciasParaGrafico, agruparPor)
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 
   const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
   const frecuenciaDe = (cod) => filtradas.find((i) => i.cod === cod)?.frecuencia ?? "";
 
-  let porCodigo = agruparYCalcular(filtradas, "cod")
+  const filtroEsClasificacion = filtro && filtro.tab === "desglose" && filtro.campo === "clasificacion";
+  const instanciasParaTabla = (filtro && filtro.tab === "desglose" && !filtroEsClasificacion)
+    ? filtradas.filter((i) => {
+        const valor = filtro.campo === "responsable" ? (i.responsable || "Sin responsable") : i[filtro.campo];
+        return String(valor) === String(filtro.valor);
+      })
+    : filtradas;
+
+  let porCodigo = agruparYCalcular(instanciasParaTabla, "cod")
     .map((c) => ({ ...c, nombre: nombreDe(c.cod), area: areaDe(c.cod), frecuencia: frecuenciaDe(c.cod) }));
 
-  porCodigo = aplicarFiltroActivo(porCodigo, filtro, "desglose");
+  if (filtroEsClasificacion) {
+    porCodigo = porCodigo.filter((r) => clasificar(r.porcentaje) === filtro.valor);
+  }
+
+  const atrasoPorCod = new Map(agruparYCalcularAtraso(instanciasParaTabla, "cod").map((a) => [a.cod, a]));
+  porCodigo = porCodigo.map((c) => ({ ...c, atrasoPromedioDias: atrasoPorCod.get(c.cod)?.promedioDias ?? null }));
 
   if (busqueda) {
     const q = busqueda.toLowerCase();
@@ -107,10 +126,14 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
     });
   }
 
+  const tendencia = ventana === "anio" ? tendenciaMensual(filtradas) : null;
+
   container.innerHTML = `
     <div class="toggle" id="toggle-agrupar" role="group" aria-label="Agrupar por">
       <button type="button" class="toggle-btn${agruparPor === "area" ? " toggle-activo" : ""}" data-agrupar-por="area">Área de Control</button>
       <button type="button" class="toggle-btn${agruparPor === "frecuencia" ? " toggle-activo" : ""}" data-agrupar-por="frecuencia">Frecuencia</button>
+      <button type="button" class="toggle-btn${agruparPor === "sucursal" ? " toggle-activo" : ""}" data-agrupar-por="sucursal">Sucursal</button>
+      <button type="button" class="toggle-btn${agruparPor === "responsable" ? " toggle-activo" : ""}" data-agrupar-por="responsable">Responsable</button>
     </div>
     ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="grafico-barras">
@@ -125,6 +148,13 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
           activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
         })).join("")}
     </div>
+    ${tendencia ? `
+      <h3>Evolución mensual</h3>
+      <div class="tendencia-mensual">
+        ${tendencia.map((t, idx) => barraVerticalHTML({
+          id: `mes-${t.mes}`, label: NOMBRES_MES[idx], porcentaje: t.porcentaje, color: clasificar(t.porcentaje),
+        })).join("")}
+      </div>` : ""}
     <h3>Por Código de Tarea</h3>
     <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
     ${porCodigo.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
@@ -136,12 +166,14 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
         ${encabezadoOrdenable("esperadas", "Esperadas", orden)}
         ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
         ${encabezadoOrdenable("porcentaje", "%", orden)}
+        ${encabezadoOrdenable("atrasoPromedioDias", "Días de atraso", orden)}
       </tr></thead><tbody>
         ${porCodigo.map((c) => `
           <tr class="fila-${clasificar(c.porcentaje)}">
             <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td><td>${escapeHtml(c.frecuencia)}</td>
             <td>${c.esperadas}</td><td>${c.cumplidas}</td>
             <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+            <td>${c.atrasoPromedioDias === null ? "—" : c.atrasoPromedioDias + " d"}</td>
           </tr>`).join("")}
       </tbody></table></div>`}
   `;
