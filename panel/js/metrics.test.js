@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -175,4 +175,65 @@ test("rankingAnomalias: labelField opcional para conservar un texto legible junt
   const anomalias = [{ cod: 12, nombre: "Arqueo de caja" }, { cod: 12, nombre: "Arqueo de caja" }];
   const result = rankingAnomalias(anomalias, "cod", "nombre");
   assert.deepEqual(result, [{ cod: 12, nombre: "Arqueo de caja", count: 2 }]);
+});
+
+test("diasAtraso: sin due_date devuelve null (caso S/necesidad)", () => {
+  assert.equal(diasAtraso({ due_date: null, date_closed: null }, NOW), null);
+});
+
+test("diasAtraso: cerrada antes o en la fecha limite da 0", () => {
+  const inst = { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-09T00:00:00Z" };
+  assert.equal(diasAtraso(inst, NOW), 0);
+});
+
+test("diasAtraso: cerrada despues de la fecha limite cuenta los dias de atraso", () => {
+  const inst = { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-15T00:00:00Z" };
+  assert.equal(diasAtraso(inst, NOW), 5);
+});
+
+test("diasAtraso: abierta y vencida cuenta el atraso contra 'now'", () => {
+  const inst = { due_date: "2026-07-10T00:00:00Z", date_closed: null };
+  assert.equal(diasAtraso(inst, NOW), 6);
+});
+
+test("diasAtraso: abierta y no vencida da 0", () => {
+  const inst = { due_date: "2026-07-20T00:00:00Z", date_closed: null };
+  assert.equal(diasAtraso(inst, NOW), 0);
+});
+
+test("atrasoAgregado: promedia solo las instancias con atraso mayor a 0", () => {
+  const instances = [
+    { due_date: "2026-07-10T00:00:00Z", date_closed: null },   // 6 dias de atraso
+    { due_date: "2026-07-14T00:00:00Z", date_closed: null },   // 2 dias de atraso
+    { due_date: "2026-07-20T00:00:00Z", date_closed: null },   // sin atraso, aun no vence
+  ];
+  assert.deepEqual(atrasoAgregado(instances, NOW), { cantidad: 2, promedioDias: 4 });
+});
+
+test("atrasoAgregado: sin instancias con atraso devuelve promedioDias null", () => {
+  const instances = [{ due_date: "2026-07-20T00:00:00Z", date_closed: null }];
+  assert.deepEqual(atrasoAgregado(instances, NOW), { cantidad: 0, promedioDias: null });
+});
+
+test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {
+  const instances = [
+    { sucursal: "CDE", due_date: "2026-07-10T00:00:00Z", date_closed: null },                          // 6 dias
+    { sucursal: "CDE", due_date: "2026-07-20T00:00:00Z", date_closed: null },                          // sin atraso
+    { sucursal: "MATRIZ", due_date: "2026-07-01T00:00:00Z", date_closed: "2026-07-11T00:00:00Z" },     // 10 dias
+  ];
+  const result = agruparYCalcularAtraso(instances, "sucursal", NOW);
+  assert.deepEqual(result.find((r) => r.sucursal === "CDE"), { sucursal: "CDE", cantidad: 1, promedioDias: 6 });
+  assert.deepEqual(result.find((r) => r.sucursal === "MATRIZ"), { sucursal: "MATRIZ", cantidad: 1, promedioDias: 10 });
+});
+
+test("tendenciaMensual: agrupa por mes de start_date, siempre devuelve 12 meses", () => {
+  const instances = [
+    { status_type: "closed", date_closed: "2026-01-10T00:00:00Z", due_date: "2026-01-10T23:59:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { status_type: "open", date_closed: null, due_date: "2026-02-01T00:00:00Z", start_date: "2026-02-01T00:00:00Z" },
+  ];
+  const result = tendenciaMensual(instances, NOW);
+  assert.equal(result.length, 12);
+  assert.deepEqual(result[0], { mes: 1, esperadas: 1, cumplidas: 1, porcentaje: 100 });
+  assert.deepEqual(result[1], { mes: 2, esperadas: 1, cumplidas: 0, porcentaje: 0 });
+  assert.deepEqual(result[2], { mes: 3, esperadas: 0, cumplidas: 0, porcentaje: null });
 });

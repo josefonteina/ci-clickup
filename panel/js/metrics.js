@@ -116,3 +116,40 @@ export function rankingAnomalias(anomalias, campo, labelField = null) {
     }))
     .sort((a, b) => b.count - a.count);
 }
+
+export function diasAtraso(instance, now = new Date()) {
+  if (!instance.due_date) return null;
+  const due = new Date(instance.due_date);
+  const referencia = instance.date_closed ? new Date(instance.date_closed) : now;
+  const dias = Math.floor((referencia.getTime() - due.getTime()) / 86400000);
+  return Math.max(0, dias);
+}
+
+export function atrasoAgregado(instances, now = new Date()) {
+  const atrasos = instances.map((i) => diasAtraso(i, now)).filter((d) => d !== null && d > 0);
+  return {
+    cantidad: atrasos.length,
+    promedioDias: atrasos.length === 0 ? null : Math.round(atrasos.reduce((a, b) => a + b, 0) / atrasos.length),
+  };
+}
+
+export function agruparYCalcularAtraso(instances, campo, now = new Date()) {
+  const grupos = new Map();
+  for (const inst of instances) {
+    const key = inst[campo];
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(inst);
+  }
+  return Array.from(grupos.entries()).map(([key, group]) => ({
+    [campo]: key,
+    ...atrasoAgregado(group, now),
+  }));
+}
+
+export function tendenciaMensual(instances, now = new Date()) {
+  const meses = Array.from({ length: 12 }, (_, i) => i + 1);
+  return meses.map((mes) => {
+    const delMes = instances.filter((inst) => inst.start_date && new Date(inst.start_date).getUTCMonth() + 1 === mes);
+    return { mes, ...calcularCumplimiento(delMes, now) };
+  });
+}
