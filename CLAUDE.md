@@ -16,6 +16,7 @@ reasignar_auditor.py                   → sincroniza el auditor responsable de 
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
+.github/workflows/renovar_bajo_demanda.yml → GitHub Actions: corre renovar_tareas.py --solo-bajo-demanda cada 15 min (6am-8pm Paraguay) para tareas S/necesidad
 .github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 15 min (6am-8pm Paraguay)
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
@@ -152,7 +153,7 @@ Para tareas que el auditor ejecuta según necesidad (sin periodo fijo), la fila 
 
 - Se mantiene **una sola instancia abierta a la vez**, sin `due_date` (solo `start_date` = fecha de creación).
 - Nombre: `Tarea {cod}: {nombre} - {fecha de creación}` (formato `YYYY-MM-DD`).
-- Cuando el auditor cierra la instancia (`EJECUTADO`), la siguiente corrida diaria de `renovar_tareas.py` (cron 6am, ver sección GitHub Actions) detecta que no queda ninguna abierta y crea la próxima — demora de hasta ~24hs, no es instantáneo (el sistema no tiene webhooks de ClickUp).
+- Cuando el auditor cierra la instancia (`EJECUTADO`), el cron dedicado `.github/workflows/renovar_bajo_demanda.yml` (corre `renovar_tareas.py --solo-bajo-demanda` cada 15 min, 6am-8pm hora Paraguay) detecta que no queda ninguna abierta y crea la próxima — demora máxima ~15 min dentro de esa ventana horaria (antes, hasta ~24hs con solo el cron diario). No es instantáneo porque el sistema sigue sin webhooks de ClickUp: se decidió aceptar esta demora acotada en vez de construir un endpoint que reciba eventos de ClickUp (ver `docs/superpowers/specs/2026-07-20-renovar-bajo-demanda-cron-design.md`). Fuera de esa ventana horaria, la corrida diaria (cron 6am/9am, ver sección GitHub Actions) sigue cubriendo el caso como respaldo.
 - `create_tasks.py --dry-run` no puede predecir esta frecuencia (no toca ClickUp) — solo indica que es a demanda, sin contar periodos.
 
 ## Modelo de períodos (sin recurrencia nativa de ClickUp)
@@ -261,6 +262,8 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
 
 `panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba.
+
+`renovar_bajo_demanda.yml` reusa los mismos secrets que `renovar_diario.yml` (`CLICKUP_API_KEY`, `CLICKUP_TEAM_ID`, `CLICKUP_ADMIN_EMAIL`, `CLICKUP_WATCHER_EMAILS`) — ver sección "Frecuencia S/necesidad" arriba para el detalle del cron y la cadencia.
 
 ### Task Scheduler local (respaldo, no es el principal)
 
