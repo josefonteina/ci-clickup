@@ -430,6 +430,8 @@ def main():
                         help="Procesar solo esta sucursal (default: todas)")
     parser.add_argument("--desde",     default=None,
                         help="Fecha de inicio YYYY-MM-DD (default: 01/01/año)")
+    parser.add_argument("--solo-bajo-demanda", action="store_true", dest="solo_bajo_demanda",
+                        help="Procesar solo tareas con frecuencia S/necesidad (usado por el cron rápido)")
     args = parser.parse_args()
 
     desde = (datetime.strptime(args.desde, "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -458,6 +460,8 @@ def main():
 
     all_tasks     = parse_excel(args.excel)
     empresa_tasks = [t for t in all_tasks if t["empresa"] == args.empresa]
+    if args.solo_bajo_demanda:
+        empresa_tasks = [t for t in empresa_tasks if t["frecuencia"] == FRECUENCIA_BAJO_DEMANDA]
     all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
     target = [args.sucursal] if args.sucursal else all_sucursales
 
