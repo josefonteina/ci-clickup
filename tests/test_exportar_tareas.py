@@ -215,6 +215,12 @@ def test_parse_checklist_item_thousands_and_decimal_combined():
     assert parse_checklist_item("Faltante — Evidencia: 1.234,56 kg") == ("Faltante", "1234,56")
 
 
+def test_parse_checklist_item_criterio_con_salto_de_linea():
+    assert parse_checklist_item("Limpieza/ Orden/ Exhibición\nSALA — Evidencia: 0") == (
+        "Limpieza/ Orden/ Exhibición\nSALA", "0",
+    )
+
+
 def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_subtasks(monkeypatch, tmp_path):
     from unittest.mock import patch, MagicMock
     import exportar_tareas

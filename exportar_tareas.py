@@ -30,7 +30,11 @@ def parse_checklist_item(item_name: str) -> tuple:
     # (unidades, espacios, etc.) en vez de un entero limpio — se conserva el
     # número (incluido su decimal si lo tiene) y se descarta el resto, en vez
     # de dejar todo el sufijo sin parsear como si fuera parte del criterio.
-    m = re.match(r"^(.*) — Evidencia: (.+)$", item_name)
+    # re.DOTALL: el criterio puede traer un salto de línea propio (viene de
+    # una celda multi-línea del Excel, ej. "Limpieza/ Orden/ Exhibición\nSALA")
+    # y "." no cruza "\n" por defecto — sin esto, el match falla completo y
+    # el sufijo "— Evidencia: N" queda pegado al criterio.
+    m = re.match(r"^(.*) — Evidencia: (.+)$", item_name, re.DOTALL)
     if m:
         evidencia = _normalizar_evidencia(m.group(2))
         return m.group(1), evidencia or None
