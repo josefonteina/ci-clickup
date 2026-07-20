@@ -98,9 +98,9 @@ Sin cambios de comportamiento respecto a lo existente: `_crear_tarea` ya atrapa 
 
 ## Testing
 
-Se agrega un test en `tests/test_renovar_tareas.py` que verifica la lógica de filtrado por `--solo-bajo-demanda` de forma unitaria (sin invocar `main()` completo, que no tiene tests hoy por ser orquestación con llamadas reales a la API — convención ya establecida en el proyecto):
+`main()` ya tiene tests que invocan la función completa con `monkeypatch.setattr(sys, "argv", ...)` y `patch("renovar_tareas.parse_excel"/"ClickUpClient"/"run")` (ej. `test_main_creates_folder_once_list_once_per_sucursal_container_once_per_group`). Se agrega un test en `tests/test_renovar_tareas.py` siguiendo ese mismo patrón:
 
-- `test_filtro_solo_bajo_demanda_deja_pasar_solo_frecuencia_s_necesidad`: dada una lista de `tarea_def` con `frecuencia` mixta (`"Mensual"`, `"S/necesidad"`, `"Diario"`), el filtro `[t for t in tasks if t["frecuencia"] == FRECUENCIA_BAJO_DEMANDA]` devuelve únicamente las de `S/necesidad`.
+- `test_main_solo_bajo_demanda_filtra_solo_frecuencia_s_necesidad`: `parse_excel` devuelve dos `tarea_def` de la misma empresa/sucursal con `frecuencia` distinta (`"Mensual"` y `"S/necesidad"`), `sys.argv` incluye `--solo-bajo-demanda`, se patchea `renovar_tareas.run` → se verifica `mock_run.call_count == 1` y que la única llamada corresponde a la `tarea_def` con `frecuencia == "S/necesidad"`.
 
 Sin tests de integración contra ClickUp real ni contra GitHub Actions (convención del proyecto).
 
