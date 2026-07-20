@@ -3,7 +3,7 @@ name: Snapshot Panel de Control
 
 on:
   schedule:
-    - cron: '*/15 9-23 * * *'   # cada 15 min, 6am-8pm hora Paraguay (UTC-3)
+    - cron: '0 9-23/3 * * *'   # cada 3 horas, 6am-8pm hora Paraguay (UTC-3)
   workflow_dispatch:
 
 jobs:
