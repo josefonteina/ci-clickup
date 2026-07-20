@@ -10,6 +10,12 @@ export function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+export function formatEvidencia(valor) {
+  if (valor === null || valor === undefined) return "";
+  if (Number.isInteger(valor)) return String(valor);
+  return String(valor).replace(".", ",");
+}
+
 export function anchoBarraPct(porcentaje) {
   if (porcentaje === null || porcentaje === undefined) return 0;
   return Math.max(0, Math.min(100, porcentaje));

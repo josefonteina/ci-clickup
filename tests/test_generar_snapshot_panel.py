@@ -50,6 +50,20 @@ def test_checklist_criterios_no_checklist_returns_empty_list():
     assert checklist_criterios({}) == []
 
 
+def test_checklist_criterios_preserves_decimal_evidencia():
+    task = {
+        "checklists": [
+            {"name": "CRITERIOS", "items": [
+                {"name": "Incumplimiento de procedimiento — Evidencia: 27,52 kg", "resolved": True},
+            ]}
+        ]
+    }
+    result = checklist_criterios(task)
+    assert result == [
+        {"criterio": "Incumplimiento de procedimiento", "resuelto": True, "evidencia": 27.52},
+    ]
+
+
 def _tarea_fixture():
     return {
         "id": "86e23vp5v",

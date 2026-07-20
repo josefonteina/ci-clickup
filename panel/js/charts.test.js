@@ -2,7 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
+  formatEvidencia,
 } from "./charts.js";
+
+test("formatEvidencia: entero se muestra tal cual, sin decimales", () => {
+  assert.equal(formatEvidencia(5400), "5400");
+});
+
+test("formatEvidencia: decimal se muestra con coma (formato paraguayo), no con punto", () => {
+  assert.equal(formatEvidencia(27.52), "27,52");
+});
+
+test("formatEvidencia: null/undefined se muestran vacios", () => {
+  assert.equal(formatEvidencia(null), "");
+  assert.equal(formatEvidencia(undefined), "");
+});
 
 test("anchoBarraPct: null se trata como 0", () => {
   assert.equal(anchoBarraPct(null), 0);

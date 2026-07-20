@@ -47,16 +47,20 @@ export function frecuenciasParaVentana(ventana) {
   return VENTANA_FRECUENCIAS[ventana];
 }
 
-export function filtrarInstanciasParaVentana(instances, { ventana, anio, mes }) {
-  const frecuencias = new Set(frecuenciasParaVentana(ventana));
+export function filtrarInstanciasPorFecha(instances, { ventana, anio, mes }) {
   return instances.filter((inst) => {
-    if (!frecuencias.has(inst.frecuencia)) return false;
     if (!inst.start_date) return false;
     const start = new Date(inst.start_date);
     if (start.getUTCFullYear() !== anio) return false;
     if (ventana === "mes" && start.getUTCMonth() + 1 !== mes) return false;
     return true;
   });
+}
+
+export function filtrarInstanciasParaVentana(instances, { ventana, anio, mes }) {
+  const frecuencias = new Set(frecuenciasParaVentana(ventana));
+  return filtrarInstanciasPorFecha(instances, { ventana, anio, mes })
+    .filter((inst) => frecuencias.has(inst.frecuencia));
 }
 
 export function estadoBajaFrecuencia(instance, now = new Date()) {

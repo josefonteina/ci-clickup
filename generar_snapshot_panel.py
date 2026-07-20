@@ -45,6 +45,16 @@ def _is_current_year(task: dict, año: int) -> bool:
     return dt.year == año
 
 
+def _evidencia_a_numero(evidencia: str | None):
+    """Convierte el string ya normalizado por parse_checklist_item (coma como
+    separador decimal, ej. "27,52") a int si es un entero, o float si tiene
+    parte decimal — preserva el decimal en vez de aplastarlo a un entero."""
+    if not evidencia:
+        return None
+    valor = float(evidencia.replace(",", "."))
+    return int(valor) if valor.is_integer() else valor
+
+
 def checklist_criterios(task: dict) -> list:
     """Todos los items del checklist CRITERIOS (resueltos o no) — a
     diferencia de exportar_tareas.py, que solo exporta los resueltos, acá
@@ -63,7 +73,7 @@ def checklist_criterios(task: dict) -> list:
         result.append({
             "criterio": criterio,
             "resuelto": bool(item.get("resolved")),
-            "evidencia": int(evidencia) if evidencia else None,
+            "evidencia": _evidencia_a_numero(evidencia),
         })
     return result
 

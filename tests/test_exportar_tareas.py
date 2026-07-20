@@ -201,6 +201,20 @@ def test_parse_checklist_item_negative_evidencia_becomes_absolute():
     assert parse_checklist_item("Faltante — Evidencia: -923.616") == ("Faltante", "923616")
 
 
+def test_parse_checklist_item_strips_letters_and_units_but_keeps_decimal():
+    assert parse_checklist_item("Incumplimiento de procedimiento — Evidencia: 27,52 kg") == (
+        "Incumplimiento de procedimiento", "27,52",
+    )
+
+
+def test_parse_checklist_item_no_digits_in_evidencia_returns_none():
+    assert parse_checklist_item("Sobrante — Evidencia: kg") == ("Sobrante", None)
+
+
+def test_parse_checklist_item_thousands_and_decimal_combined():
+    assert parse_checklist_item("Faltante — Evidencia: 1.234,56 kg") == ("Faltante", "1234,56")
+
+
 def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_subtasks(monkeypatch, tmp_path):
     from unittest.mock import patch, MagicMock
     import exportar_tareas

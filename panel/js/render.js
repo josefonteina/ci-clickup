@@ -1,9 +1,9 @@
 import {
-  filtrarInstanciasParaVentana, calcularCumplimiento, agruparYCalcular,
+  filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
   atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
@@ -180,7 +180,10 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
 }
 
 export function renderAnomalias(container, instances, { ventana, anio, mes, filtro, orden, busqueda }) {
-  const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+  // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
+  // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
+  // quedan invisibles en todo el panel.
+  const filtradas = filtrarInstanciasPorFecha(instances, { ventana, anio, mes });
   let anomalias = anomaliasDe(filtradas);
 
   const porArea = rankingAnomalias(anomalias, "area");
@@ -236,7 +239,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
           <tr>
             <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
             <td>${escapeHtml(a.responsable ?? "")}</td>
-            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${a.evidencia ?? ""}</td><td>${escapeHtml(a.comentario ?? "")}</td>
+            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td><td>${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`}
   `;

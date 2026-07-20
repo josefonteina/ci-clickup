@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -100,6 +100,24 @@ test("filtrarInstanciasParaVentana: ventana anio incluye todo el año sin filtra
 test("filtrarInstanciasParaVentana: instancia sin start_date se excluye", () => {
   const result = filtrarInstanciasParaVentana(
     [{ frecuencia: "Diario", start_date: null }], { ventana: "mes", anio: 2026, mes: 7 },
+  );
+  assert.equal(result.length, 0);
+});
+
+test("filtrarInstanciasPorFecha: filtra solo por año/mes, sin excluir ninguna frecuencia (S/necesidad incluida)", () => {
+  const instances = [
+    { frecuencia: "S/necesidad", start_date: "2026-07-20T00:00:00Z" },
+    { frecuencia: "S/necesidad", start_date: "2026-06-20T00:00:00Z" },   // otro mes
+    { frecuencia: "Diario", start_date: "2026-07-15T00:00:00Z" },
+  ];
+  const result = filtrarInstanciasPorFecha(instances, { ventana: "mes", anio: 2026, mes: 7 });
+  assert.equal(result.length, 2);
+  assert.ok(result.some((i) => i.frecuencia === "S/necesidad"));
+});
+
+test("filtrarInstanciasPorFecha: instancia sin start_date se excluye", () => {
+  const result = filtrarInstanciasPorFecha(
+    [{ frecuencia: "S/necesidad", start_date: null }], { ventana: "mes", anio: 2026, mes: 7 },
   );
   assert.equal(result.length, 0);
 });

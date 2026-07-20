@@ -14,10 +14,26 @@ from datetime import datetime, timedelta, timezone
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
+def _normalizar_evidencia(crudo: str) -> str:
+    """Limpia el sufijo de evidencia a formato numérico paraguayo (punto = miles,
+    coma = decimal), descartando letras/unidades/espacios que un auditor haya
+    cargado por error (ej. "27,52 kg" -> "27,52", no "2752")."""
+    limpio = re.sub(r"[^0-9,.-]", "", crudo).lstrip("-")
+    if "," in limpio:
+        entero, _, decimal = limpio.rpartition(",")
+        return f"{entero.replace('.', '')},{decimal}"
+    return limpio.replace(".", "")
+
+
 def parse_checklist_item(item_name: str) -> tuple:
-    m = re.match(r"^(.*) — Evidencia: (-?[\d.]+)$", item_name)
+    # Evidencia es siempre numérica, pero un auditor puede cargar texto libre
+    # (unidades, espacios, etc.) en vez de un entero limpio — se conserva el
+    # número (incluido su decimal si lo tiene) y se descarta el resto, en vez
+    # de dejar todo el sufijo sin parsear como si fuera parte del criterio.
+    m = re.match(r"^(.*) — Evidencia: (.+)$", item_name)
     if m:
-        return m.group(1), m.group(2).replace("-", "").replace(".", "")
+        evidencia = _normalizar_evidencia(m.group(2))
+        return m.group(1), evidencia or None
     return item_name, None
 
 
