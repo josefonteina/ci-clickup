@@ -1,7 +1,7 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
-  atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual,
+  atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual, desglosePorSucursal,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -82,7 +82,33 @@ function aplicarFiltroActivo(rows, filtro, tabEsperado) {
 
 const NOMBRES_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
-export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda }) {
+function filaDetalleSucursalHTML(s) {
+  return `
+    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}">
+      <td></td>
+      <td colspan="3">↳ ${escapeHtml(s.sucursal)} · ${escapeHtml(s.frecuencia)}</td>
+      <td>${s.esperadas}</td><td>${s.cumplidas}</td>
+      <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
+      <td>${s.atrasoPromedioDias === null ? "—" : s.atrasoPromedioDias + " d"}</td>
+    </tr>`;
+}
+
+function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido) {
+  const expandida = desgloseExpandido.has(c.cod);
+  const filaPrincipal = `
+    <tr class="fila-${clasificar(c.porcentaje)} fila-codigo" data-toggle-expandir data-cod="${c.cod}" role="button" tabindex="0" aria-expanded="${expandida}">
+      <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
+      <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
+      <td>${c.esperadas}</td><td>${c.cumplidas}</td>
+      <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+      <td>${c.atrasoPromedioDias === null ? "—" : c.atrasoPromedioDias + " d"}</td>
+    </tr>`;
+  if (!expandida) return filaPrincipal;
+  const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
+  return filaPrincipal + sucursales.map(filaDetalleSucursalHTML).join("");
+}
+
+export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set() }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
 
   const instanciasParaGrafico = agruparPor === "responsable"
@@ -93,7 +119,6 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
 
   const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
-  const frecuenciaDe = (cod) => filtradas.find((i) => i.cod === cod)?.frecuencia ?? "";
 
   const filtroEsClasificacion = filtro && filtro.tab === "desglose" && filtro.campo === "clasificacion";
   const instanciasParaTabla = (filtro && filtro.tab === "desglose" && !filtroEsClasificacion)
@@ -104,7 +129,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
     : filtradas;
 
   let porCodigo = agruparYCalcular(instanciasParaTabla, "cod")
-    .map((c) => ({ ...c, nombre: nombreDe(c.cod), area: areaDe(c.cod), frecuencia: frecuenciaDe(c.cod) }));
+    .map((c) => ({ ...c, nombre: nombreDe(c.cod), area: areaDe(c.cod) }));
 
   if (filtroEsClasificacion) {
     porCodigo = porCodigo.filter((r) => clasificar(r.porcentaje) === filtro.valor);
@@ -159,22 +184,16 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
     <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
     ${porCodigo.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
+        <th></th>
         ${encabezadoOrdenable("cod", "Código", orden)}
         ${encabezadoOrdenable("nombre", "Nombre", orden)}
         ${encabezadoOrdenable("area", "Área", orden)}
-        ${encabezadoOrdenable("frecuencia", "Frecuencia", orden)}
         ${encabezadoOrdenable("esperadas", "Esperadas", orden)}
         ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
         ${encabezadoOrdenable("porcentaje", "%", orden)}
         ${encabezadoOrdenable("atrasoPromedioDias", "Días de atraso", orden)}
       </tr></thead><tbody>
-        ${porCodigo.map((c) => `
-          <tr class="fila-${clasificar(c.porcentaje)}">
-            <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td><td>${escapeHtml(c.frecuencia)}</td>
-            <td>${c.esperadas}</td><td>${c.cumplidas}</td>
-            <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
-            <td>${c.atrasoPromedioDias === null ? "—" : c.atrasoPromedioDias + " d"}</td>
-          </tr>`).join("")}
+        ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido)).join("")}
       </tbody></table></div>`}
   `;
 }
