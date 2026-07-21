@@ -92,7 +92,7 @@ def _tarea_fixture():
 
 
 def _excel_lookup_fixture():
-    return {("APOLO IMPORT SA", 12): {"area": "TESORERÍA", "frecuencia": "Diario"}}
+    return {("APOLO IMPORT SA", 12): {"tipo": "Preventivo", "area": "TESORERÍA", "frecuencia": "Diario"}}
 
 
 def test_instance_to_dict_extracts_all_fields():
@@ -105,6 +105,7 @@ def test_instance_to_dict_extracts_all_fields():
     assert row["sector_lista"] == "Tarea 12: Arqueo de caja"
     assert row["cod"] == 12
     assert row["nombre"] == "Arqueo de caja"
+    assert row["tipo"] == "Preventivo"
     assert row["area"] == "TESORERÍA"
     assert row["frecuencia"] == "Diario"
     assert row["periodo"] == "2026-07-15"
@@ -125,6 +126,7 @@ def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
         _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
         container_name="Tarea 12: Arqueo de caja", excel_lookup={},
     )
+    assert row["tipo"] == ""
     assert row["area"] == ""
     assert row["frecuencia"] == ""
 
@@ -155,6 +157,42 @@ def test_instance_to_dict_responsable_joins_multiple_emails():
         container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
     )
     assert row["responsable"] == "auditor1@apolo.com.py, auditor2@apolo.com.py"
+
+
+def test_instance_to_dict_includes_comentario_custom_field():
+    tarea = _tarea_fixture()
+    tarea["custom_fields"].append({"name": "6 COMENTARIOS", "value": "Revisar la próxima semana"})
+    row = instance_to_dict(
+        tarea, empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["comentario"] == "Revisar la próxima semana"
+
+
+def test_instance_to_dict_comentario_empty_string_when_field_absent():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["comentario"] == ""
+
+
+def test_instance_to_dict_includes_date_updated():
+    tarea = _tarea_fixture()
+    tarea["date_updated"] = "1784100000000"
+    row = instance_to_dict(
+        tarea, empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["date_updated"] == _epoch_ms_to_iso("1784100000000")
+
+
+def test_instance_to_dict_date_updated_none_when_absent():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["date_updated"] is None
 
 
 def _mock_client_basico():

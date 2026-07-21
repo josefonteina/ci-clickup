@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
-from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name
+from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value
 from renovar_tareas import CLICKUP_SPACE_NAME
 
 
@@ -81,8 +81,8 @@ def checklist_criterios(task: dict) -> list:
 def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: str,
                       excel_lookup: dict) -> dict:
     """Convierte una instancia de tarea (período) a un diccionario de fila
-    para el snapshot del panel. Reusa parse_task_name y _dropdown_option_name
-    de exportar_tareas."""
+    para el snapshot del panel. Reusa parse_task_name, _dropdown_option_name
+    y _custom_field_value de exportar_tareas."""
     cod, nombre, periodo = parse_task_name(task["name"])
     excel_def = excel_lookup.get((empresa, int(cod)), {})
     resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
@@ -92,6 +92,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "sector_lista": container_name,
         "cod": int(cod),
         "nombre": nombre,
+        "tipo": excel_def.get("tipo", ""),
         "area": excel_def.get("area", ""),
         "frecuencia": excel_def.get("frecuencia", ""),
         "periodo": periodo,
@@ -99,7 +100,9 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "due_date": _epoch_ms_to_iso(task.get("due_date")),
         "status_type": task.get("status", {}).get("type", ""),
         "date_closed": _epoch_ms_to_iso(task.get("date_closed")),
+        "date_updated": _epoch_ms_to_iso(task.get("date_updated")),
         "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
+        "comentario": _custom_field_value(task, "6 COMENTARIOS"),
         "responsable": ", ".join(a["email"] for a in task.get("assignees", []) if a.get("email")),
         "criterios": checklist_criterios(task),
     }
