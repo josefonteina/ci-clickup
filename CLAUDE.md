@@ -198,7 +198,7 @@ Vercel (proyecto con Root Directory = panel/)
 ```
 
 - **Autenticación:** una sola contraseña compartida para todo el equipo (gerencia + auditores ven el panel completo, sin filtrado por rol). Sesión vía cookie HMAC-firmada (`panel/api/_auth.py`), con rate-limit de intentos fallidos guardado en Upstash.
-- **Fórmulas de cumplimiento** (implementadas en `panel/js/metrics.js`, no en Python): una instancia "cuenta" cuando ya cerró o ya venció su `due_date`; "cumple" si está cerrada (a tiempo o tarde, cuenta igual). Trimestral/Semestral/Anual solo entran al % en la ventana "Año completo"; S/necesidad nunca entra al %, vive siempre en el panel de baja frecuencia aparte.
+- **Fórmulas de cumplimiento** (implementadas en `panel/js/metrics.js`, no en Python): una instancia "cuenta" cuando ya cerró o ya venció su `due_date`; "cumple" si está cerrada (a tiempo o tarde, cuenta igual). Trimestral/Semestral/Anual solo entran al % en la ventana "Año completo"; S/necesidad nunca entra al %, y desde 2026-07-21 tampoco aparece en la sección de baja frecuencia del Resumen (antes sí aparecía ahí); solo sigue siendo visible en la pestaña Anomalías si tiene una anomalía cargada, vía `filtrarInstanciasPorFecha` (que no filtra por frecuencia).
 - **Variables de entorno nuevas** (además de las de `.env` de arriba):
 
 | Dónde | Variable | Uso |
