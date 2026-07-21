@@ -14,6 +14,7 @@ const state = {
   desgloseOrden: null,
   desgloseBusqueda: "",
   desgloseExpandido: new Set(),
+  periodosExpandido: new Set(),
   anomaliasOrden: null,
   anomaliasBusqueda: "",
 };
@@ -87,6 +88,7 @@ function rerender() {
     agruparPor: state.agruparPor, filtro: state.filtro,
     orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
     desgloseExpandido: state.desgloseExpandido,
+    periodosExpandido: state.periodosExpandido,
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
@@ -162,6 +164,15 @@ function wireFiltros() {
       const cod = Number(expandirEl.dataset.cod);
       if (state.desgloseExpandido.has(cod)) state.desgloseExpandido.delete(cod);
       else state.desgloseExpandido.add(cod);
+      rerender();
+      return;
+    }
+
+    const expandirPeriodoEl = e.target.closest("[data-toggle-expandir-periodo]");
+    if (expandirPeriodoEl) {
+      const clave = `${expandirPeriodoEl.dataset.cod}::${expandirPeriodoEl.dataset.sucursal}`;
+      if (state.periodosExpandido.has(clave)) state.periodosExpandido.delete(clave);
+      else state.periodosExpandido.add(clave);
       rerender();
       return;
     }
