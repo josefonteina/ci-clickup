@@ -13,6 +13,7 @@ const state = {
   agruparPor: "area",
   desgloseOrden: null,
   desgloseBusqueda: "",
+  desgloseExpandido: new Set(),
   anomaliasOrden: null,
   anomaliasBusqueda: "",
 };
@@ -85,6 +86,7 @@ function rerender() {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     agruparPor: state.agruparPor, filtro: state.filtro,
     orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
+    desgloseExpandido: state.desgloseExpandido,
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
@@ -151,6 +153,15 @@ function wireFiltros() {
     const agruparEl = e.target.closest("[data-agrupar-por]");
     if (agruparEl) {
       state.agruparPor = agruparEl.dataset.agruparPor;
+      rerender();
+      return;
+    }
+
+    const expandirEl = e.target.closest("[data-toggle-expandir]");
+    if (expandirEl) {
+      const cod = Number(expandirEl.dataset.cod);
+      if (state.desgloseExpandido.has(cod)) state.desgloseExpandido.delete(cod);
+      else state.desgloseExpandido.add(cod);
       rerender();
       return;
     }
