@@ -1,7 +1,7 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
-  atrasoAgregado, tendenciaMensual, desglosePorSucursal,
+  atrasoAgregado, tendenciaMensual, desglosePorSucursal, periodosDeSucursal,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -82,18 +82,47 @@ function aplicarFiltroActivo(rows, filtro, tabEsperado) {
 
 const NOMBRES_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
-function filaDetalleSucursalHTML(s) {
-  const atraso = s.atrasoPromedioDias === null ? "" : ` · ${s.atrasoPromedioDias} d de atraso`;
+const ETIQUETAS_ESTADO_PERIODO = {
+  cumplida_a_tiempo: "Cumplida a tiempo",
+  cumplida_tarde: "Cumplida tarde",
+  vencida_abierta: "Vencida, sin cerrar",
+  en_plazo: "En plazo",
+};
+
+function filaPeriodoHTML(p) {
+  const atraso = p.diasAtraso === null ? "" : ` (${p.diasAtraso} d de atraso)`;
+  return `<div class="periodo-item badge-${p.estado}">${escapeHtml(p.periodo)} — ${ETIQUETAS_ESTADO_PERIODO[p.estado]}${atraso}</div>`;
+}
+
+function filaPeriodosHTML(periodos) {
   return `
-    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}">
+    <tr class="fila-periodos">
       <td></td>
+      <td colspan="6">
+        <div class="periodos-scroll">
+          ${periodos.map(filaPeriodoHTML).join("")}
+        </div>
+      </td>
+    </tr>`;
+}
+
+function filaDetalleSucursalHTML(s, cod, periodosExpandido, instanciasParaTabla) {
+  const atraso = s.atrasoPromedioDias === null ? "" : ` · ${s.atrasoPromedioDias} d de atraso`;
+  const clave = `${cod}::${s.sucursal}`;
+  const expandida = periodosExpandido.has(clave);
+  const filaSucursal = `
+    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" role="button" tabindex="0" aria-expanded="${expandida}">
+      <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
       <td colspan="3">↳ ${escapeHtml(s.sucursal)} · ${escapeHtml(s.frecuencia)}${atraso}</td>
       <td>${s.esperadas}</td><td>${s.cumplidas}</td>
       <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
     </tr>`;
+  if (!expandida) return filaSucursal;
+  const periodos = periodosDeSucursal(instanciasParaTabla, cod, s.sucursal);
+  return filaSucursal + filaPeriodosHTML(periodos);
 }
 
-function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido) {
+function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido) {
   const expandida = desgloseExpandido.has(c.cod);
   const filaPrincipal = `
     <tr class="fila-${clasificar(c.porcentaje)} fila-codigo" data-toggle-expandir data-cod="${c.cod}" role="button" tabindex="0" aria-expanded="${expandida}">
@@ -104,10 +133,10 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido) {
     </tr>`;
   if (!expandida) return filaPrincipal;
   const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
-  return filaPrincipal + sucursales.map(filaDetalleSucursalHTML).join("");
+  return filaPrincipal + sucursales.map((s) => filaDetalleSucursalHTML(s, c.cod, periodosExpandido, instanciasParaTabla)).join("");
 }
 
-export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set() }) {
+export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
 
   const instanciasParaGrafico = agruparPor === "responsable"
@@ -188,7 +217,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
         ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
         ${encabezadoOrdenable("porcentaje", "%", orden)}
       </tr></thead><tbody>
-        ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido)).join("")}
+        ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido)).join("")}
       </tbody></table></div>`}
   `;
 }

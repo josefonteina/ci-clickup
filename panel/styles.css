@@ -65,6 +65,9 @@ button, input, select { font-family: inherit; font-size: 1rem; }
 .badge-medio, .badge-en_plazo { color: var(--color-medio); }
 .badge-bajo, .badge-vencida { color: var(--color-bajo); }
 .badge-sin_datos { color: var(--color-sin-datos); }
+.badge-cumplida_a_tiempo { color: var(--color-alto); }
+.badge-cumplida_tarde { color: var(--color-medio); }
+.badge-vencida_abierta { color: var(--color-bajo); }
 
 .fila-alto { border-left: 3px solid var(--color-alto); }
 .fila-medio { border-left: 3px solid var(--color-medio); }
@@ -206,6 +209,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .fila-codigo:hover { background: var(--color-bg); }
 .celda-expandir { width: 24px; text-align: center; color: var(--color-texto-secundario); }
 .fila-detalle-sucursal { background: var(--color-bg); color: var(--color-texto-secundario); font-size: 0.9rem; }
+.fila-detalle-sucursal { cursor: pointer; }
+.fila-detalle-sucursal:hover { background: var(--color-bg-card); }
+.fila-periodos td { background: var(--color-bg); padding: 6px 10px; }
+.periodos-scroll { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.periodo-item { font-size: 0.85rem; }
 
 #desglose-buscador, #anomalias-buscador {
   padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
