@@ -199,9 +199,9 @@ test("diasAtraso: sin due_date devuelve null (caso S/necesidad)", () => {
   assert.equal(diasAtraso({ due_date: null, date_closed: null }, NOW), null);
 });
 
-test("diasAtraso: cerrada antes o en la fecha limite da 0", () => {
+test("diasAtraso: cerrada antes o en la fecha limite da null (no es atraso)", () => {
   const inst = { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-09T00:00:00Z" };
-  assert.equal(diasAtraso(inst, NOW), 0);
+  assert.equal(diasAtraso(inst, NOW), null);
 });
 
 test("diasAtraso: cerrada despues de la fecha limite cuenta los dias de atraso", () => {
@@ -214,9 +214,15 @@ test("diasAtraso: abierta y vencida cuenta el atraso contra 'now'", () => {
   assert.equal(diasAtraso(inst, NOW), 6);
 });
 
-test("diasAtraso: abierta y no vencida da 0", () => {
+test("diasAtraso: abierta y no vencida da null (no es atraso)", () => {
   const inst = { due_date: "2026-07-20T00:00:00Z", date_closed: null };
-  assert.equal(diasAtraso(inst, NOW), 0);
+  assert.equal(diasAtraso(inst, NOW), null);
+});
+
+test("diasAtraso: vencida hace menos de 24hs ya cuenta como atraso (minimo 1 dia)", () => {
+  const inst = { due_date: "2026-07-15T23:59:59Z", date_closed: null };
+  // NOW = 2026-07-16T00:00:00Z -> vencida hace apenas 1 segundo
+  assert.equal(diasAtraso(inst, NOW), 1);
 });
 
 test("atrasoAgregado: promedia solo las instancias con atraso mayor a 0", () => {
@@ -231,6 +237,13 @@ test("atrasoAgregado: promedia solo las instancias con atraso mayor a 0", () => 
 test("atrasoAgregado: sin instancias con atraso devuelve promedioDias null", () => {
   const instances = [{ due_date: "2026-07-20T00:00:00Z", date_closed: null }];
   assert.deepEqual(atrasoAgregado(instances, NOW), { cantidad: 0, promedioDias: null });
+});
+
+test("atrasoAgregado: cuenta instancias vencidas hace menos de 24hs, no solo dias completos", () => {
+  const instances = [
+    { due_date: "2026-07-15T23:59:59Z", date_closed: null },   // vencida hace 1 segundo
+  ];
+  assert.deepEqual(atrasoAgregado(instances, NOW), { cantidad: 1, promedioDias: 1 });
 });
 
 test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {

@@ -125,12 +125,13 @@ export function diasAtraso(instance, now = new Date()) {
   if (!instance.due_date) return null;
   const due = new Date(instance.due_date);
   const referencia = instance.date_closed ? new Date(instance.date_closed) : now;
-  const dias = Math.floor((referencia.getTime() - due.getTime()) / 86400000);
-  return Math.max(0, dias);
+  const ms = referencia.getTime() - due.getTime();
+  if (ms <= 0) return null;
+  return Math.ceil(ms / 86400000);
 }
 
 export function atrasoAgregado(instances, now = new Date()) {
-  const atrasos = instances.map((i) => diasAtraso(i, now)).filter((d) => d !== null && d > 0);
+  const atrasos = instances.map((i) => diasAtraso(i, now)).filter((d) => d !== null);
   return {
     cantidad: atrasos.length,
     promedioDias: atrasos.length === 0 ? null : Math.round(atrasos.reduce((a, b) => a + b, 0) / atrasos.length),
