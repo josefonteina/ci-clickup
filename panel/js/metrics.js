@@ -150,6 +150,23 @@ export function agruparYCalcularAtraso(instances, campo, now = new Date()) {
   }));
 }
 
+export function desglosePorSucursal(instances, cod, now = new Date()) {
+  const delCod = instances.filter((i) => i.cod === cod);
+  const porSucursal = agruparYCalcular(delCod, "sucursal", now);
+  const atrasoPorSucursal = new Map(
+    agruparYCalcularAtraso(delCod, "sucursal", now).map((a) => [a.sucursal, a])
+  );
+  const frecuenciaDe = (sucursal) => delCod.find((i) => i.sucursal === sucursal)?.frecuencia ?? "";
+
+  return porSucursal
+    .map((s) => ({
+      ...s,
+      frecuencia: frecuenciaDe(s.sucursal),
+      atrasoPromedioDias: atrasoPorSucursal.get(s.sucursal)?.promedioDias ?? null,
+    }))
+    .sort((a, b) => a.sucursal.localeCompare(b.sucursal));
+}
+
 export function tendenciaMensual(instances, now = new Date()) {
   const meses = Array.from({ length: 12 }, (_, i) => i + 1);
   return meses.map((mes) => {

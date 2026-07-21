@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -242,6 +242,32 @@ test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {
   const result = agruparYCalcularAtraso(instances, "sucursal", NOW);
   assert.deepEqual(result.find((r) => r.sucursal === "CDE"), { sucursal: "CDE", cantidad: 1, promedioDias: 6 });
   assert.deepEqual(result.find((r) => r.sucursal === "MATRIZ"), { sucursal: "MATRIZ", cantidad: 1, promedioDias: 10 });
+});
+
+test("desglosePorSucursal: agrupa las instancias de un código por sucursal, con su propia frecuencia y atraso", () => {
+  const instances = [
+    { cod: 115, sucursal: "MATRIZ", frecuencia: "Mensual", status_type: "closed", date_closed: "2026-07-05T00:00:00Z", due_date: "2026-07-10T00:00:00Z" },
+    { cod: 115, sucursal: "CDE", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-10T00:00:00Z" },
+    { cod: 999, sucursal: "MATRIZ", frecuencia: "Semanal", status_type: "open", date_closed: null, due_date: "2026-07-20T00:00:00Z" }, // otro codigo, se excluye
+  ];
+  const result = desglosePorSucursal(instances, 115, NOW);
+  assert.deepEqual(result, [
+    { sucursal: "CDE", esperadas: 1, cumplidas: 0, porcentaje: 0, frecuencia: "Diario", atrasoPromedioDias: 6 },
+    { sucursal: "MATRIZ", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "Mensual", atrasoPromedioDias: null },
+  ]);
+});
+
+test("desglosePorSucursal: ordena alfabéticamente por sucursal, no por porcentaje", () => {
+  const instances = [
+    { cod: 1, sucursal: "VILLA ELISA", frecuencia: "Diario", status_type: "closed", date_closed: "2026-07-01T00:00:00Z", due_date: "2026-07-01T23:59:00Z" },
+    { cod: 1, sucursal: "CDE", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-01T00:00:00Z" },
+  ];
+  const result = desglosePorSucursal(instances, 1, NOW);
+  // CDE (0%) queda antes que VILLA ELISA (100%): si estuviera ordenado por %
+  // desc, el orden sería el inverso. Confirma que el criterio es alfabético.
+  assert.deepEqual(result.map((r) => r.sucursal), ["CDE", "VILLA ELISA"]);
+  assert.equal(result[0].porcentaje, 0);
+  assert.equal(result[1].porcentaje, 100);
 });
 
 test("tendenciaMensual: agrupa por mes de start_date, siempre devuelve 12 meses", () => {
