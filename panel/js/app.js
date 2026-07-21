@@ -1,5 +1,6 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
+import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 
 const state = {
   snapshot: null,
@@ -63,6 +64,10 @@ function mostrarUltimaActualizacion(generatedAt) {
   el.innerHTML = `<span class="punto-estado punto-${estado}"></span> Última actualización: hace ${minutos} min`;
 }
 
+function descargarReporteCsv() {
+  descargarCsv(nombreArchivoReporte(), instanciasACsv(state.snapshot.instances));
+}
+
 function instanciasFiltradas() {
   return state.snapshot.instances.filter((i) => {
     if (state.empresa !== "todas" && i.empresa !== state.empresa) return false;
@@ -118,6 +123,7 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
+  document.getElementById("btn-descargar-csv").addEventListener("click", descargarReporteCsv);
   const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda" };
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden" };
 
@@ -187,6 +193,7 @@ async function iniciarDashboard() {
   document.getElementById("main-skeleton").hidden = false;
   document.getElementById("main-contenido").hidden = true;
   state.snapshot = await cargarSnapshot();
+  document.getElementById("btn-descargar-csv").disabled = false;
   document.getElementById("main-skeleton").hidden = true;
   document.getElementById("main-contenido").hidden = false;
   if (!dashboardInitialized) {
