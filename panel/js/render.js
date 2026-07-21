@@ -1,7 +1,7 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
-  atrasoAgregado, agruparYCalcularAtraso, tendenciaMensual, desglosePorSucursal,
+  atrasoAgregado, tendenciaMensual, desglosePorSucursal,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -83,13 +83,13 @@ function aplicarFiltroActivo(rows, filtro, tabEsperado) {
 const NOMBRES_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 function filaDetalleSucursalHTML(s) {
+  const atraso = s.atrasoPromedioDias === null ? "" : ` · ${s.atrasoPromedioDias} d de atraso`;
   return `
     <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}">
       <td></td>
-      <td colspan="3">↳ ${escapeHtml(s.sucursal)} · ${escapeHtml(s.frecuencia)}</td>
+      <td colspan="3">↳ ${escapeHtml(s.sucursal)} · ${escapeHtml(s.frecuencia)}${atraso}</td>
       <td>${s.esperadas}</td><td>${s.cumplidas}</td>
       <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
-      <td>${s.atrasoPromedioDias === null ? "—" : s.atrasoPromedioDias + " d"}</td>
     </tr>`;
 }
 
@@ -101,7 +101,6 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido) {
       <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
       <td>${c.esperadas}</td><td>${c.cumplidas}</td>
       <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
-      <td>${c.atrasoPromedioDias === null ? "—" : c.atrasoPromedioDias + " d"}</td>
     </tr>`;
   if (!expandida) return filaPrincipal;
   const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
@@ -134,9 +133,6 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
   if (filtroEsClasificacion) {
     porCodigo = porCodigo.filter((r) => clasificar(r.porcentaje) === filtro.valor);
   }
-
-  const atrasoPorCod = new Map(agruparYCalcularAtraso(instanciasParaTabla, "cod").map((a) => [a.cod, a]));
-  porCodigo = porCodigo.map((c) => ({ ...c, atrasoPromedioDias: atrasoPorCod.get(c.cod)?.promedioDias ?? null }));
 
   if (busqueda) {
     const q = busqueda.toLowerCase();
@@ -191,7 +187,6 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
         ${encabezadoOrdenable("esperadas", "Esperadas", orden)}
         ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
         ${encabezadoOrdenable("porcentaje", "%", orden)}
-        ${encabezadoOrdenable("atrasoPromedioDias", "Días de atraso", orden)}
       </tr></thead><tbody>
         ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido)).join("")}
       </tbody></table></div>`}
