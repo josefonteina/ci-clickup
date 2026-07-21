@@ -283,12 +283,15 @@ def test_run_bajo_demanda_crea_primera_instancia_si_no_hay_ninguna():
     assert kwargs["start_ms"] == int(datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
 
-def test_run_bajo_demanda_no_crea_si_hay_instancia_abierta():
+def test_run_bajo_demanda_reemplaza_instancia_abierta_no_ejecutada():
+    """Una instancia abierta de un dia anterior (no ejecutada) no debe acumularse:
+    se elimina y se crea la de hoy en su lugar."""
     t = _tarea_bajo_demanda()
     base_name = f"Tarea {t['cod']}: {t['nombre']}"
     now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
     client = MagicMock()
-    container_tasks = [{"name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
+    client.create_task.return_value = "task_789"
+    container_tasks = [{"id": "task_old", "name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
 
     _run_bajo_demanda(
         t, t["empresa"], base_name, container_tasks=container_tasks,
@@ -299,7 +302,9 @@ def test_run_bajo_demanda_no_crea_si_hay_instancia_abierta():
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
     )
 
-    client.create_task.assert_not_called()
+    client.delete_task.assert_called_once_with("task_old")
+    client.create_task.assert_called_once()
+    assert client.create_task.call_args.kwargs["name"] == f"{base_name} - 2026-07-02"
 
 
 def test_run_bajo_demanda_crea_siguiente_si_todas_cerradas():
@@ -321,6 +326,7 @@ def test_run_bajo_demanda_crea_siguiente_si_todas_cerradas():
 
     client.create_task.assert_called_once()
     assert client.create_task.call_args.kwargs["name"] == f"{base_name} - 2026-07-02"
+    client.delete_task.assert_not_called()
 
 
 def test_run_bajo_demanda_no_duplica_mismo_dia():
@@ -340,6 +346,7 @@ def test_run_bajo_demanda_no_duplica_mismo_dia():
     )
 
     client.create_task.assert_not_called()
+    client.delete_task.assert_not_called()
 
 
 def test_run_creates_subtask_scoped_to_its_own_container_not_siblings():

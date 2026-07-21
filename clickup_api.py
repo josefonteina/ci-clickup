@@ -201,6 +201,9 @@ class ClickUpClient:
         r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
         r.raise_for_status()
 
+    def delete_task(self, task_id: str) -> None:
+        self._delete(f"/task/{task_id}")
+
     def _delete(self, path: str) -> None:
         r = self.session.request("DELETE", f"{self.BASE}{path}")
         r.raise_for_status()

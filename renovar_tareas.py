@@ -277,17 +277,21 @@ def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: li
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     print(f"\n[{now_str}] '{base_name}' [S/necesidad]")
 
-    prefix = f"{base_name} - "
-    mis_instancias = [task for task in container_tasks if task["name"].startswith(prefix)]
-    if any(task["status"]["type"] != "closed" for task in mis_instancias):
-        print("  [--] Ya hay una instancia abierta, no se crea otra.")
-        return
-
     hoy = now.strftime("%Y-%m-%d")
     task_name = f"{base_name} - {hoy}"
     if task_name in existing_names:
         print(f"  [--] Ya se creó una instancia hoy ({task_name}).")
         return
+
+    # No se acumulan instancias sin ejecutar: la de un dia anterior que sigue
+    # abierta (no fue cerrada) se elimina y se reemplaza por la de hoy, en vez
+    # de quedar indefinidamente con una fecha vieja.
+    prefix = f"{base_name} - "
+    mis_instancias = [task for task in container_tasks if task["name"].startswith(prefix)]
+    abiertas = [task for task in mis_instancias if task["status"]["type"] != "closed"]
+    for task in abiertas:
+        print(f"  [DELETE] '{task['name']}' no se ejecutó, se reemplaza por la de hoy.")
+        client.delete_task(task["id"])
 
     if assign:
         assignee_ids = [members[e] for e in t["correos"] if e in members]

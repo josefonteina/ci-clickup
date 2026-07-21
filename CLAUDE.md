@@ -153,6 +153,7 @@ Para tareas que el auditor ejecuta según necesidad (sin periodo fijo), la fila 
 - Se mantiene **una sola instancia abierta a la vez**, sin `due_date` (solo `start_date` = fecha de creación).
 - Nombre: `Tarea {cod}: {nombre} - {fecha de creación}` (formato `YYYY-MM-DD`).
 - Cuando el auditor cierra la instancia (`EJECUTADO`), la siguiente corrida diaria de `renovar_tareas.py` (cron 6am, ver sección GitHub Actions) detecta que no queda ninguna abierta y crea la próxima — demora de hasta ~24hs, no es instantáneo (el sistema no tiene webhooks de ClickUp).
+- Si la instancia sigue abierta (no se ejecutó) al llegar la corrida diaria siguiente, **no se acumula**: `_run_bajo_demanda` (`renovar_tareas.py`) elimina esa instancia vieja (`ClickUpClient.delete_task`) y crea una nueva con la fecha de hoy — la tarea "rueda" de fecha en vez de quedar indefinidamente con la fecha original. Antes de este fix (corregido 2026-07-21) una instancia abierta simplemente bloqueaba la creación de una nueva sin eliminarla, dejándola con fecha vieja para siempre.
 - `create_tasks.py --dry-run` no puede predecir esta frecuencia (no toca ClickUp) — solo indica que es a demanda, sin contar periodos.
 
 ## Modelo de períodos (sin recurrencia nativa de ClickUp)
