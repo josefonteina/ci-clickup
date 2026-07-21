@@ -92,7 +92,7 @@ def _tarea_fixture():
 
 
 def _excel_lookup_fixture():
-    return {("APOLO IMPORT SA", 12): {"tipo": "Preventivo", "area": "TESORERÍA", "frecuencia": "Diario"}}
+    return {("APOLO IMPORT SA", 12, "CDE"): {"tipo": "Preventivo", "area": "TESORERÍA", "frecuencia": "Diario"}}
 
 
 def test_instance_to_dict_extracts_all_fields():
@@ -341,7 +341,7 @@ def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
     monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
     monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
 
-    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "area": "TESORERÍA", "frecuencia": "Diario"}]
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
     mock_client = MagicMock()
     mock_client.get_space_by_name.return_value = "space_1"
     mock_client.get_folders.return_value = []
@@ -354,3 +354,52 @@ def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
     mock_client.get_space_by_name.assert_called_once_with("team1", generar_snapshot_panel.CLICKUP_SPACE_NAME)
     mock_publish.assert_called_once()
     assert snapshot["instances"] == []
+
+
+def test_generate_resolves_frecuencia_per_sucursal_not_globally_by_cod(monkeypatch):
+    """Regresión: dos sucursales con el mismo cod pero distinta frecuencia en el
+    Excel no deben pisarse entre sí (bug real detectado en Tarea 138, donde
+    todas las sucursales mostraban 'Diario' aunque algunas eran 'Semanal')."""
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+
+    excel_tasks = [
+        {"empresa": "NEOMARKET SA", "cod": 138, "sucursal": "BOX ABASTO",
+         "tipo": "Preventivo", "area": "CALIDAD", "frecuencia": "Diario"},
+        {"empresa": "NEOMARKET SA", "cod": 138, "sucursal": "LJ JACARANDA",
+         "tipo": "Preventivo", "area": "CALIDAD", "frecuencia": "Semanal"},
+    ]
+
+    def fake_get_all_tasks(list_id, include_subtasks=False):
+        return [
+            {"id": f"cont_{list_id}", "name": "Tarea 138: Control de temperatura", "parent": None},
+            {"id": f"sub_{list_id}", "name": "Tarea 138: Control de temperatura - 2026-07-21",
+             "parent": f"cont_{list_id}", "start_date": "1784592000000"},   # 2026-07-21T00:00:00+00:00
+        ]
+
+    def fake_task_detail(task_id):
+        return {
+            "id": task_id, "name": "Tarea 138: Control de temperatura - 2026-07-21",
+            "status": {"type": "open"}, "start_date": "1784592000000", "due_date": None,
+            "date_closed": None, "custom_fields": [], "checklists": [],
+        }
+
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    mock_client.get_lists.return_value = [
+        {"id": "l1", "name": "BOX ABASTO"},
+        {"id": "l2", "name": "LJ JACARANDA"},
+    ]
+    mock_client.get_all_tasks.side_effect = fake_get_all_tasks
+    mock_client.get_task_detail.side_effect = fake_task_detail
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    por_sucursal = {i["sucursal"]: i["frecuencia"] for i in snapshot["instances"]}
+    assert por_sucursal == {"BOX ABASTO": "Diario", "LJ JACARANDA": "Semanal"}
