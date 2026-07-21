@@ -175,3 +175,23 @@ export function tendenciaMensual(instances, now = new Date()) {
     return { mes, ...calcularCumplimiento(delMes, now) };
   });
 }
+
+export function estadoPeriodo(instance, now = new Date()) {
+  const atraso = diasAtraso(instance, now);
+  if (isCumplida(instance)) {
+    return atraso === null ? "cumplida_a_tiempo" : "cumplida_tarde";
+  }
+  return atraso === null ? "en_plazo" : "vencida_abierta";
+}
+
+export function periodosDeSucursal(instances, cod, sucursal, now = new Date()) {
+  return instances
+    .filter((i) => i.cod === cod && i.sucursal === sucursal)
+    .slice()
+    .sort((a, b) => new Date(b.start_date ?? 0) - new Date(a.start_date ?? 0))
+    .map((i) => ({
+      periodo: i.periodo,
+      estado: estadoPeriodo(i, now),
+      diasAtraso: diasAtraso(i, now),
+    }));
+}
