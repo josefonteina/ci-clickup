@@ -138,7 +138,7 @@ test("estadoBajaFrecuencia: sin due_date (S/necesidad) abierta es en_plazo, nunc
   assert.equal(estadoBajaFrecuencia({ status_type: "open", due_date: null }, NOW), "en_plazo");
 });
 
-test("tareasBajaFrecuencia: ventana mes incluye Trimestral/Semestral/Anual/S-necesidad, toma la instancia mas reciente por codigo", () => {
+test("tareasBajaFrecuencia: ventana mes incluye Trimestral/Semestral/Anual, pero NO S/necesidad ni Diario", () => {
   const instances = [
     { cod: 3, nombre: "Revision anual", frecuencia: "Anual", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
     { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
@@ -146,16 +146,16 @@ test("tareasBajaFrecuencia: ventana mes incluye Trimestral/Semestral/Anual/S-nec
   ];
   const result = tareasBajaFrecuencia(instances, "mes", NOW);
   const cods = result.map((r) => r.cod).sort();
-  assert.deepEqual(cods, [3, 7]);   // la Diaria (cod 12) no aparece: no es de baja frecuencia
+  assert.deepEqual(cods, [3]);   // ni la Diaria (cod 12) ni el Ad-hoc S/necesidad (cod 7) son de baja frecuencia aqui
 });
 
-test("tareasBajaFrecuencia: ventana anio solo deja S/necesidad aparte (Trimestral/Semestral/Anual ya entran al %)", () => {
+test("tareasBajaFrecuencia: ventana anio no incluye ninguna frecuencia (Trimestral/Semestral/Anual ya entran al %, S/necesidad quedo fuera del panel)", () => {
   const instances = [
     { cod: 3, nombre: "Revision anual", frecuencia: "Anual", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
     { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
   ];
   const result = tareasBajaFrecuencia(instances, "anio", NOW);
-  assert.deepEqual(result.map((r) => r.cod), [7]);
+  assert.deepEqual(result, []);
 });
 
 test("anomaliasDe: solo items resueltos y distintos de 'Sin anomalias'", () => {

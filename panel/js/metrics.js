@@ -69,8 +69,8 @@ export function estadoBajaFrecuencia(instance, now = new Date()) {
   return "en_plazo";
 }
 
-const FRECUENCIAS_BAJA_MES = new Set(["Trimestral", "Semestral", "Anual", "S/necesidad"]);
-const FRECUENCIAS_BAJA_ANIO = new Set(["S/necesidad"]);
+const FRECUENCIAS_BAJA_MES = new Set(["Trimestral", "Semestral", "Anual"]);
+const FRECUENCIAS_BAJA_ANIO = new Set();
 
 export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
   const frecuenciasIncluidas = ventana === "anio" ? FRECUENCIAS_BAJA_ANIO : FRECUENCIAS_BAJA_MES;
