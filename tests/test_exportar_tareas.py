@@ -274,3 +274,13 @@ def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_
     assert df.iloc[0]["Empresa"] == "NEOMARKET SA"
     assert df.iloc[0]["Sucursal"] == "BOX SAN JOSE"
     assert df.iloc[0]["Sector/Lista"] == "SALA VENTA"
+
+
+def test_parse_checklist_item_punto_decimal_un_digito():
+    assert parse_checklist_item(
+        "Incumplimiento de procedimiento — Evidencia: 157.2 sobrante venta en neg"
+    ) == ("Incumplimiento de procedimiento", "157,2")
+
+
+def test_parse_checklist_item_punto_decimal_dos_digitos():
+    assert parse_checklist_item("Sobrante — Evidencia: 27.5") == ("Sobrante", "27,5")

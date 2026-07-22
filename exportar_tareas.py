@@ -17,11 +17,19 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 def _normalizar_evidencia(crudo: str) -> str:
     """Limpia el sufijo de evidencia a formato numérico paraguayo (punto = miles,
     coma = decimal), descartando letras/unidades/espacios que un auditor haya
-    cargado por error (ej. "27,52 kg" -> "27,52", no "2752")."""
+    cargado por error (ej. "27,52 kg" -> "27,52", no "2752"). Un punto único
+    sin coma se interpreta como separador de miles solo si le siguen exactamente
+    3 dígitos (ej. "5.400" -> "5400"); si le siguen 1 o 2 dígitos es decimal
+    (ej. "157.2" -> "157,2"), ya que un auditor puede escribir el decimal con
+    punto en vez de coma."""
     limpio = re.sub(r"[^0-9,.-]", "", crudo).lstrip("-")
     if "," in limpio:
         entero, _, decimal = limpio.rpartition(",")
         return f"{entero.replace('.', '')},{decimal}"
+    if limpio.count(".") == 1:
+        entero, decimal = limpio.split(".")
+        if len(decimal) != 3:
+            return f"{entero},{decimal}"
     return limpio.replace(".", "")
 
 
