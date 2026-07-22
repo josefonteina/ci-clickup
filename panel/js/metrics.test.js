@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -193,6 +193,56 @@ test("rankingAnomalias: labelField opcional para conservar un texto legible junt
   const anomalias = [{ cod: 12, nombre: "Arqueo de caja" }, { cod: 12, nombre: "Arqueo de caja" }];
   const result = rankingAnomalias(anomalias, "cod", "nombre");
   assert.deepEqual(result, [{ cod: 12, nombre: "Arqueo de caja", count: 2 }]);
+});
+
+test("aplicarFiltros: sin filtros devuelve todo sin cambios", () => {
+  const anomalias = [{ sucursal: "CDE" }, { sucursal: "MATRIZ" }];
+  assert.deepEqual(aplicarFiltros(anomalias, []), anomalias);
+});
+
+test("aplicarFiltros: un filtro deja solo las filas que matchean ese campo", () => {
+  const anomalias = [{ sucursal: "CDE", area: "OPERACIONES" }, { sucursal: "MATRIZ", area: "OPERACIONES" }];
+  const result = aplicarFiltros(anomalias, [{ campo: "sucursal", valor: "CDE" }]);
+  assert.deepEqual(result, [{ sucursal: "CDE", area: "OPERACIONES" }]);
+});
+
+test("aplicarFiltros: varios filtros se combinan con AND (interseccion)", () => {
+  const anomalias = [
+    { sucursal: "CDE", area: "OPERACIONES" },
+    { sucursal: "CDE", area: "TESORERÍA" },
+    { sucursal: "MATRIZ", area: "OPERACIONES" },
+  ];
+  const result = aplicarFiltros(anomalias, [{ campo: "sucursal", valor: "CDE" }, { campo: "area", valor: "OPERACIONES" }]);
+  assert.deepEqual(result, [{ sucursal: "CDE", area: "OPERACIONES" }]);
+});
+
+test("toggleFiltro: agrega un filtro nuevo para un campo sin filtro activo", () => {
+  const result = toggleFiltro([], "sucursal", "CDE");
+  assert.deepEqual(result, [{ campo: "sucursal", valor: "CDE" }]);
+});
+
+test("toggleFiltro: click en otra barra del mismo campo reemplaza el valor", () => {
+  const filtros = [{ campo: "sucursal", valor: "CDE" }];
+  const result = toggleFiltro(filtros, "sucursal", "MATRIZ");
+  assert.deepEqual(result, [{ campo: "sucursal", valor: "MATRIZ" }]);
+});
+
+test("toggleFiltro: click en la barra ya activa la saca (toggle off)", () => {
+  const filtros = [{ campo: "sucursal", valor: "CDE" }];
+  const result = toggleFiltro(filtros, "sucursal", "CDE");
+  assert.deepEqual(result, []);
+});
+
+test("toggleFiltro: un campo distinto se agrega sin afectar los existentes", () => {
+  const filtros = [{ campo: "sucursal", valor: "CDE" }];
+  const result = toggleFiltro(filtros, "area", "OPERACIONES");
+  assert.deepEqual(result, [{ campo: "sucursal", valor: "CDE" }, { campo: "area", valor: "OPERACIONES" }]);
+});
+
+test("toggleFiltro: no muta el array recibido", () => {
+  const filtros = [{ campo: "sucursal", valor: "CDE" }];
+  toggleFiltro(filtros, "area", "OPERACIONES");
+  assert.deepEqual(filtros, [{ campo: "sucursal", valor: "CDE" }]);
 });
 
 test("diasAtraso: sin due_date devuelve null (caso S/necesidad)", () => {

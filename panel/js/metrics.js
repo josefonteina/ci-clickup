@@ -121,6 +121,21 @@ export function rankingAnomalias(anomalias, campo, labelField = null) {
     .sort((a, b) => b.count - a.count);
 }
 
+export function aplicarFiltros(anomalias, filtros) {
+  return filtros.reduce((acc, f) => acc.filter((a) => String(a[f.campo]) === String(f.valor)), anomalias);
+}
+
+export function toggleFiltro(filtros, campo, valor) {
+  const existente = filtros.find((f) => f.campo === campo);
+  if (existente && existente.valor === valor) {
+    return filtros.filter((f) => f.campo !== campo);
+  }
+  if (existente) {
+    return filtros.map((f) => (f.campo === campo ? { campo, valor } : f));
+  }
+  return [...filtros, { campo, valor }];
+}
+
 export function diasAtraso(instance, now = new Date()) {
   if (!instance.due_date) return null;
   const due = new Date(instance.due_date);
