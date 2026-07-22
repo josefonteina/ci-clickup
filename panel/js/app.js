@@ -1,6 +1,7 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
+import { toggleFiltro } from "./metrics.js";
 
 const state = {
   snapshot: null,
@@ -10,6 +11,7 @@ const state = {
   anio: new Date().getUTCFullYear(),
   mes: new Date().getUTCMonth() + 1,
   filtro: null,
+  anomaliasFiltros: [],
   agruparPor: "area",
   desgloseOrden: null,
   desgloseBusqueda: "",
@@ -92,7 +94,7 @@ function rerender() {
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
-    filtro: state.filtro, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
+    filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
   });
 }
 
@@ -141,19 +143,37 @@ function wireFiltros() {
     const filtroEl = e.target.closest("[data-filtro-campo]");
     if (filtroEl) {
       const tabActual = document.querySelector("#tabs button.tab-active").dataset.tab;
+      if (filtroEl.dataset.filtroTab) {
+        state.filtro = {
+          tab: filtroEl.dataset.filtroTab,
+          campo: filtroEl.dataset.filtroCampo,
+          valor: filtroEl.dataset.filtroValor,
+        };
+        activarTab(filtroEl.dataset.filtroTab);
+        rerender();
+        return;
+      }
+      if (tabActual === "anomalias") {
+        state.anomaliasFiltros = toggleFiltro(state.anomaliasFiltros, filtroEl.dataset.filtroCampo, filtroEl.dataset.filtroValor);
+        rerender();
+        return;
+      }
       state.filtro = {
-        tab: filtroEl.dataset.filtroTab || tabActual,
+        tab: tabActual,
         campo: filtroEl.dataset.filtroCampo,
         valor: filtroEl.dataset.filtroValor,
       };
-      if (filtroEl.dataset.filtroTab) activarTab(filtroEl.dataset.filtroTab);
       rerender();
       return;
     }
 
     const limpiarEl = e.target.closest("[data-limpiar-filtro]");
     if (limpiarEl) {
-      state.filtro = null;
+      if (limpiarEl.dataset.campo) {
+        state.anomaliasFiltros = state.anomaliasFiltros.filter((f) => f.campo !== limpiarEl.dataset.campo);
+      } else {
+        state.filtro = null;
+      }
       rerender();
       return;
     }
