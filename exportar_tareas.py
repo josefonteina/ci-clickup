@@ -34,7 +34,7 @@ def parse_checklist_item(item_name: str) -> tuple:
     # una celda multi-línea del Excel, ej. "Limpieza/ Orden/ Exhibición\nSALA")
     # y "." no cruza "\n" por defecto — sin esto, el match falla completo y
     # el sufijo "— Evidencia: N" queda pegado al criterio.
-    m = re.match(r"^(.*) — Evidencia: (.+)$", item_name, re.DOTALL)
+    m = re.match(r"^(.*) — Evidencia:\s*(.+)$", item_name, re.DOTALL)
     if m:
         evidencia = _normalizar_evidencia(m.group(2))
         return m.group(1), evidencia or None

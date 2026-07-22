@@ -221,6 +221,12 @@ def test_parse_checklist_item_criterio_con_salto_de_linea():
     )
 
 
+def test_parse_checklist_item_sin_espacio_tras_dos_puntos():
+    assert parse_checklist_item("Cantidad de vencidos — Evidencia:11") == (
+        "Cantidad de vencidos", "11",
+    )
+
+
 def test_export_folder_matches_empresa_name_directly_and_splits_containers_from_subtasks(monkeypatch, tmp_path):
     from unittest.mock import patch, MagicMock
     import exportar_tareas
