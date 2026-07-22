@@ -272,6 +272,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
       <div class="tabla-scroll"><table><thead><tr>
         ${encabezadoOrdenable("empresa", "Empresa", orden)}
         ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+        ${encabezadoOrdenable("sector_lista", "Sector", orden)}
         ${encabezadoOrdenable("cod", "Código", orden)}
         ${encabezadoOrdenable("nombre", "Nombre", orden)}
         ${encabezadoOrdenable("responsable", "Responsable", orden)}
@@ -282,9 +283,10 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
       </tr></thead><tbody>
         ${anomalias.map((a) => `
           <tr>
-            <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
+            <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${escapeHtml(a.sector_lista ?? "")}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
             <td>${escapeHtml(a.responsable ?? "")}</td>
-            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td><td>${escapeHtml(a.comentario ?? "")}</td>
+            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td>
+            <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`}
   `;

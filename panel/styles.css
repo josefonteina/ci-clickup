@@ -215,6 +215,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .periodos-scroll { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .periodo-item { font-size: 0.85rem; }
 
+.comentario-celda {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+.comentario-celda.comentario-expandido { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }
+
 #desglose-buscador, #anomalias-buscador {
   padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
   background: var(--color-bg); color: var(--color-texto); margin: 8px 0; width: 100%; max-width: 320px;

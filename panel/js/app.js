@@ -132,6 +132,12 @@ function wireFiltros() {
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
+    const comentarioEl = e.target.closest("[data-toggle-comentario]");
+    if (comentarioEl) {
+      comentarioEl.classList.toggle("comentario-expandido");
+      return;
+    }
+
     const filtroEl = e.target.closest("[data-filtro-campo]");
     if (filtroEl) {
       const tabActual = document.querySelector("#tabs button.tab-active").dataset.tab;
