@@ -67,7 +67,7 @@ export function barraVerticalHTML({ id, label, porcentaje, color }) {
   </div>`;
 }
 
-export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo }) {
+export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo, valorActivo }) {
   if (ranking.length === 0) return "";
   const max = Math.max(...ranking.map((r) => r.count));
   return ranking.map((r, idx) => barraHorizontalHTML({
@@ -78,5 +78,6 @@ export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idP
     valorTexto: String(r.count),
     filtroCampo,
     filtroValor: r[campo],
+    activa: valorActivo != null && String(r[campo]) === String(valorActivo),
   })).join("");
 }

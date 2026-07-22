@@ -87,6 +87,20 @@ test("rankingBarrasHTML: ranking vacio devuelve string vacio", () => {
   assert.equal(rankingBarrasHTML([], { campo: "area", filtroCampo: "area", idPrefijo: "rk" }), "");
 });
 
+test("rankingBarrasHTML: valorActivo marca solo la barra correspondiente como activa", () => {
+  const ranking = [{ sucursal: "CDE", count: 4 }, { sucursal: "MATRIZ", count: 2 }];
+  const html = rankingBarrasHTML(ranking, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk", valorActivo: "CDE" });
+  const barras = html.split('<div class="barra-fila');
+  assert.match(barras[1], /barra-activa/);
+  assert.doesNotMatch(barras[2], /barra-activa/);
+});
+
+test("rankingBarrasHTML: sin valorActivo ninguna barra es activa", () => {
+  const ranking = [{ sucursal: "CDE", count: 4 }];
+  const html = rankingBarrasHTML(ranking, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
+  assert.doesNotMatch(html, /barra-activa/);
+});
+
 test("barraHorizontalHTML: escapa HTML en el label para evitar inyeccion", () => {
   const html = barraHorizontalHTML({ id: "b1", label: '<script>alert(1)</script>', porcentaje: 50, color: "alto" });
   assert.doesNotMatch(html, /<script>/);

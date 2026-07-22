@@ -1,6 +1,6 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
-  clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
+  clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
   atrasoAgregadoPorEstado, tendenciaMensual, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
@@ -228,19 +228,35 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
   `;
 }
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, filtro, orden, busqueda }) {
+const ETIQUETA_CAMPO_ANOMALIA = {
+  sucursal: "Sucursal",
+  area: "Área de Control",
+  sector_lista: "Sector",
+  criterio: "Criterio",
+};
+
+export function renderAnomalias(container, instances, { ventana, anio, mes, filtros, orden, busqueda }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
   const filtradas = filtrarInstanciasPorFecha(instances, { ventana, anio, mes });
-  let anomalias = anomaliasDe(filtradas);
+  const anomaliasBase = anomaliasDe(filtradas);
 
-  const porArea = rankingAnomalias(anomalias, "area");
-  const porSector = rankingAnomalias(anomalias, "sector_lista");
-  const porCriterio = rankingAnomalias(anomalias, "criterio");
-  const porSucursal = rankingAnomalias(anomalias, "sucursal");
+  const seccionRanking = (titulo, ranking, opts) => `
+    <div>
+      <h3>${titulo}</h3>
+      ${rankingBarrasHTML(ranking, opts) || `<p class="estado-vacio">No hay anomalías para esta selección.</p>`}
+    </div>`;
 
-  anomalias = aplicarFiltroActivo(anomalias, filtro, "anomalias");
+  const graficoCruzado = (campo, titulo, idPrefijo) => {
+    const otrosFiltros = filtros.filter((f) => f.campo !== campo);
+    const subset = aplicarFiltros(anomaliasBase, otrosFiltros);
+    const ranking = rankingAnomalias(subset, campo);
+    const activo = filtros.find((f) => f.campo === campo)?.valor ?? null;
+    return seccionRanking(titulo, ranking, { campo, filtroCampo: campo, idPrefijo, valorActivo: activo });
+  };
+
+  let anomalias = aplicarFiltros(anomaliasBase, filtros);
 
   if (busqueda) {
     const q = busqueda.toLowerCase();
@@ -256,19 +272,14 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
     });
   }
 
-  const seccionRanking = (titulo, ranking, opts) => `
-    <div>
-      <h3>${titulo}</h3>
-      ${rankingBarrasHTML(ranking, opts) || `<p class="estado-vacio">No hay anomalías para esta selección.</p>`}
-    </div>`;
-
   container.innerHTML = `
-    ${filtro && filtro.tab === "anomalias" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
+    ${filtros.length > 0 ? `<div class="chips-filtro-activos">${filtros.map((f) => `
+      <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}">✕</button></div>`).join("")}</div>` : ""}
     <div class="rankings">
-      ${seccionRanking("Por Sucursal", porSucursal, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk-sucursal" })}
-      ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
-      ${seccionRanking("Por Sector", porSector, { campo: "sector_lista", filtroCampo: "sector_lista", idPrefijo: "rk-sector" })}
-      ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
+      ${graficoCruzado("sucursal", "Por Sucursal", "rk-sucursal")}
+      ${graficoCruzado("area", "Por Área de Control", "rk-area")}
+      ${graficoCruzado("sector_lista", "Por Sector", "rk-sector")}
+      ${graficoCruzado("criterio", "Por Criterio", "rk-criterio")}
     </div>
     <h3>Detalle</h3>
     <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />

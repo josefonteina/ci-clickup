@@ -195,6 +195,9 @@ main { padding: 16px; }
 }
 .chip-filtro-activo button { border: none; background: none; cursor: pointer; font-weight: 700; color: var(--color-texto-secundario); }
 
+.chips-filtro-activos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chips-filtro-activos .chip-filtro-activo { margin-bottom: 0; }
+
 .tabla-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--color-borde); text-align: left; }
