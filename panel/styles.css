@@ -157,9 +157,6 @@ main { padding: 16px; }
 }
 .chip:hover { background: var(--color-bg); }
 
-.chip-informativo { cursor: default; }
-.chip-informativo:hover { background: var(--color-bg-card); }
-
 .kanban { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .kanban-columna h3 { margin: 0 0 8px; }
 .kanban-tarjeta { margin-bottom: 8px; }
