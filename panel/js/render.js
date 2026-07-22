@@ -106,19 +106,21 @@ function filaPeriodosHTML(periodos) {
     </tr>`;
 }
 
-function filaDetalleSucursalHTML(s, cod, periodosExpandido, instanciasParaTabla) {
+function filaDetalleSucursalHTML(s, cod, nombre, periodosExpandido, instanciasParaTabla) {
   const atraso = s.atrasoPromedioDias === null ? "" : ` · ${s.atrasoPromedioDias} d de atraso`;
-  const clave = `${cod}::${s.sucursal}`;
+  const sectorEsRedundante = s.sector === `Tarea ${cod}: ${nombre}`;
+  const sectorSufijo = sectorEsRedundante ? "" : ` (${escapeHtml(s.sector)})`;
+  const clave = `${cod}::${s.sucursal}::${s.sector}`;
   const expandida = periodosExpandido.has(clave);
   const filaSucursal = `
-    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" role="button" tabindex="0" aria-expanded="${expandida}">
+    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" data-sector="${escapeHtml(s.sector)}" role="button" tabindex="0" aria-expanded="${expandida}">
       <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
-      <td colspan="3">↳ ${escapeHtml(s.sucursal)} · ${escapeHtml(s.frecuencia)}${atraso}</td>
+      <td colspan="3">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
       <td>${s.esperadas}</td><td>${s.cumplidas}</td>
       <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
     </tr>`;
   if (!expandida) return filaSucursal;
-  const periodos = periodosDeSucursal(instanciasParaTabla, cod, s.sucursal);
+  const periodos = periodosDeSucursal(instanciasParaTabla, cod, s.sucursal, s.sector);
   return filaSucursal + filaPeriodosHTML(periodos);
 }
 
@@ -133,7 +135,7 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
     </tr>`;
   if (!expandida) return filaPrincipal;
   const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
-  return filaPrincipal + sucursales.map((s) => filaDetalleSucursalHTML(s, c.cod, periodosExpandido, instanciasParaTabla)).join("");
+  return filaPrincipal + sucursales.map((s) => filaDetalleSucursalHTML(s, c.cod, c.nombre, periodosExpandido, instanciasParaTabla)).join("");
 }
 
 export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
