@@ -257,23 +257,23 @@ test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {
   assert.deepEqual(result.find((r) => r.sucursal === "MATRIZ"), { sucursal: "MATRIZ", cantidad: 1, promedioDias: 10 });
 });
 
-test("desglosePorSucursal: agrupa las instancias de un código por sucursal, con su propia frecuencia y atraso", () => {
+test("desglosePorSucursal: agrupa las instancias de un código por sucursal y sector, con su propia frecuencia y atraso", () => {
   const instances = [
-    { cod: 115, sucursal: "MATRIZ", frecuencia: "Mensual", status_type: "closed", date_closed: "2026-07-05T00:00:00Z", due_date: "2026-07-10T00:00:00Z" },
-    { cod: 115, sucursal: "CDE", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-10T00:00:00Z" },
-    { cod: 999, sucursal: "MATRIZ", frecuencia: "Semanal", status_type: "open", date_closed: null, due_date: "2026-07-20T00:00:00Z" }, // otro codigo, se excluye
+    { cod: 115, sucursal: "MATRIZ", sector_lista: "ADMINISTRACION", frecuencia: "Mensual", status_type: "closed", date_closed: "2026-07-05T00:00:00Z", due_date: "2026-07-10T00:00:00Z" },
+    { cod: 115, sucursal: "CDE", sector_lista: "DEPOSITO", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-10T00:00:00Z" },
+    { cod: 999, sucursal: "MATRIZ", sector_lista: "ADMINISTRACION", frecuencia: "Semanal", status_type: "open", date_closed: null, due_date: "2026-07-20T00:00:00Z" }, // otro codigo, se excluye
   ];
   const result = desglosePorSucursal(instances, 115, NOW);
   assert.deepEqual(result, [
-    { sucursal: "CDE", esperadas: 1, cumplidas: 0, porcentaje: 0, frecuencia: "Diario", atrasoPromedioDias: 6 },
-    { sucursal: "MATRIZ", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "Mensual", atrasoPromedioDias: null },
+    { sucursal: "CDE", sector: "DEPOSITO", esperadas: 1, cumplidas: 0, porcentaje: 0, frecuencia: "Diario", atrasoPromedioDias: 6 },
+    { sucursal: "MATRIZ", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "Mensual", atrasoPromedioDias: null },
   ]);
 });
 
 test("desglosePorSucursal: ordena alfabéticamente por sucursal, no por porcentaje", () => {
   const instances = [
-    { cod: 1, sucursal: "VILLA ELISA", frecuencia: "Diario", status_type: "closed", date_closed: "2026-07-01T00:00:00Z", due_date: "2026-07-01T23:59:00Z" },
-    { cod: 1, sucursal: "CDE", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-01T00:00:00Z" },
+    { cod: 1, sucursal: "VILLA ELISA", sector_lista: "ADMINISTRACION", frecuencia: "Diario", status_type: "closed", date_closed: "2026-07-01T00:00:00Z", due_date: "2026-07-01T23:59:00Z" },
+    { cod: 1, sucursal: "CDE", sector_lista: "ADMINISTRACION", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: "2026-07-01T00:00:00Z" },
   ];
   const result = desglosePorSucursal(instances, 1, NOW);
   // CDE (0%) queda antes que VILLA ELISA (100%): si estuviera ordenado por %
@@ -281,6 +281,27 @@ test("desglosePorSucursal: ordena alfabéticamente por sucursal, no por porcenta
   assert.deepEqual(result.map((r) => r.sucursal), ["CDE", "VILLA ELISA"]);
   assert.equal(result[0].porcentaje, 0);
   assert.equal(result[1].porcentaje, 100);
+});
+
+test("desglosePorSucursal: mismo codigo y sucursal en 2 sectores distintos produce 2 filas separadas", () => {
+  const instances = [
+    { cod: 96, sucursal: "LJ JACARANDA", sector_lista: "ADMINISTRACION", frecuencia: "S/necesidad", status_type: "closed", date_closed: "2026-07-21T15:31:46Z", due_date: null },
+    { cod: 96, sucursal: "LJ JACARANDA", sector_lista: "MATRIZ", frecuencia: "S/necesidad", status_type: "open", date_closed: null, due_date: null },
+  ];
+  const result = desglosePorSucursal(instances, 96, NOW);
+  assert.deepEqual(result, [
+    { sucursal: "LJ JACARANDA", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "S/necesidad", atrasoPromedioDias: null },
+    { sucursal: "LJ JACARANDA", sector: "MATRIZ", esperadas: 0, cumplidas: 0, porcentaje: null, frecuencia: "S/necesidad", atrasoPromedioDias: null },
+  ]);
+});
+
+test("desglosePorSucursal: dentro de la misma sucursal, ordena alfabéticamente por sector", () => {
+  const instances = [
+    { cod: 1, sucursal: "CDE", sector_lista: "SALA VENTA", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: null },
+    { cod: 1, sucursal: "CDE", sector_lista: "ADMINISTRACION", frecuencia: "Diario", status_type: "open", date_closed: null, due_date: null },
+  ];
+  const result = desglosePorSucursal(instances, 1, NOW);
+  assert.deepEqual(result.map((r) => r.sector), ["ADMINISTRACION", "SALA VENTA"]);
 });
 
 test("tendenciaMensual: agrupa por mes de start_date, siempre devuelve 12 meses", () => {
@@ -315,18 +336,20 @@ test("estadoPeriodo: abierta y no vencida es en_plazo", () => {
   assert.equal(estadoPeriodo(inst, NOW), "en_plazo");
 });
 
-test("periodosDeSucursal: filtra por cod y sucursal, ordena por fecha descendente, con estado y dias de atraso por periodo", () => {
+test("periodosDeSucursal: filtra por cod, sucursal y sector, ordena por fecha descendente, con estado y dias de atraso por periodo", () => {
   const instances = [
-    { cod: 115, sucursal: "BOX LUQUE", periodo: "2026-07-20", start_date: "2026-07-20T00:00:00Z",
+    { cod: 115, sucursal: "BOX LUQUE", sector_lista: "ADMINISTRACION", periodo: "2026-07-20", start_date: "2026-07-20T00:00:00Z",
       status_type: "closed", due_date: "2026-07-20T23:59:59Z", date_closed: "2026-07-21T16:54:26Z" },
-    { cod: 115, sucursal: "BOX LUQUE", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
+    { cod: 115, sucursal: "BOX LUQUE", sector_lista: "ADMINISTRACION", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
       status_type: "closed", due_date: "2026-07-21T23:59:59Z", date_closed: "2026-07-21T16:41:27Z" },
-    { cod: 115, sucursal: "BOX MOG", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
+    { cod: 115, sucursal: "BOX LUQUE", sector_lista: "MATRIZ", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
+      status_type: "closed", due_date: "2026-07-21T23:59:59Z", date_closed: "2026-07-21T09:00:00Z" }, // otro sector, se excluye
+    { cod: 115, sucursal: "BOX MOG", sector_lista: "ADMINISTRACION", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
       status_type: "closed", due_date: "2026-07-21T23:59:59Z", date_closed: "2026-07-21T10:00:00Z" },
-    { cod: 999, sucursal: "BOX LUQUE", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
+    { cod: 999, sucursal: "BOX LUQUE", sector_lista: "ADMINISTRACION", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
       status_type: "open", due_date: "2026-07-25T00:00:00Z", date_closed: null },
   ];
-  const result = periodosDeSucursal(instances, 115, "BOX LUQUE", NOW);
+  const result = periodosDeSucursal(instances, 115, "BOX LUQUE", "ADMINISTRACION", NOW);
   assert.deepEqual(result, [
     { periodo: "2026-07-21", estado: "cumplida_a_tiempo", diasAtraso: null },
     { periodo: "2026-07-20", estado: "cumplida_tarde", diasAtraso: 1 },
@@ -335,9 +358,9 @@ test("periodosDeSucursal: filtra por cod y sucursal, ordena por fecha descendent
 
 test("periodosDeSucursal: instancias sin start_date quedan al final del orden", () => {
   const instances = [
-    { cod: 1, sucursal: "CDE", periodo: "sin-fecha", status_type: "open", due_date: null, date_closed: null },
-    { cod: 1, sucursal: "CDE", periodo: "2026-07-15", start_date: "2026-07-15T00:00:00Z", status_type: "open", due_date: null, date_closed: null },
+    { cod: 1, sucursal: "CDE", sector_lista: "MATRIZ", periodo: "sin-fecha", status_type: "open", due_date: null, date_closed: null },
+    { cod: 1, sucursal: "CDE", sector_lista: "MATRIZ", periodo: "2026-07-15", start_date: "2026-07-15T00:00:00Z", status_type: "open", due_date: null, date_closed: null },
   ];
-  const result = periodosDeSucursal(instances, 1, "CDE", NOW);
+  const result = periodosDeSucursal(instances, 1, "CDE", "MATRIZ", NOW);
   assert.deepEqual(result.map((p) => p.periodo), ["2026-07-15", "sin-fecha"]);
 });

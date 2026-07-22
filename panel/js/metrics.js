@@ -153,19 +153,21 @@ export function agruparYCalcularAtraso(instances, campo, now = new Date()) {
 
 export function desglosePorSucursal(instances, cod, now = new Date()) {
   const delCod = instances.filter((i) => i.cod === cod);
-  const porSucursal = agruparYCalcular(delCod, "sucursal", now);
-  const atrasoPorSucursal = new Map(
-    agruparYCalcularAtraso(delCod, "sucursal", now).map((a) => [a.sucursal, a])
-  );
-  const frecuenciaDe = (sucursal) => delCod.find((i) => i.sucursal === sucursal)?.frecuencia ?? "";
-
-  return porSucursal
-    .map((s) => ({
-      ...s,
-      frecuencia: frecuenciaDe(s.sucursal),
-      atrasoPromedioDias: atrasoPorSucursal.get(s.sucursal)?.promedioDias ?? null,
+  const grupos = new Map();
+  for (const inst of delCod) {
+    const clave = `${inst.sucursal}::${inst.sector_lista}`;
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(inst);
+  }
+  return Array.from(grupos.values())
+    .map((group) => ({
+      sucursal: group[0].sucursal,
+      sector: group[0].sector_lista,
+      frecuencia: group[0].frecuencia,
+      ...calcularCumplimiento(group, now),
+      atrasoPromedioDias: atrasoAgregado(group, now).promedioDias,
     }))
-    .sort((a, b) => a.sucursal.localeCompare(b.sucursal));
+    .sort((a, b) => a.sucursal.localeCompare(b.sucursal) || a.sector.localeCompare(b.sector));
 }
 
 export function tendenciaMensual(instances, now = new Date()) {
@@ -184,9 +186,9 @@ export function estadoPeriodo(instance, now = new Date()) {
   return atraso === null ? "en_plazo" : "vencida_abierta";
 }
 
-export function periodosDeSucursal(instances, cod, sucursal, now = new Date()) {
+export function periodosDeSucursal(instances, cod, sucursal, sector, now = new Date()) {
   return instances
-    .filter((i) => i.cod === cod && i.sucursal === sucursal)
+    .filter((i) => i.cod === cod && i.sucursal === sucursal && i.sector_lista === sector)
     .slice()
     .sort((a, b) => new Date(b.start_date ?? 0) - new Date(a.start_date ?? 0))
     .map((i) => ({
