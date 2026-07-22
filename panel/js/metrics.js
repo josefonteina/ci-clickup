@@ -138,6 +138,18 @@ export function atrasoAgregado(instances, now = new Date()) {
   };
 }
 
+export function atrasoAgregadoPorEstado(instances, now = new Date()) {
+  const conAtraso = instances.filter((i) => diasAtraso(i, now) !== null);
+  const resumir = (grupo) => ({
+    cantidad: grupo.length,
+    promedioDias: grupo.length === 0 ? null : Math.round(grupo.reduce((a, i) => a + diasAtraso(i, now), 0) / grupo.length),
+  });
+  return {
+    vencidas: resumir(conAtraso.filter((i) => !isCumplida(i))),
+    cumplidasTarde: resumir(conAtraso.filter(isCumplida)),
+  };
+}
+
 export function agruparYCalcularAtraso(instances, campo, now = new Date()) {
   const grupos = new Map();
   for (const inst of instances) {

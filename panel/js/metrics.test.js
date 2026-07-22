@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -244,6 +244,51 @@ test("atrasoAgregado: cuenta instancias vencidas hace menos de 24hs, no solo dia
     { due_date: "2026-07-15T23:59:59Z", date_closed: null },   // vencida hace 1 segundo
   ];
   assert.deepEqual(atrasoAgregado(instances, NOW), { cantidad: 1, promedioDias: 1 });
+});
+
+test("atrasoAgregadoPorEstado: separa vencidas abiertas de cumplidas tarde", () => {
+  const instances = [
+    { due_date: "2026-07-10T00:00:00Z", date_closed: null, status_type: "open" },                     // vencida abierta, 6 dias
+    { due_date: "2026-07-14T00:00:00Z", date_closed: "2026-07-15T00:00:00Z", status_type: "closed" },  // cumplida tarde, 1 dia
+    { due_date: "2026-07-20T00:00:00Z", date_closed: null, status_type: "open" },                      // sin atraso, aun no vence
+  ];
+  assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
+    vencidas: { cantidad: 1, promedioDias: 6 },
+    cumplidasTarde: { cantidad: 1, promedioDias: 1 },
+  });
+});
+
+test("atrasoAgregadoPorEstado: promedia cada grupo de forma independiente", () => {
+  const instances = [
+    { due_date: "2026-07-10T00:00:00Z", date_closed: null, status_type: "open" },                      // vencida abierta, 6 dias
+    { due_date: "2026-07-08T00:00:00Z", date_closed: null, status_type: "open" },                       // vencida abierta, 8 dias
+    { due_date: "2026-07-14T00:00:00Z", date_closed: "2026-07-15T00:00:00Z", status_type: "closed" },  // cumplida tarde, 1 dia
+  ];
+  assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
+    vencidas: { cantidad: 2, promedioDias: 7 },
+    cumplidasTarde: { cantidad: 1, promedioDias: 1 },
+  });
+});
+
+test("atrasoAgregadoPorEstado: un grupo vacio da promedioDias null sin afectar al otro", () => {
+  const instances = [
+    { due_date: "2026-07-10T00:00:00Z", date_closed: null, status_type: "open" },   // vencida abierta, 6 dias
+  ];
+  assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
+    vencidas: { cantidad: 1, promedioDias: 6 },
+    cumplidasTarde: { cantidad: 0, promedioDias: null },
+  });
+});
+
+test("atrasoAgregadoPorEstado: instancias sin atraso no cuentan en ningun grupo", () => {
+  const instances = [
+    { due_date: "2026-07-20T00:00:00Z", date_closed: null, status_type: "open" },                      // aun no vence
+    { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-05T00:00:00Z", status_type: "closed" },  // cerrada antes del vencimiento
+  ];
+  assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
+    vencidas: { cantidad: 0, promedioDias: null },
+    cumplidasTarde: { cantidad: 0, promedioDias: null },
+  });
 });
 
 test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {
