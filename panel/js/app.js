@@ -170,7 +170,7 @@ function wireFiltros() {
 
     const expandirPeriodoEl = e.target.closest("[data-toggle-expandir-periodo]");
     if (expandirPeriodoEl) {
-      const clave = `${expandirPeriodoEl.dataset.cod}::${expandirPeriodoEl.dataset.sucursal}`;
+      const clave = `${expandirPeriodoEl.dataset.cod}::${expandirPeriodoEl.dataset.sucursal}::${expandirPeriodoEl.dataset.sector}`;
       if (state.periodosExpandido.has(clave)) state.periodosExpandido.delete(clave);
       else state.periodosExpandido.add(clave);
       rerender();
