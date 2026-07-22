@@ -1,7 +1,7 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias,
-  atrasoAgregado, tendenciaMensual, desglosePorSucursal, periodosDeSucursal,
+  atrasoAgregadoPorEstado, tendenciaMensual, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -18,7 +18,7 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
   const clasificacionGeneral = clasificar(general.porcentaje);
   const porSucursal = agruparYCalcular(filtradas, "sucursal")
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
-  const atraso = atrasoAgregado(filtradas);
+  const atraso = atrasoAgregadoPorEstado(filtradas);
 
   const columnas = [
     { estado: "vencida", titulo: "Vencidas" },
@@ -35,7 +35,8 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
       <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose">Alto: ${clasificaciones.alto}</button>
       <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose">Medio: ${clasificaciones.medio}</button>
       <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose">Bajo: ${clasificaciones.bajo}</button>
-      <span class="chip chip-informativo">${atraso.cantidad} con atraso${atraso.promedioDias !== null ? ` · ${atraso.promedioDias} d prom.` : ""}</span>
+      <button class="chip badge-vencida_abierta" data-filtro-campo="estadoPeriodo" data-filtro-valor="vencida_abierta" data-filtro-tab="desglose">${atraso.vencidas.cantidad} vencidas sin cerrar${atraso.vencidas.promedioDias !== null ? ` · ${atraso.vencidas.promedioDias} d prom.` : ""}</button>
+      <button class="chip badge-cumplida_tarde" data-filtro-campo="estadoPeriodo" data-filtro-valor="cumplida_tarde" data-filtro-tab="desglose">${atraso.cumplidasTarde.cantidad} cumplidas con atraso${atraso.cumplidasTarde.promedioDias !== null ? ` · ${atraso.cumplidasTarde.promedioDias} d prom.` : ""}</button>
     </div>
     <h2>Cumplimiento por Sucursal</h2>
     <div class="grafico-barras">
@@ -151,12 +152,15 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
 
   const filtroEsClasificacion = filtro && filtro.tab === "desglose" && filtro.campo === "clasificacion";
+  const filtroEsEstadoPeriodo = filtro && filtro.tab === "desglose" && filtro.campo === "estadoPeriodo";
   const instanciasParaTabla = (filtro && filtro.tab === "desglose" && !filtroEsClasificacion)
     ? filtradas.filter((i) => {
+        if (filtroEsEstadoPeriodo) return estadoPeriodo(i) === filtro.valor;
         const valor = filtro.campo === "responsable" ? (i.responsable || "Sin responsable") : i[filtro.campo];
         return String(valor) === String(filtro.valor);
       })
     : filtradas;
+  const filtroValorLabel = filtroEsEstadoPeriodo ? ETIQUETAS_ESTADO_PERIODO[filtro.valor] : filtro?.valor;
 
   let porCodigo = agruparYCalcular(instanciasParaTabla, "cod")
     .map((c) => ({ ...c, nombre: nombreDe(c.cod), area: areaDe(c.cod) }));
@@ -187,7 +191,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       <button type="button" class="toggle-btn${agruparPor === "sucursal" ? " toggle-activo" : ""}" data-agrupar-por="sucursal">Sucursal</button>
       <button type="button" class="toggle-btn${agruparPor === "responsable" ? " toggle-activo" : ""}" data-agrupar-por="responsable">Responsable</button>
     </div>
-    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
+    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="grafico-barras">
       ${grupos.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` :
         grupos.map((g) => barraHorizontalHTML({
