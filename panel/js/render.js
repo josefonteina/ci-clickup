@@ -236,7 +236,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
   let anomalias = anomaliasDe(filtradas);
 
   const porArea = rankingAnomalias(anomalias, "area");
-  const porCodigo = rankingAnomalias(anomalias, "cod", "nombre");
+  const porSector = rankingAnomalias(anomalias, "sector_lista");
   const porCriterio = rankingAnomalias(anomalias, "criterio");
   const porSucursal = rankingAnomalias(anomalias, "sucursal");
 
@@ -265,10 +265,10 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
   container.innerHTML = `
     ${filtro && filtro.tab === "anomalias" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtro.valor)} <button data-limpiar-filtro>✕</button></div>` : ""}
     <div class="rankings">
-      ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
-      ${seccionRanking("Por Código de Tarea", porCodigo, { campo: "cod", labelField: "nombre", filtroCampo: "cod", idPrefijo: "rk-cod" })}
-      ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
       ${seccionRanking("Por Sucursal", porSucursal, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk-sucursal" })}
+      ${seccionRanking("Por Área de Control", porArea, { campo: "area", filtroCampo: "area", idPrefijo: "rk-area" })}
+      ${seccionRanking("Por Sector", porSector, { campo: "sector_lista", filtroCampo: "sector_lista", idPrefijo: "rk-sector" })}
+      ${seccionRanking("Por Criterio", porCriterio, { campo: "criterio", filtroCampo: "criterio", idPrefijo: "rk-criterio" })}
     </div>
     <h3>Detalle</h3>
     <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
