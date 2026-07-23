@@ -38,6 +38,10 @@ export function animarNumero({
   paso();
 }
 
+export function estiloIndicadorTab({ left, width }) {
+  return `transform: translateX(${Math.round(left)}px); width: ${Math.round(width)}px;`;
+}
+
 export function anchoBarraPct(porcentaje) {
   if (porcentaje === null || porcentaje === undefined) return 0;
   return Math.max(0, Math.min(100, porcentaje));

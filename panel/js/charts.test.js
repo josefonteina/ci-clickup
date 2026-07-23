@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
-  formatEvidencia, animarNumero,
+  formatEvidencia, animarNumero, estiloIndicadorTab,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra tal cual, sin decimales", () => {
@@ -231,4 +231,12 @@ test("animarNumero: formatear personalizado controla el texto final", () => {
   const elemento = { textContent: "" };
   animarNumero({ elemento, desde: 0, hasta: 7, reducirMovimiento: true, formatear: (n) => `${Math.round(n)} items` });
   assert.equal(elemento.textContent, "7 items");
+});
+
+test("estiloIndicadorTab: genera transform y ancho a partir de la posicion del boton activo", () => {
+  assert.equal(estiloIndicadorTab({ left: 24, width: 80 }), "transform: translateX(24px); width: 80px;");
+});
+
+test("estiloIndicadorTab: redondea valores no enteros", () => {
+  assert.equal(estiloIndicadorTab({ left: 24.6, width: 79.2 }), "transform: translateX(25px); width: 79px;");
 });
