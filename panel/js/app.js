@@ -13,6 +13,23 @@ function wireScrollShadow() {
   }, { passive: true });
 }
 
+function wireAlturaHeader() {
+  const header = document.getElementById("app-header");
+  const actualizar = () => {
+    document.documentElement.style.setProperty("--header-height", `${header.offsetHeight}px`);
+  };
+  new ResizeObserver(actualizar).observe(header);
+  actualizar();
+}
+
+function wireFiltrosMobile() {
+  const detalle = document.getElementById("filtros-mobile");
+  const mq = window.matchMedia("(min-width: 641px)");
+  const sincronizar = () => { if (mq.matches) detalle.open = true; };
+  mq.addEventListener("change", sincronizar);
+  sincronizar();
+}
+
 function posicionarIndicadorTab() {
   const activo = document.querySelector("#tabs button.tab-active");
   const indicador = document.getElementById("tabs-indicador");
@@ -287,6 +304,8 @@ async function iniciarDashboard() {
     poblarFiltros(state.snapshot.instances);
     wireFiltros();
     wireScrollShadow();
+    wireAlturaHeader();
+    wireFiltrosMobile();
     window.addEventListener("resize", posicionarIndicadorTab);
     dashboardInitialized = true;
   }

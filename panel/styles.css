@@ -135,7 +135,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 
 @media (min-width: 641px) {
   #filtros-mobile summary { cursor: default; pointer-events: none; display: none; }
-  #filtros-mobile #filtros-controles { display: flex !important; padding-top: 0; }
+  #filtros-controles { padding-top: 0; }
 }
 
 .btn-descarga {
@@ -154,7 +154,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 .punto-estado.punto-bajo { background: var(--color-bajo); }
 
 #tabs {
-  position: sticky; top: 89px; z-index: 9;
+  position: sticky; top: var(--header-height, 57px); z-index: 9;
   display: flex; gap: 4px; padding: 0 16px; background: var(--color-bg);
   border-bottom: 1px solid var(--color-borde);
 }
