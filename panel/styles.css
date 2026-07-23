@@ -7,16 +7,27 @@
   --color-texto-secundario: #475569;
   --color-borde: #e2e8f0;
   --color-acento: #1e3a5f;
+  --color-acento-hover: #3b6ea5;
   --color-acento-texto: #ffffff;
+  --color-destaque: #b45309;
 
   --color-alto: #15803d;
   --color-medio: #a16207;
   --color-bajo: #b91c1c;
   --color-sin-datos: #64748b;
 
-  --sombra-card: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
-  --radio-card: 8px;
+  --sombra-reposo: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --sombra-hover: 0 4px 10px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.08);
+  --sombra-flotante: 0 10px 24px rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.08);
+  --radio-card: 10px;
   --espaciado: 8px;
+
+  --dur-rapida: 150ms;
+  --dur-media: 250ms;
+  --ease-entra: cubic-bezier(0, 0, 0.2, 1);
+  --ease-sale: cubic-bezier(0.4, 0, 1, 1);
+
+  --fuente-base: 'Inter', system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,21 +38,25 @@
     --color-texto-secundario: #94a3b8;
     --color-borde: #263449;
     --color-acento: #3b6ea5;
+    --color-acento-hover: #5b8bc4;
     --color-acento-texto: #0b1220;
+    --color-destaque: #f0a94e;
 
     --color-alto: #4ade80;
     --color-medio: #facc15;
     --color-bajo: #f87171;
     --color-sin-datos: #94a3b8;
 
-    --sombra-card: none;
+    --sombra-reposo: none;
+    --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
+    --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
   }
 }
 
 * { box-sizing: border-box; }
 
 body {
-  font-family: system-ui, sans-serif;
+  font-family: var(--fuente-base);
   margin: 0;
   background: var(--color-bg);
   color: var(--color-texto);
@@ -55,7 +70,7 @@ button, input, select { font-family: inherit; font-size: 1rem; }
   background: var(--color-bg-card);
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-card);
-  box-shadow: var(--sombra-card);
+  box-shadow: var(--sombra-reposo);
   padding: calc(var(--espaciado) * 2);
 }
 
@@ -242,3 +257,12 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 
 [role="button"]:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
