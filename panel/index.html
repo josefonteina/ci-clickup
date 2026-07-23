@@ -22,23 +22,29 @@
   </div>
 
   <div id="dashboard" hidden>
-    <header id="app-header"><h1>PANEL DE CONTROL - CONTROL INTERNO</h1></header>
-    <header id="global-bar">
-      <select id="filtro-empresa"><option value="todas">Todas las empresas</option></select>
-      <select id="filtro-sucursal"><option value="todas">Todas las sucursales</option></select>
-      <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
-        <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes actual</button>
-        <button type="button" class="toggle-btn" data-ventana="anio">Año completo</button>
-      </div>
-      <input type="month" id="filtro-mes" />
-      <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>Descargar CSV</button>
-      <span id="ultima-actualizacion" aria-live="polite"></span>
+    <header id="app-header">
+      <h1>PANEL DE CONTROL - CONTROL INTERNO</h1>
+      <details id="filtros-mobile">
+        <summary>Filtros</summary>
+        <div id="filtros-controles">
+          <select id="filtro-empresa"><option value="todas">Todas las empresas</option></select>
+          <select id="filtro-sucursal"><option value="todas">Todas las sucursales</option></select>
+          <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
+            <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes actual</button>
+            <button type="button" class="toggle-btn" data-ventana="anio">Año completo</button>
+          </div>
+          <input type="month" id="filtro-mes" />
+          <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>Descargar CSV</button>
+          <span id="ultima-actualizacion" aria-live="polite"></span>
+        </div>
+      </details>
     </header>
 
     <nav id="tabs">
       <button data-tab="resumen" class="tab-active">Resumen</button>
       <button data-tab="desglose">Desglose</button>
       <button data-tab="anomalias">Anomalías</button>
+      <span id="tabs-indicador" aria-hidden="true"></span>
     </nav>
 
     <main>
