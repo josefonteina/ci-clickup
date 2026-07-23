@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
-  formatEvidencia,
+  formatEvidencia, animarNumero,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra tal cual, sin decimales", () => {
@@ -188,4 +188,47 @@ test("barraVerticalHTML: con indice agrega --i inline", () => {
 test("barraVerticalHTML: con tooltip agrega data-tooltip escapado", () => {
   const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio", tooltip: "9 de 10" });
   assert.match(html, /data-tooltip="9 de 10"/);
+});
+
+test("animarNumero: con reducirMovimiento salta directo al valor final", () => {
+  const elemento = { textContent: "" };
+  animarNumero({ elemento, desde: 0, hasta: 82, reducirMovimiento: true });
+  assert.equal(elemento.textContent, "82%");
+});
+
+test("animarNumero: desde igual a hasta fija el valor sin programar frames", () => {
+  const elemento = { textContent: "" };
+  let framesProgramados = 0;
+  animarNumero({
+    elemento, desde: 50, hasta: 50,
+    solicitarFrame: () => { framesProgramados++; },
+  });
+  assert.equal(elemento.textContent, "50%");
+  assert.equal(framesProgramados, 0);
+});
+
+test("animarNumero: progresa desde el valor inicial hasta el final via el scheduler inyectado", () => {
+  const elemento = { textContent: "" };
+  let tiempo = 0;
+  const pendientes = [];
+  const solicitarFrame = (cb) => pendientes.push(cb);
+  animarNumero({
+    elemento, desde: 0, hasta: 100, duracionMs: 100,
+    ahora: () => tiempo,
+    solicitarFrame,
+  });
+  assert.equal(elemento.textContent, "0%");
+  tiempo = 50;
+  pendientes.shift()();
+  assert.equal(elemento.textContent, "50%");
+  tiempo = 100;
+  pendientes.shift()();
+  assert.equal(elemento.textContent, "100%");
+  assert.equal(pendientes.length, 0);
+});
+
+test("animarNumero: formatear personalizado controla el texto final", () => {
+  const elemento = { textContent: "" };
+  animarNumero({ elemento, desde: 0, hasta: 7, reducirMovimiento: true, formatear: (n) => `${Math.round(n)} items` });
+  assert.equal(elemento.textContent, "7 items");
 });

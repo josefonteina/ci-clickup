@@ -16,6 +16,28 @@ export function formatEvidencia(valor) {
   return String(valor).replace(".", ",");
 }
 
+export function animarNumero({
+  elemento, desde, hasta, duracionMs = 600,
+  formatear = (n) => `${Math.round(n)}%`,
+  reducirMovimiento = false,
+  ahora = () => Date.now(),
+  solicitarFrame = typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame
+    : (cb) => setTimeout(() => cb(ahora()), 16),
+}) {
+  if (reducirMovimiento || desde === hasta) {
+    elemento.textContent = formatear(hasta);
+    return;
+  }
+  const inicio = ahora();
+  function paso() {
+    const progreso = Math.min(1, (ahora() - inicio) / duracionMs);
+    elemento.textContent = formatear(desde + (hasta - desde) * progreso);
+    if (progreso < 1) solicitarFrame(paso);
+  }
+  paso();
+}
+
 export function anchoBarraPct(porcentaje) {
   if (porcentaje === null || porcentaje === undefined) return 0;
   return Math.max(0, Math.min(100, porcentaje));
