@@ -2,6 +2,23 @@
 import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro } from "./metrics.js";
+import { animarNumero, estiloIndicadorTab } from "./charts.js";
+
+const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function wireScrollShadow() {
+  const header = document.getElementById("app-header");
+  window.addEventListener("scroll", () => {
+    header.classList.toggle("con-sombra", window.scrollY > 0);
+  }, { passive: true });
+}
+
+function posicionarIndicadorTab() {
+  const activo = document.querySelector("#tabs button.tab-active");
+  const indicador = document.getElementById("tabs-indicador");
+  if (!activo || !indicador) return;
+  indicador.style.cssText = estiloIndicadorTab({ left: activo.offsetLeft, width: activo.offsetWidth });
+}
 
 const state = {
   snapshot: null,
@@ -82,6 +99,10 @@ function instanciasFiltradas() {
 
 function rerender() {
   const filtradas = instanciasFiltradas();
+  const donutPrevio = document.querySelector("#tab-resumen .donut-texto");
+  const valorPrevioTexto = donutPrevio ? donutPrevio.textContent : null;
+  const valorPrevio = valorPrevioTexto && valorPrevioTexto !== "—" ? Number(valorPrevioTexto.replace("%", "")) : 0;
+
   renderResumen(document.getElementById("tab-resumen"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
   });
@@ -96,11 +117,29 @@ function rerender() {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
   });
+
+  const donutNuevo = document.querySelector("#tab-resumen .donut-texto");
+  const textoNuevo = donutNuevo ? donutNuevo.textContent : null;
+  if (donutNuevo && textoNuevo !== "—") {
+    const valorNuevo = Number(textoNuevo.replace("%", ""));
+    animarNumero({ elemento: donutNuevo, desde: valorPrevio, hasta: valorNuevo, reducirMovimiento: prefiereReducirMovimiento() });
+  }
+
+  posicionarIndicadorTab();
 }
 
 function activarTab(tab) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === tab));
-  document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== `tab-${tab}`; });
+  posicionarIndicadorTab();
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    const esNuevo = p.id === `tab-${tab}`;
+    p.hidden = !esNuevo;
+    if (esNuevo && !prefiereReducirMovimiento()) {
+      p.classList.remove("tab-entrando");
+      void p.offsetWidth; // fuerza reflow para reiniciar la animacion si se repite el mismo tab
+      p.classList.add("tab-entrando");
+    }
+  });
 }
 
 function wireFiltros() {
@@ -247,6 +286,8 @@ async function iniciarDashboard() {
   if (!dashboardInitialized) {
     poblarFiltros(state.snapshot.instances);
     wireFiltros();
+    wireScrollShadow();
+    window.addEventListener("resize", posicionarIndicadorTab);
     dashboardInitialized = true;
   }
   document.getElementById("filtro-mes").value = `${state.anio}-${String(state.mes).padStart(2, "0")}`;
