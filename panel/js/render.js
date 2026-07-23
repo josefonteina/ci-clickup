@@ -5,6 +5,8 @@ import {
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
+const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+
 export function renderResumen(container, instances, { ventana, anio, mes }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
   const general = calcularCumplimiento(filtradas);
@@ -41,7 +43,7 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
     <h2>Cumplimiento por Sucursal</h2>
     <div class="grafico-barras">
       ${porSucursal.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` :
-        porSucursal.map((s) => barraHorizontalHTML({
+        porSucursal.map((s, idx) => barraHorizontalHTML({
           id: `resumen-sucursal-${s.sucursal}`,
           label: s.sucursal,
           porcentaje: s.porcentaje,
@@ -49,6 +51,8 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
           filtroCampo: "sucursal",
           filtroValor: s.sucursal,
           filtroTab: "desglose",
+          tooltip: s.porcentaje === null ? "Sin datos aún" : `${s.cumplidas} de ${s.esperadas} instancias cumplidas`,
+          indice: idx,
         })).join("")}
     </div>
     <h2>Tareas de baja frecuencia</h2>
@@ -100,8 +104,12 @@ function filaPeriodosHTML(periodos) {
     <tr class="fila-periodos">
       <td></td>
       <td colspan="6">
-        <div class="periodos-scroll">
-          ${periodos.map(filaPeriodoHTML).join("")}
+        <div class="fila-expandible">
+          <div class="fila-expandible-inner">
+            <div class="periodos-scroll">
+              ${periodos.map(filaPeriodoHTML).join("")}
+            </div>
+          </div>
         </div>
       </td>
     </tr>`;
@@ -191,10 +199,10 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       <button type="button" class="toggle-btn${agruparPor === "sucursal" ? " toggle-activo" : ""}" data-agrupar-por="sucursal">Sucursal</button>
       <button type="button" class="toggle-btn${agruparPor === "responsable" ? " toggle-activo" : ""}" data-agrupar-por="responsable">Responsable</button>
     </div>
-    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro>✕</button></div>` : ""}
+    ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>` : ""}
     <div class="grafico-barras">
       ${grupos.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` :
-        grupos.map((g) => barraHorizontalHTML({
+        grupos.map((g, idx) => barraHorizontalHTML({
           id: `grupo-${g[agruparPor]}`,
           label: g[agruparPor],
           porcentaje: g.porcentaje,
@@ -202,6 +210,8 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
           filtroCampo: agruparPor,
           filtroValor: g[agruparPor],
           activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
+          tooltip: g.porcentaje === null ? "Sin datos aún" : `${g.cumplidas} de ${g.esperadas} instancias cumplidas`,
+          indice: idx,
         })).join("")}
     </div>
     ${tendencia ? `
@@ -209,6 +219,8 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       <div class="tendencia-mensual">
         ${tendencia.map((t, idx) => barraVerticalHTML({
           id: `mes-${t.mes}`, label: NOMBRES_MES[idx], porcentaje: t.porcentaje, color: clasificar(t.porcentaje),
+          tooltip: t.porcentaje === null ? "Sin datos aún" : `${t.cumplidas} de ${t.esperadas} instancias cumplidas`,
+          indice: idx,
         })).join("")}
       </div>` : ""}
     <h3>Por Código de Tarea</h3>
@@ -274,7 +286,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, filt
 
   container.innerHTML = `
     ${filtros.length > 0 ? `<div class="chips-filtro-activos">${filtros.map((f) => `
-      <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}">✕</button></div>`).join("")}</div>` : ""}
+      <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
     <div class="rankings">
       ${graficoCruzado("sucursal", "Por Sucursal", "rk-sucursal")}
       ${graficoCruzado("area", "Por Área de Control", "rk-area")}
