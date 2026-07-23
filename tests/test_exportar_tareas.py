@@ -1,6 +1,6 @@
 import pandas as pd
 
-from exportar_tareas import parse_checklist_item, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms
+from exportar_tareas import parse_checklist_item, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms, build_excel_lookup, resolve_excel_def
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -65,7 +65,7 @@ def _tarea_55_fixture():
 
 def _excel_lookup_fixture():
     return {
-        ("NEOMARKET SA", 55): {"tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Semanal"},
+        ("NEOMARKET SA", 55, "BOX SAN JOSE", "SALA VENTA"): {"tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Semanal"},
     }
 
 
@@ -109,6 +109,41 @@ def test_task_to_row_missing_excel_lookup_leaves_fixed_fields_blank():
     assert row["Tipo de Tarea"] == ""
     assert row["Área de Control"] == ""
     assert row["Frecuencia"] == ""
+
+
+def test_resolve_excel_def_disambiguates_same_cod_and_sucursal_by_sector():
+    """Regresión: Tarea 96 en NEOMARKET SA repite cod+sucursal bajo dos sectores
+    distintos (MATRIZ=Diario, ADMINISTRACION=S/necesidad) — sin el sector en la
+    clave, la segunda fila pisaba a la primera y todas las instancias de Tarea 96
+    quedaban etiquetadas S/necesidad, incluidas las diarias."""
+    excel_lookup = build_excel_lookup([
+        {"empresa": "NEOMARKET SA", "cod": 96, "sucursal": "LJ JACARANDA", "sector": "MATRIZ",
+         "tipo": "ANÁLISIS", "area": "Operaciones", "frecuencia": "Diario"},
+        {"empresa": "NEOMARKET SA", "cod": 96, "sucursal": "LJ JACARANDA", "sector": "ADMINISTRACION",
+         "tipo": "ANÁLISIS", "area": "Operaciones", "frecuencia": "S/necesidad"},
+    ])
+
+    diario = resolve_excel_def(excel_lookup, "NEOMARKET SA", 96, "LJ JACARANDA", "MATRIZ")
+    bajo_demanda = resolve_excel_def(excel_lookup, "NEOMARKET SA", 96, "LJ JACARANDA", "ADMINISTRACION")
+
+    assert diario["frecuencia"] == "Diario"
+    assert bajo_demanda["frecuencia"] == "S/necesidad"
+
+
+def test_resolve_excel_def_falls_back_to_empty_sector_when_no_sector_column():
+    """Empresas sin columna SECTOR (ej. APOLO IMPORT SA) guardan sector='' — la
+    contenedora real se llama "Tarea {cod}: {nombre}", que nunca coincide con
+    un sector, así que la resolución debe caer al fallback sector=''."""
+    excel_lookup = build_excel_lookup([
+        {"empresa": "APOLO IMPORT SA", "cod": 55, "sucursal": "CDE", "sector": "",
+         "tipo": "CAMPO", "area": "Finanzas", "frecuencia": "Semanal"},
+    ])
+
+    resuelto = resolve_excel_def(
+        excel_lookup, "APOLO IMPORT SA", 55, "CDE", "Tarea 55: Arqueo en riñoneras de supervisores",
+    )
+
+    assert resuelto["frecuencia"] == "Semanal"
 
 
 def test_task_to_row_without_checklist_leaves_criterio_columns_absent():

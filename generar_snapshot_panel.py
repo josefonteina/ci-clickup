@@ -21,7 +21,10 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
-from exportar_tareas import parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value
+from exportar_tareas import (
+    parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
+    build_excel_lookup, resolve_excel_def,
+)
 from renovar_tareas import CLICKUP_SPACE_NAME
 
 
@@ -84,7 +87,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
     para el snapshot del panel. Reusa parse_task_name, _dropdown_option_name
     y _custom_field_value de exportar_tareas."""
     cod, nombre, periodo = parse_task_name(task["name"])
-    excel_def = excel_lookup.get((empresa, int(cod), sucursal), {})
+    excel_def = resolve_excel_def(excel_lookup, empresa, int(cod), sucursal, container_name)
     resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
     return {
         "empresa": empresa,
@@ -116,7 +119,7 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
 
     Args:
         client: ClickUpClient con métodos get_folders, get_lists, get_all_tasks, get_task_detail
-        excel_lookup: dict para resolver campos de tarea por (empresa, cod, sucursal)
+        excel_lookup: dict para resolver campos de tarea por (empresa, cod, sucursal, sector)
         año: año para filtrar subtareas (solo se incluyen las con start_date en ese año)
         empresas: set de nombres de empresa a incluir (filtra carpetas)
         space_id: ID del Space de ClickUp
@@ -145,10 +148,10 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
             ]
             for task_ref in subtasks:
                 cod_str, _, _ = parse_task_name(task_ref["name"])
-                if (empresa, int(cod_str), sucursal) not in excel_lookup:
+                container_name = containers.get(task_ref.get("parent"), "")
+                if not resolve_excel_def(excel_lookup, empresa, int(cod_str), sucursal, container_name):
                     print(f"  [WARN] Código {cod_str} no reconocido en el Excel ('{task_ref['name']}') para la sucursal '{sucursal}' — se omite.")
                     continue
-                container_name = containers.get(task_ref.get("parent"), "")
                 pending.append((task_ref["id"], empresa, sucursal, container_name))
 
     def _fetch_one(args):
@@ -214,7 +217,7 @@ def generate(excel_path: str, año: int = None) -> dict:
         año = datetime.now(timezone.utc).year
 
     all_tasks = parse_excel(excel_path)
-    excel_lookup = {(t["empresa"], t["cod"], t["sucursal"]): t for t in all_tasks}
+    excel_lookup = build_excel_lookup(all_tasks)
     empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
 
     print(f"\nGenerando snapshot del Panel de Control (año {año})...")

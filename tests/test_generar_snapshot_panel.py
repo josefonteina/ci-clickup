@@ -92,7 +92,7 @@ def _tarea_fixture():
 
 
 def _excel_lookup_fixture():
-    return {("APOLO IMPORT SA", 12, "CDE"): {"tipo": "Preventivo", "area": "TESORERÍA", "frecuencia": "Diario"}}
+    return {("APOLO IMPORT SA", 12, "CDE", ""): {"tipo": "Preventivo", "area": "TESORERÍA", "frecuencia": "Diario"}}
 
 
 def test_instance_to_dict_extracts_all_fields():
@@ -403,3 +403,57 @@ def test_generate_resolves_frecuencia_per_sucursal_not_globally_by_cod(monkeypat
 
     por_sucursal = {i["sucursal"]: i["frecuencia"] for i in snapshot["instances"]}
     assert por_sucursal == {"BOX ABASTO": "Diario", "LJ JACARANDA": "Semanal"}
+
+
+def test_generate_resolves_frecuencia_per_sector_when_same_cod_and_sucursal(monkeypatch):
+    """Regresión: Tarea 96 en NEOMARKET SA repite cod+sucursal bajo dos sectores
+    (MATRIZ=Diario, ADMINISTRACION=S/necesidad) dentro de la misma lista — sin el
+    sector en la clave de excel_lookup, la fila de ADMINISTRACION pisaba a la de
+    MATRIZ y las instancias diarias quedaban etiquetadas S/necesidad (bug real,
+    LJ JACARANDA mostraba 'sin datos' en el panel porque S/necesidad se ignora)."""
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+
+    excel_tasks = [
+        {"empresa": "NEOMARKET SA", "cod": 96, "sucursal": "LJ JACARANDA", "sector": "MATRIZ",
+         "tipo": "ANÁLISIS", "area": "Operaciones", "frecuencia": "Diario"},
+        {"empresa": "NEOMARKET SA", "cod": 96, "sucursal": "LJ JACARANDA", "sector": "ADMINISTRACION",
+         "tipo": "ANÁLISIS", "area": "Operaciones", "frecuencia": "S/necesidad"},
+    ]
+
+    def fake_get_all_tasks(list_id, include_subtasks=False):
+        return [
+            {"id": "cont_matriz", "name": "MATRIZ", "parent": None},
+            {"id": "cont_admin", "name": "ADMINISTRACION", "parent": None},
+            {"id": "sub_diario", "name": "Tarea 96: Confirmación de ajustes de stock - 2026-07-21",
+             "parent": "cont_matriz", "start_date": "1784592000000"},
+            {"id": "sub_demanda", "name": "Tarea 96: Confirmación de ajustes de stock - 2026-07-20",
+             "parent": "cont_admin", "start_date": "1784505600000"},
+        ]
+
+    def fake_task_detail(task_id):
+        nombre = "Tarea 96: Confirmación de ajustes de stock"
+        if task_id == "sub_diario":
+            return {"id": task_id, "name": f"{nombre} - 2026-07-21", "status": {"type": "open"},
+                     "start_date": "1784592000000", "due_date": None, "date_closed": None,
+                     "custom_fields": [], "checklists": []}
+        return {"id": task_id, "name": f"{nombre} - 2026-07-20", "status": {"type": "open"},
+                 "start_date": "1784505600000", "due_date": None, "date_closed": None,
+                 "custom_fields": [], "checklists": []}
+
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "LJ JACARANDA"}]
+    mock_client.get_all_tasks.side_effect = fake_get_all_tasks
+    mock_client.get_task_detail.side_effect = fake_task_detail
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    por_periodo = {i["periodo"]: i["frecuencia"] for i in snapshot["instances"]}
+    assert por_periodo == {"2026-07-21": "Diario", "2026-07-20": "S/necesidad"}

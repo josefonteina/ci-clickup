@@ -55,6 +55,28 @@ def parse_task_name(name: str) -> tuple:
     return cod_str, nombre, periodo
 
 
+def build_excel_lookup(all_tasks: list) -> dict:
+    """Indexa las definiciones de tarea por (empresa, cod, sucursal, sector).
+    El sector entra en la clave porque un mismo cod puede repetirse en una
+    sucursal bajo sectores distintos con atributos distintos (ej. Tarea 96 en
+    NEOMARKET SA: Diario en MATRIZ, S/necesidad en ADMINISTRACION) — sin el
+    sector, ambas definiciones colisionan en la misma clave y una pisa a la
+    otra (bug real: todas las instancias de Tarea 96 quedaban etiquetadas
+    S/necesidad, incluidas las diarias, porque esa fila viene después en el
+    Excel)."""
+    return {(t["empresa"], t["cod"], t["sucursal"], t.get("sector", "")): t for t in all_tasks}
+
+
+def resolve_excel_def(excel_lookup: dict, empresa: str, cod: int, sucursal: str, container_name: str) -> dict:
+    """Resuelve la definición de Excel de una instancia. container_name es el
+    sector real cuando la tarea contenedora agrupa por sector (ver
+    container_name_for en renovar_tareas.py); para empresas sin columna
+    SECTOR, container_name es "Tarea {cod}: {nombre}" y nunca coincide con un
+    sector real, por lo que cae al fallback sector=""."""
+    return (excel_lookup.get((empresa, cod, sucursal, container_name))
+            or excel_lookup.get((empresa, cod, sucursal, ""), {}))
+
+
 def _format_epoch_ms(ms_str) -> str:
     if not ms_str:
         return ""
@@ -80,7 +102,7 @@ def _dropdown_option_name(field: dict) -> str:
 
 def task_to_row(task: dict, empresa: str, sucursal: str, container_name: str, excel_lookup: dict) -> dict:
     cod, nombre, periodo = parse_task_name(task["name"])
-    excel_def = excel_lookup.get((empresa, int(cod)), {})
+    excel_def = resolve_excel_def(excel_lookup, empresa, int(cod), sucursal, container_name)
     emails = [a["email"] for a in task.get("assignees", []) if a.get("email")]
     fecha_actualizacion_cierre = _format_epoch_ms(task.get("date_closed") or task.get("date_updated"))
     resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
@@ -155,7 +177,7 @@ def export(excel_path: str, output_path: str = None) -> str:
     client = ClickUpClient(api_key)
 
     all_tasks = parse_excel(excel_path)
-    excel_lookup = {(t["empresa"], t["cod"]): t for t in all_tasks}
+    excel_lookup = build_excel_lookup(all_tasks)
     empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
 
     print(f"\nExportando Space '{CLICKUP_SPACE_NAME}'...")
