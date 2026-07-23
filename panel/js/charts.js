@@ -83,5 +83,6 @@ export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idP
     filtroCampo,
     filtroValor: r[campo],
     activa: valorActivo != null && String(r[campo]) === String(valorActivo),
+    indice: idx,
   })).join("");
 }

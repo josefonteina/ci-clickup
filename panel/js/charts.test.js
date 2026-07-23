@@ -101,6 +101,14 @@ test("rankingBarrasHTML: sin valorActivo ninguna barra es activa", () => {
   assert.doesNotMatch(html, /barra-activa/);
 });
 
+test("rankingBarrasHTML: cada barra lleva --i segun su posicion en el ranking", () => {
+  const ranking = [{ area: "TESORERÍA", count: 4 }, { area: "LOGÍSTICA", count: 2 }];
+  const html = rankingBarrasHTML(ranking, { campo: "area", filtroCampo: "area", idPrefijo: "rk" });
+  const barras = html.split('<div class="barra-fila');
+  assert.match(barras[1], /--i: 0/);
+  assert.match(barras[2], /--i: 1/);
+});
+
 test("barraHorizontalHTML: escapa HTML en el label para evitar inyeccion", () => {
   const html = barraHorizontalHTML({ id: "b1", label: '<script>alert(1)</script>', porcentaje: 50, color: "alto" });
   assert.doesNotMatch(html, /<script>/);
