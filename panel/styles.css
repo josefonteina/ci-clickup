@@ -89,13 +89,13 @@ button, input, select { font-family: inherit; font-size: 1rem; }
 .fila-bajo { border-left: 3px solid var(--color-bajo); }
 .fila-sin_datos { border-left: 3px solid var(--color-sin-datos); }
 
-.barra-alto, .donut-relleno.donut-alto { background: var(--color-alto); stroke: var(--color-alto); }
-.barra-medio, .donut-relleno.donut-medio { background: var(--color-medio); stroke: var(--color-medio); }
-.barra-bajo, .donut-relleno.donut-bajo { background: var(--color-bajo); stroke: var(--color-bajo); }
-.barra-sin_datos, .donut-relleno.donut-sin_datos { background: var(--color-sin-datos); stroke: var(--color-sin-datos); }
-.barra-accent { background: var(--color-acento); }
+.barra-alto, .donut-relleno.donut-alto { background: linear-gradient(180deg, color-mix(in srgb, var(--color-alto) 85%, white 15%), var(--color-alto)); stroke: var(--color-alto); }
+.barra-medio, .donut-relleno.donut-medio { background: linear-gradient(180deg, color-mix(in srgb, var(--color-medio) 85%, white 15%), var(--color-medio)); stroke: var(--color-medio); }
+.barra-bajo, .donut-relleno.donut-bajo { background: linear-gradient(180deg, color-mix(in srgb, var(--color-bajo) 85%, white 15%), var(--color-bajo)); stroke: var(--color-bajo); }
+.barra-sin_datos, .donut-relleno.donut-sin_datos { background: linear-gradient(180deg, color-mix(in srgb, var(--color-sin-datos) 85%, white 15%), var(--color-sin-datos)); stroke: var(--color-sin-datos); }
+.barra-accent { background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); }
 
-.donut-relleno { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray 0.4s ease; }
+.donut-relleno { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray var(--dur-media) var(--ease-entra); }
 .donut-fondo { fill: none; stroke: var(--color-borde); stroke-width: 10; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: left; }
@@ -188,16 +188,21 @@ main { padding: 16px; }
 @keyframes skeleton-pulso { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 
 .kpi-hero { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; }
-.donut { width: 120px; height: 120px; flex-shrink: 0; }
-.donut-texto { font-size: 1.1rem; font-weight: 700; fill: var(--color-texto); }
+.donut { width: 120px; height: 120px; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12)); }
+.donut-texto { font-size: 1.1rem; font-weight: 700; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
 .kpi-detalle { font-size: 1.1rem; margin: 0; }
 
-.chips { display: flex; gap: 8px; margin-bottom: 24px; }
+.chips { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
 .chip {
-  padding: 8px 14px; border-radius: 999px; border: 1px solid var(--color-borde);
-  background: var(--color-bg-card); cursor: pointer; font-weight: 600;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 10px 16px; border-radius: var(--radio-card); border: 1px solid var(--color-borde);
+  background: var(--color-bg-card); cursor: pointer; box-shadow: var(--sombra-reposo);
+  transition: box-shadow var(--dur-rapida) var(--ease-entra), transform var(--dur-rapida) var(--ease-entra), border-color var(--dur-rapida) var(--ease-entra);
 }
-.chip:hover { background: var(--color-bg); }
+.chip:hover { box-shadow: var(--sombra-hover); border-color: var(--color-acento-hover); }
+.chip:active { transform: scale(0.97); }
+.chip-valor { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.chip-etiqueta { font-size: 0.8rem; color: var(--color-texto-secundario); }
 
 .kanban { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .kanban-columna h3 { margin: 0 0 8px; }
@@ -218,8 +223,22 @@ main { padding: 16px; }
 .barra-activa { outline: 2px solid var(--color-acento); border-radius: 6px; }
 .barra-label { font-size: 0.9rem; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .barra-track { background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
-.barra-relleno { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
-.barra-valor { font-size: 0.85rem; font-weight: 600; }
+.barra-relleno {
+  height: 100%; border-radius: 4px; transition: width var(--dur-media) var(--ease-entra);
+  animation: barra-entrar var(--dur-media) var(--ease-entra) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+@keyframes barra-entrar { from { width: 0 !important; } }
+.barra-valor { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+[data-tooltip] { position: relative; }
+[data-tooltip]:hover::after, [data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%) translateY(-6px);
+  background: var(--color-texto); color: var(--color-bg-card); font-size: 0.8rem; font-weight: 500;
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap; z-index: 20;
+  box-shadow: var(--sombra-flotante); pointer-events: none;
+}
 
 .tendencia-mensual { display: flex; align-items: flex-end; gap: 8px; margin: 16px 0; }
 .barra-vertical-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
@@ -227,7 +246,12 @@ main { padding: 16px; }
   width: 100%; max-width: 32px; height: 120px; background: var(--color-borde);
   border-radius: 4px 4px 0 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
 }
-.barra-vertical-relleno { width: 100%; border-radius: 4px 4px 0 0; transition: height 0.4s ease; }
+.barra-vertical-relleno {
+  width: 100%; border-radius: 4px 4px 0 0; transition: height var(--dur-media) var(--ease-entra);
+  animation: barra-vertical-entrar var(--dur-media) var(--ease-entra) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+@keyframes barra-vertical-entrar { from { height: 0 !important; } }
 .barra-vertical-valor { font-size: 0.75rem; font-weight: 600; }
 .barra-vertical-label { font-size: 0.75rem; color: var(--color-texto-secundario); }
 
