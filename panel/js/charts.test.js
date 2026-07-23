@@ -130,6 +130,28 @@ test("barraHorizontalHTML: sin filtroTab no agrega el atributo", () => {
   assert.doesNotMatch(html, /data-filtro-tab/);
 });
 
+test("barraHorizontalHTML: con tooltip agrega data-tooltip escapado", () => {
+  const html = barraHorizontalHTML({
+    id: "b1", label: "X", porcentaje: 50, color: "alto", tooltip: '12 de 15 "cumplidas"',
+  });
+  assert.match(html, /data-tooltip="12 de 15 &quot;cumplidas&quot;"/);
+});
+
+test("barraHorizontalHTML: sin tooltip no agrega data-tooltip", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 50, color: "alto" });
+  assert.doesNotMatch(html, /data-tooltip/);
+});
+
+test("barraHorizontalHTML: con indice agrega --i inline para el stagger de entrada", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 50, color: "alto", indice: 3 });
+  assert.match(html, /style="--i: 3"/);
+});
+
+test("barraHorizontalHTML: sin indice no agrega --i", () => {
+  const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 50, color: "alto" });
+  assert.doesNotMatch(html, /--i:/);
+});
+
 test("barraVerticalHTML: alto proporcional al porcentaje y clase de color", () => {
   const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio" });
   assert.match(html, /height: 61%/);
@@ -148,4 +170,14 @@ test("barraVerticalHTML: escapa HTML en el label", () => {
   const html = barraVerticalHTML({ id: "mes-1", label: "<b>Ene</b>", porcentaje: 50, color: "alto" });
   assert.doesNotMatch(html, /<b>Ene<\/b>/);
   assert.match(html, /&lt;b&gt;/);
+});
+
+test("barraVerticalHTML: con indice agrega --i inline", () => {
+  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio", indice: 5 });
+  assert.match(html, /style="--i: 5"/);
+});
+
+test("barraVerticalHTML: con tooltip agrega data-tooltip escapado", () => {
+  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio", tooltip: "9 de 10" });
+  assert.match(html, /data-tooltip="9 de 10"/);
 });
