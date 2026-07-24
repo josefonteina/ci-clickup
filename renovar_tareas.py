@@ -59,7 +59,7 @@ CUSTOM_FIELDS_DEF = [
 RESULTADO_FIELD_NAME = "5 RESULTADO"
 RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
-CLICKUP_SPACE_NAME = "CONTROL INTERNO"
+CLICKUP_SPACE_NAME = "Control Interno"
 
 
 def _es_sin_anomalias(criterio: str) -> bool:
