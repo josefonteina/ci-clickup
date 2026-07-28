@@ -34,7 +34,7 @@ function tarjetaBajaFrecuenciaHTML(t, estadoColumna, expandido) {
       </div>
       ${expandido ? `
         <div class="kanban-detalle">
-          ${t.sucursales.map((s) => `
+          ${relevantes.map((s) => `
             <div class="kanban-sucursal-item badge-${s.estado}">
               <span>${escapeHtml(s.sucursal)}</span>
               <span>${ETIQUETAS_ESTADO_BAJA[s.estado]}${s.due_date ? ` · ${formatFechaVencimiento(s.due_date)}` : ""}</span>

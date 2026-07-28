@@ -63,13 +63,26 @@ test("renderResumen: sin expandir, la tarjeta de baja frecuencia no muestra el d
   assert.doesNotMatch(container.innerHTML, /kanban-detalle/);
 });
 
-test("renderResumen: al expandir la tarjeta de baja frecuencia muestra el detalle de todas las sucursales", () => {
+test("renderResumen: al expandir la tarjeta de baja frecuencia en 'En plazo', solo muestra las sucursales en_plazo", () => {
   const instances = [
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "CDE", status_type: "open", due_date: "2030-12-31" }),
   ];
   const container = {};
   renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7, bajaFrecuenciaExpandido: new Set([163]) });
-  assert.match(container.innerHTML, /kanban-detalle[^]*?MATRIZ/);
-  assert.match(container.innerHTML, /kanban-detalle[^]*?CDE/);
+  const seccionEnPlazo = container.innerHTML.split('badge-en_plazo">En plazo</h3>')[1].split('badge-cumplida">Cumplidas</h3>')[0];
+  assert.match(seccionEnPlazo, /kanban-detalle[^]*?CDE/);
+  assert.doesNotMatch(seccionEnPlazo, /MATRIZ/);
+});
+
+test("renderResumen: al expandir la tarjeta de baja frecuencia en 'Cumplidas', solo muestra las sucursales cumplidas", () => {
+  const instances = [
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "CDE", status_type: "open", due_date: "2030-12-31" }),
+  ];
+  const container = {};
+  renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7, bajaFrecuenciaExpandido: new Set([163]) });
+  const seccionCumplida = container.innerHTML.split('badge-cumplida">Cumplidas</h3>')[1];
+  assert.match(seccionCumplida, /kanban-detalle[^]*?MATRIZ/);
+  assert.doesNotMatch(seccionCumplida, /CDE/);
 });
