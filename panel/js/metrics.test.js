@@ -140,22 +140,56 @@ test("estadoBajaFrecuencia: sin due_date (S/necesidad) abierta es en_plazo, nunc
 
 test("tareasBajaFrecuencia: ventana mes incluye Trimestral/Semestral/Anual, pero NO S/necesidad ni Diario", () => {
   const instances = [
-    { cod: 3, nombre: "Revision anual", frecuencia: "Anual", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
-    { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
-    { cod: 12, nombre: "Diaria", frecuencia: "Diario", start_date: "2026-07-15T00:00:00Z", due_date: "2026-07-15T23:59:00Z", status_type: "closed" },
+    { cod: 3, nombre: "Revision anual", frecuencia: "Anual", sucursal: "MATRIZ", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+    { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", sucursal: "MATRIZ", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
+    { cod: 12, nombre: "Diaria", frecuencia: "Diario", sucursal: "MATRIZ", start_date: "2026-07-15T00:00:00Z", due_date: "2026-07-15T23:59:00Z", status_type: "closed" },
   ];
   const result = tareasBajaFrecuencia(instances, "mes", NOW);
   const cods = result.map((r) => r.cod).sort();
   assert.deepEqual(cods, [3]);   // ni la Diaria (cod 12) ni el Ad-hoc S/necesidad (cod 7) son de baja frecuencia aqui
+  assert.deepEqual(result[0].sucursales, [{ sucursal: "MATRIZ", estado: "en_plazo", due_date: "2026-12-31T00:00:00Z" }]);
 });
 
 test("tareasBajaFrecuencia: ventana anio no incluye ninguna frecuencia (Trimestral/Semestral/Anual ya entran al %, S/necesidad quedo fuera del panel)", () => {
   const instances = [
-    { cod: 3, nombre: "Revision anual", frecuencia: "Anual", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
-    { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
+    { cod: 3, nombre: "Revision anual", frecuencia: "Anual", sucursal: "MATRIZ", start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+    { cod: 7, nombre: "Ad-hoc", frecuencia: "S/necesidad", sucursal: "MATRIZ", start_date: "2026-07-01T00:00:00Z", due_date: null, status_type: "open" },
   ];
   const result = tareasBajaFrecuencia(instances, "anio", NOW);
   assert.deepEqual(result, []);
+});
+
+test("tareasBajaFrecuencia: una tarea con sucursales en estados distintos aparece con ambos estados en su lista de sucursales", () => {
+  const instances = [
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "MATRIZ", start_date: "2026-04-01T00:00:00Z", due_date: "2026-06-30T00:00:00Z", status_type: "closed" },
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "CDE", start_date: "2026-04-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+  ];
+  const result = tareasBajaFrecuencia(instances, "mes", NOW);
+  assert.equal(result.length, 1);
+  const estados = result[0].sucursales.map((s) => s.estado).sort();
+  assert.deepEqual(estados, ["cumplida", "en_plazo"]);
+});
+
+test("tareasBajaFrecuencia: una tarea con todas sus sucursales en el mismo estado devuelve ese estado por cada sucursal, sin colapsar", () => {
+  const instances = [
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "MATRIZ", start_date: "2026-04-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "CDE", start_date: "2026-04-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+  ];
+  const result = tareasBajaFrecuencia(instances, "mes", NOW);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].sucursales.length, 2);
+  assert.ok(result[0].sucursales.every((s) => s.estado === "en_plazo"));
+});
+
+test("tareasBajaFrecuencia: toma la instancia mas reciente por cod+sucursal cuando hay mas de un periodo para la misma sucursal", () => {
+  const instances = [
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "MATRIZ", start_date: "2026-01-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z", status_type: "closed" },
+    { cod: 163, nombre: "Control X", frecuencia: "Trimestral", sucursal: "MATRIZ", start_date: "2026-04-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open" },
+  ];
+  const result = tareasBajaFrecuencia(instances, "mes", NOW);
+  assert.equal(result[0].sucursales.length, 1);
+  assert.equal(result[0].sucursales[0].estado, "en_plazo");
+  assert.equal(result[0].sucursales[0].due_date, "2026-12-31T00:00:00Z");
 });
 
 test("anomaliasDe: solo items resueltos y distintos de 'Sin anomalias'", () => {

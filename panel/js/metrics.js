@@ -76,20 +76,26 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
   const frecuenciasIncluidas = ventana === "anio" ? FRECUENCIAS_BAJA_ANIO : FRECUENCIAS_BAJA_MES;
   const relevantes = instances.filter((inst) => frecuenciasIncluidas.has(inst.frecuencia));
 
-  const porCodigo = new Map();
+  const porCodSucursal = new Map();
   for (const inst of relevantes) {
-    const actual = porCodigo.get(inst.cod);
+    const clave = `${inst.cod}::${inst.sucursal}`;
+    const actual = porCodSucursal.get(clave);
     if (!actual || new Date(inst.start_date) > new Date(actual.start_date)) {
-      porCodigo.set(inst.cod, inst);
+      porCodSucursal.set(clave, inst);
     }
   }
 
-  return Array.from(porCodigo.values()).map((inst) => ({
-    cod: inst.cod,
-    nombre: inst.nombre,
-    due_date: inst.due_date,
-    estado: estadoBajaFrecuencia(inst, now),
-  }));
+  const porCod = new Map();
+  for (const inst of porCodSucursal.values()) {
+    if (!porCod.has(inst.cod)) porCod.set(inst.cod, { cod: inst.cod, nombre: inst.nombre, sucursales: [] });
+    porCod.get(inst.cod).sucursales.push({
+      sucursal: inst.sucursal,
+      estado: estadoBajaFrecuencia(inst, now),
+      due_date: inst.due_date,
+    });
+  }
+
+  return Array.from(porCod.values());
 }
 
 export function anomaliasDe(instances) {
