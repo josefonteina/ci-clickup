@@ -150,12 +150,6 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
 export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
 
-  const instanciasParaGrafico = agruparPor === "responsable"
-    ? filtradas.map((i) => ({ ...i, responsable: i.responsable || "Sin responsable" }))
-    : filtradas;
-  const grupos = agruparYCalcular(instanciasParaGrafico, agruparPor)
-    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
-
   const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
 
@@ -169,6 +163,18 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
       })
     : filtradas;
   const filtroValorLabel = filtroEsEstadoPeriodo ? ETIQUETAS_ESTADO_PERIODO[filtro.valor] : filtro?.valor;
+
+  // Si el filtro activo agrupa por el mismo campo que "agruparPor", se mantienen todos los
+  // grupos (para poder comparar contra el resto) y solo se resalta el activo via `activa`.
+  // Para cualquier otro campo, el filtro sí debe acotar los datos del grafico agrupado.
+  const instanciasParaGraficoBase = (filtro && filtro.tab === "desglose" && filtro.campo !== agruparPor)
+    ? instanciasParaTabla
+    : filtradas;
+  const instanciasParaGrafico = agruparPor === "responsable"
+    ? instanciasParaGraficoBase.map((i) => ({ ...i, responsable: i.responsable || "Sin responsable" }))
+    : instanciasParaGraficoBase;
+  const grupos = agruparYCalcular(instanciasParaGrafico, agruparPor)
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 
   let porCodigo = agruparYCalcular(instanciasParaTabla, "cod")
     .map((c) => ({ ...c, nombre: nombreDe(c.cod), area: areaDe(c.cod) }));
