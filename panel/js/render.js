@@ -7,7 +7,43 @@ import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, es
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
-export function renderResumen(container, instances, { ventana, anio, mes }) {
+const ETIQUETAS_ESTADO_BAJA = { vencida: "Vencida", en_plazo: "En plazo", cumplida: "Cumplida" };
+
+function formatFechaVencimiento(due_date) {
+  return due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(due_date)) : "—";
+}
+
+function fechaMasUrgente(sucursales) {
+  const conFecha = sucursales.filter((s) => s.due_date);
+  if (conFecha.length === 0) return null;
+  return conFecha.reduce((min, s) => (new Date(s.due_date) < new Date(min.due_date) ? s : min)).due_date;
+}
+
+function tarjetaBajaFrecuenciaHTML(t, estadoColumna, expandido) {
+  const relevantes = t.sucursales.filter((s) => s.estado === estadoColumna);
+  const fecha = fechaMasUrgente(relevantes);
+  return `
+    <div class="card kanban-tarjeta">
+      <div class="kanban-tarjeta-header" data-toggle-expandir-baja data-cod="${t.cod}" role="button" tabindex="0" aria-expanded="${expandido}">
+        <span class="celda-expandir">${expandido ? "▼" : "▸"}</span>
+        <div>
+          <p class="kanban-cod">Tarea ${t.cod}</p>
+          <p class="kanban-nombre">${escapeHtml(t.nombre)}</p>
+          <p class="kanban-fecha">${formatFechaVencimiento(fecha)}</p>
+        </div>
+      </div>
+      ${expandido ? `
+        <div class="kanban-detalle">
+          ${t.sucursales.map((s) => `
+            <div class="kanban-sucursal-item badge-${s.estado}">
+              <span>${escapeHtml(s.sucursal)}</span>
+              <span>${ETIQUETAS_ESTADO_BAJA[s.estado]}${s.due_date ? ` · ${formatFechaVencimiento(s.due_date)}` : ""}</span>
+            </div>`).join("")}
+        </div>` : ""}
+    </div>`;
+}
+
+export function renderResumen(container, instances, { ventana, anio, mes, bajaFrecuenciaExpandido = new Set() }) {
   const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
   const general = calcularCumplimiento(filtradas);
   const porCodigo = agruparYCalcular(filtradas, "cod");
@@ -61,12 +97,9 @@ export function renderResumen(container, instances, { ventana, anio, mes }) {
         ${columnas.map((col) => `
           <div class="kanban-columna">
             <h3 class="badge-${col.estado}">${col.titulo}</h3>
-            ${bajaFrecuencia.filter((t) => t.estado === col.estado).map((t) => `
-              <div class="card kanban-tarjeta">
-                <p class="kanban-cod">Tarea ${t.cod}</p>
-                <p class="kanban-nombre">${escapeHtml(t.nombre)}</p>
-                <p class="kanban-fecha">${t.due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(t.due_date)) : "—"}</p>
-              </div>`).join("") || `<p class="estado-vacio">—</p>`}
+            ${bajaFrecuencia.filter((t) => t.sucursales.some((s) => s.estado === col.estado))
+              .map((t) => tarjetaBajaFrecuenciaHTML(t, col.estado, bajaFrecuenciaExpandido.has(t.cod)))
+              .join("") || `<p class="estado-vacio">—</p>`}
           </div>`).join("")}
       </div>`}
   `;

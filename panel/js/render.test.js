@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderDesglose } from "./render.js";
+import { renderResumen, renderDesglose } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -41,4 +41,35 @@ test("renderDesglose: si el filtro agrupa por el mismo campo que agruparPor, no 
   });
   assert.match(container.innerHTML, /id="grupo-A"/);
   assert.match(container.innerHTML, /id="grupo-B"/);
+});
+
+test("renderResumen: una tarea con sucursales en estados distintos aparece en ambas columnas del kanban", () => {
+  const instances = [
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "CDE", status_type: "open", due_date: "2030-12-31" }),
+  ];
+  const container = {};
+  renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7 });
+  const ocurrencias = container.innerHTML.match(/data-toggle-expandir-baja data-cod="163"/g) || [];
+  assert.equal(ocurrencias.length, 2);
+});
+
+test("renderResumen: sin expandir, la tarjeta de baja frecuencia no muestra el detalle por sucursal", () => {
+  const instances = [
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
+  ];
+  const container = {};
+  renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7 });
+  assert.doesNotMatch(container.innerHTML, /kanban-detalle/);
+});
+
+test("renderResumen: al expandir la tarjeta de baja frecuencia muestra el detalle de todas las sucursales", () => {
+  const instances = [
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
+    instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "CDE", status_type: "open", due_date: "2030-12-31" }),
+  ];
+  const container = {};
+  renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7, bajaFrecuenciaExpandido: new Set([163]) });
+  assert.match(container.innerHTML, /kanban-detalle[^]*?MATRIZ/);
+  assert.match(container.innerHTML, /kanban-detalle[^]*?CDE/);
 });
