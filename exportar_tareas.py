@@ -100,10 +100,16 @@ def _dropdown_option_name(field: dict) -> str:
     return ""
 
 
+def responsables_str(task: dict) -> str:
+    """Nombres de los asignados de una tarea (o el correo si un assignee no
+    tiene username cargado en ClickUp), separados por coma."""
+    nombres = [a.get("username") or a.get("email") for a in task.get("assignees", []) if a.get("username") or a.get("email")]
+    return ", ".join(nombres)
+
+
 def task_to_row(task: dict, empresa: str, sucursal: str, container_name: str, excel_lookup: dict) -> dict:
     cod, nombre, periodo = parse_task_name(task["name"])
     excel_def = resolve_excel_def(excel_lookup, empresa, int(cod), sucursal, container_name)
-    emails = [a["email"] for a in task.get("assignees", []) if a.get("email")]
     fecha_actualizacion_cierre = _format_epoch_ms(task.get("date_closed") or task.get("date_updated"))
     resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
 
@@ -119,7 +125,7 @@ def task_to_row(task: dict, empresa: str, sucursal: str, container_name: str, ex
         "Frecuencia": excel_def.get("frecuencia", ""),
         "Resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
         "Comentarios": _custom_field_value(task, "6 COMENTARIOS"),
-        "Responsable(s)": ", ".join(emails),
+        "Responsable(s)": responsables_str(task),
         "Status": task.get("status", {}).get("status", ""),
         "Fecha Inicio": _format_epoch_ms(task.get("start_date")),
         "Fecha Vencimiento": _format_epoch_ms(task.get("due_date")),

@@ -23,7 +23,7 @@ from clickup_api import ClickUpClient
 from excel_parser import parse_excel
 from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
-    build_excel_lookup, resolve_excel_def,
+    build_excel_lookup, resolve_excel_def, responsables_str,
 )
 from renovar_tareas import CLICKUP_SPACE_NAME
 
@@ -106,7 +106,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "date_updated": _epoch_ms_to_iso(task.get("date_updated")),
         "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
         "comentario": _custom_field_value(task, "6 COMENTARIOS"),
-        "responsable": ", ".join(a["email"] for a in task.get("assignees", []) if a.get("email")),
+        "responsable": responsables_str(task),
         "criterios": checklist_criterios(task),
     }
 

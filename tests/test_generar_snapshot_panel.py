@@ -159,6 +159,16 @@ def test_instance_to_dict_responsable_joins_multiple_emails():
     assert row["responsable"] == "auditor1@apolo.com.py, auditor2@apolo.com.py"
 
 
+def test_instance_to_dict_responsable_uses_username_when_present():
+    tarea = _tarea_fixture()
+    tarea["assignees"] = [{"username": "José Fonteina", "email": "controlinternoauditorcampo9@apolo.com.py"}]
+    row = instance_to_dict(
+        tarea, empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["responsable"] == "José Fonteina"
+
+
 def test_instance_to_dict_includes_comentario_custom_field():
     tarea = _tarea_fixture()
     tarea["custom_fields"].append({"name": "6 COMENTARIOS", "value": "Revisar la próxima semana"})

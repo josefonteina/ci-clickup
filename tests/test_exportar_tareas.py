@@ -1,6 +1,6 @@
 import pandas as pd
 
-from exportar_tareas import parse_checklist_item, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms, build_excel_lookup, resolve_excel_def
+from exportar_tareas import parse_checklist_item, parse_task_name, task_to_row, _sanitize_cell, _dropdown_option_name, _format_epoch_ms, build_excel_lookup, resolve_excel_def, responsables_str
 
 
 def test_parse_checklist_item_with_evidencia_suffix():
@@ -86,7 +86,7 @@ def test_task_to_row_extracts_fields_and_expands_checklist():
     assert row["Frecuencia"] == "Semanal"
     assert row["Resultado"] == "CON ANOMALÍAS"
     assert row["Comentarios"] == ""
-    assert row["Responsable(s)"] == "controlinternoauditorcampo9@apolo.com.py"
+    assert row["Responsable(s)"] == "José Fonteina"
     assert row["Status"] == "pendiente"
     assert row["Fecha Inicio"] == "2026-06-21 21:00"
     assert row["Fecha Vencimiento"] == "2026-06-28 20:59"
@@ -319,3 +319,16 @@ def test_parse_checklist_item_punto_decimal_un_digito():
 
 def test_parse_checklist_item_punto_decimal_dos_digitos():
     assert parse_checklist_item("Sobrante — Evidencia: 27.5") == ("Sobrante", "27,5")
+
+
+def test_responsables_str_falls_back_to_email_when_username_missing():
+    task = {"assignees": [{"email": "auditor1@apolo.com.py"}]}
+    assert responsables_str(task) == "auditor1@apolo.com.py"
+
+
+def test_responsables_str_mixes_username_and_email_fallback_per_assignee():
+    task = {"assignees": [
+        {"username": "José Fonteina", "email": "controlinternoauditorcampo9@apolo.com.py"},
+        {"email": "auditor2@apolo.com.py"},
+    ]}
+    assert responsables_str(task) == "José Fonteina, auditor2@apolo.com.py"
