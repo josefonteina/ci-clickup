@@ -23,7 +23,12 @@ def _normalizar_evidencia(crudo: str) -> str:
     (ej. "157.2" -> "157,2"), ya que un auditor puede escribir el decimal con
     punto en vez de coma."""
     limpio = re.sub(r"[^0-9,.-]", "", crudo).lstrip("-")
-    if "," in limpio:
+    if limpio.count(",") > 1:
+        # Comas de miles estilo internacional (ej. "3,424,209") en vez del
+        # formato paraguayo — igual que con varios puntos, se interpretan
+        # todas como separador de miles, no como decimal.
+        limpio = limpio.replace(",", "")
+    elif "," in limpio:
         entero, _, decimal = limpio.rpartition(",")
         return f"{entero.replace('.', '')},{decimal}"
     if limpio.count(".") == 1:

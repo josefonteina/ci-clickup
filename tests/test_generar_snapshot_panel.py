@@ -64,6 +64,25 @@ def test_checklist_criterios_preserves_decimal_evidencia():
     ]
 
 
+def test_checklist_criterios_handles_comma_thousands_separator_evidencia():
+    """Regresion (tarea real 86e2djvam): evidencia tipeada como 3,424,209 (comas
+    de miles estilo internacional) rompia checklist_criterios con
+    "could not convert string to float: '3.424.209'" -- en produccion esto
+    tiraba la tarea entera fuera del snapshot via _fetch_one, tras 3 reintentos
+    inutiles (el error es deterministico, no transitorio)."""
+    task = {
+        "checklists": [
+            {"name": "CRITERIOS", "items": [
+                {"name": "Faltante — Evidencia: 3,424,209", "resolved": True},
+            ]}
+        ]
+    }
+    result = checklist_criterios(task)
+    assert result == [
+        {"criterio": "Faltante", "resuelto": True, "evidencia": 3424209},
+    ]
+
+
 def _tarea_fixture():
     return {
         "id": "86e23vp5v",

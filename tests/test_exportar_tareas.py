@@ -232,6 +232,17 @@ def test_parse_checklist_item_with_larger_thousands_separator():
     assert parse_checklist_item("Faltante — Evidencia: 100.000") == ("Faltante", "100000")
 
 
+def test_parse_checklist_item_comma_thousands_separator_international_format():
+    """Bug real de produccion (tarea 86e2djvam): un auditor tipeo la evidencia con
+    comas de miles estilo internacional (3,424,209) en vez del formato paraguayo
+    (3.424.209). rpartition(",") asumia una sola coma decimal y dejaba las comas
+    de mas sin limpiar del "entero"; generar_snapshot_panel._evidencia_a_numero
+    despues convertia esas comas sobrantes a puntos a ciegas, produciendo un
+    string invalido para float() ("3.424.209") que tiraba la tarea entera fuera
+    del snapshot tras 3 reintentos inutiles."""
+    assert parse_checklist_item("Faltante — Evidencia: 3,424,209") == ("Faltante", "3424209")
+
+
 def test_parse_checklist_item_negative_evidencia_becomes_absolute():
     assert parse_checklist_item("Faltante — Evidencia: -923.616") == ("Faltante", "923616")
 
