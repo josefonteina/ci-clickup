@@ -5,8 +5,12 @@ import {
   formatEvidencia, animarNumero, estiloIndicadorTab,
 } from "./charts.js";
 
-test("formatEvidencia: entero se muestra tal cual, sin decimales", () => {
-  assert.equal(formatEvidencia(5400), "5400");
+test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
+  assert.equal(formatEvidencia(5400), "5.400");
+});
+
+test("formatEvidencia: entero de millones se muestra con separador de miles", () => {
+  assert.equal(formatEvidencia(3424209), "3.424.209");
 });
 
 test("formatEvidencia: decimal se muestra con coma (formato paraguayo), no con punto", () => {

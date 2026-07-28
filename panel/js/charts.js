@@ -12,8 +12,7 @@ export function escapeHtml(str) {
 
 export function formatEvidencia(valor) {
   if (valor === null || valor === undefined) return "";
-  if (Number.isInteger(valor)) return String(valor);
-  return String(valor).replace(".", ",");
+  return new Intl.NumberFormat("es-PY").format(valor);
 }
 
 export function animarNumero({
