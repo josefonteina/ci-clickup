@@ -134,12 +134,29 @@ def test_create_list_view_creates_when_not_exists(client):
     assert view_id == "view_abc"
 
 
-def test_create_list_view_returns_existing_id_without_recreating(client):
+def test_create_list_view_updates_existing_instead_of_skipping(client):
+    """Idempotente pero no un no-op: si "Vista CI" ya existe, la actualiza
+    (PUT) con el grouping/filters/columns mas recientes en vez de dejarla
+    tal cual — asi una corrida posterior que cambie el agrupamiento o los
+    filtros default se ve reflejada en listas que ya tenian la vista creada
+    (ver commits 8a483b8, cb4b589, a15c3e9: agrupar por estado, mostrar
+    cerradas por defecto, no resetear columns al actualizar)."""
     existing_views = {"views": [{"id": "view_abc", "name": "Vista CI"}]}
-    with patch('requests.Session.request', return_value=mock_response(existing_views)) as mock_req:
+    put_response = {"id": "view_abc"}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(existing_views),
+        mock_response(put_response),
+    ]) as mock_req:
         view_id = client.create_list_view("list_xyz")
     assert view_id == "view_abc"
-    assert len(mock_req.call_args_list) == 1  # only the GET, no DELETE/POST
+    calls = mock_req.call_args_list
+    assert len(calls) == 2  # GET para buscarla, PUT para actualizarla
+    assert calls[1][0][0] == "PUT"
+    assert "/view/view_abc" in calls[1][0][1]
+    put_payload = calls[1][1]["json"]
+    assert put_payload["grouping"] == {"field": "status", "dir": 1, "collapsed": [], "ignore": False}
+    assert put_payload["filters"] == {"op": "AND", "fields": [], "show_closed": True}
+    assert put_payload["columns"]["fields"]  # no se resetean a vacio al actualizar
 
 
 def test_create_list_view_only_contains_builtin_cols(client):
