@@ -212,6 +212,13 @@ main { padding: 16px; }
 .kanban-cod { margin: 0; font-weight: 600; }
 .kanban-nombre { margin: 2px 0; color: var(--color-texto-secundario); }
 .kanban-fecha { margin: 0; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.kanban-tarjeta-header { display: flex; gap: 8px; cursor: pointer; border-radius: 6px; padding: 4px; margin: -4px; }
+.kanban-tarjeta-header:hover { background: var(--color-bg); }
+.kanban-detalle {
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-borde);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.kanban-sucursal-item { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
 
 @media (max-width: 640px) {
   .kanban { grid-template-columns: 1fr; }
