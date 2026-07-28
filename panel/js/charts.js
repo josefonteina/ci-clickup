@@ -12,7 +12,7 @@ export function escapeHtml(str) {
 
 export function formatEvidencia(valor) {
   if (valor === null || valor === undefined) return "";
-  return new Intl.NumberFormat("es-PY").format(valor);
+  return new Intl.NumberFormat("es-PY", { maximumFractionDigits: 20 }).format(valor);
 }
 
 export function animarNumero({

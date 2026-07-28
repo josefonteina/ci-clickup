@@ -22,6 +22,14 @@ test("formatEvidencia: null/undefined se muestran vacios", () => {
   assert.equal(formatEvidencia(undefined), "");
 });
 
+test("formatEvidencia: no trunca decimales de mas de 3 digitos", () => {
+  assert.equal(formatEvidencia(27.5234), "27,5234");
+});
+
+test("formatEvidencia: cero se muestra como 0, no vacio", () => {
+  assert.equal(formatEvidencia(0), "0");
+});
+
 test("anchoBarraPct: null se trata como 0", () => {
   assert.equal(anchoBarraPct(null), 0);
 });
