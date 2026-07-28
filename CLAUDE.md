@@ -166,6 +166,16 @@ cada día a las 6am y crea los períodos nuevos que hayan llegado a su fecha de 
 - Idempotente: nunca duplica; detecta por nombre exacto (abierta o cerrada).
 - Diario: omite domingos y feriados nacionales de Paraguay (`feriados.json`).
 
+### Incidente 429 Too Many Requests (2026-07-28) y fix
+
+`renovar_tareas.py:run()` y `get_or_create_container()` pedían `client.get_all_tasks(list_id, ...)` completo (paginado) en **cada llamada**, pero `main()` llama a `run()` una vez por cada definición de tarea y a `get_or_create_container()` una vez por cada grupo/sector — no una vez por Lista. En NEOMARKET SA, con sectores que agrupan hasta 14 definiciones de tarea bajo la misma Lista, esto redisparaba el mismo fetch paginado decenas de veces por sucursal, sin ninguna pausa entre llamadas. `create_tasks.py` tenía el mismo patrón.
+
+Con los 26 sucursales de NEOMARKET SA, la suma de estas llamadas redundantes en una corrida completa da **~945 requests** solo para `get_all_tasks` (más ~200 de creación/verificación de campos y vista), es decir ~1200-1500 requests en ráfaga en los pocos minutos que tarda la corrida — suficiente para superar el rate limit de la API de ClickUp.
+
+**Por qué falló el 2026-07-28 y no antes:** se verificó contra ClickUp real que la lista que disparó el 429 (`901715366144`) tenía solo 91 tareas (creadas entre el 20 y el 28/07 — cabían en una sola página de 100), así que el tamaño de esa lista puntual no fue la causa. El volumen total de llamadas redundantes (~945) viene siendo igual de alto desde que NEOMARKET SA se recreó el 2026-07-11 — el script probablemente ya corría al borde del rate limit desde hace semanas, y los 2 reintentos con ~3s de espera que tenía `clickup_api.py:_get` lo venían "salvando" en silencio. El 28/07 la ráfaga fue lo bastante densa (variación normal de timing/red del runner de GitHub Actions) como para que ese margen ya no alcanzara. No fue un cambio de código de ese día ni de tamaño de listas — fue un problema de arquitectura (llamadas redundantes) que venía al límite y cruzó el umbral por variabilidad normal.
+
+**Fix:** `run()` y `get_or_create_container()` ahora aceptan `all_list_tasks`/`existing_tasks` opcionales; `renovar_tareas.py:main()` y `create_tasks.py:run()` piden `get_all_tasks(list_id, include_subtasks=True)` **una sola vez por Lista** y lo reutilizan para todos los grupos/tareas de esa Lista — de ~945 a ~26 llamadas en el ejemplo de arriba. Como defensa adicional, `clickup_api.py:_get` ahora respeta el header `Retry-After` de ClickUp y reintenta hasta 5 veces (antes 2) ante un 429.
+
 ## Reporte gerencial (`exportar_tareas.py`)
 
 Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → Tarea) y genera un único CSV (`reporte_ci_{fecha}.csv`, `utf-8-sig`) con una fila por tarea/período de todas las empresas juntas (columna `Empresa` para distinguir). Es de solo lectura — no modifica nada en ClickUp.
