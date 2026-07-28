@@ -546,3 +546,10 @@ def test_main_creates_folder_once_list_once_per_sucursal_container_once_per_grou
     for call in mock_run.call_args_list:
         assert call.kwargs["container_id"] == "container_1"
         assert call.kwargs["list_id"] == "list_1"
+    # Regresión: get_all_tasks(list) se pide UNA sola vez por lista y se reutiliza
+    # para el/los grupo(s) y cada definición de tarea de esa lista -- antes se
+    # repetía por cada tarea (y por cada grupo), multiplicando las llamadas a la
+    # API y disparando 429 Too Many Requests en listas con muchas tareas.
+    mock_client.get_all_tasks.assert_called_once_with("list_1", include_subtasks=True)
+    for call in mock_run.call_args_list:
+        assert call.kwargs["all_list_tasks"] == mock_client.get_all_tasks.return_value

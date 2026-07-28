@@ -92,11 +92,15 @@ def container_name_for(group: list[dict]) -> str:
     return f"Tarea {group[0]['cod']}: {group[0]['nombre']}"
 
 
-def get_or_create_container(client: ClickUpClient, list_id: str, name: str) -> str:
+def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
+                             existing_tasks: list = None) -> str:
     """Busca una tarea contenedora por nombre exacto entre las tareas de nivel-lista
     (get_all_tasks sin include_subtasks ya excluye subtareas). Si no existe, la crea
-    sin fecha de vencimiento, sin asignado ni watchers — es puramente organizativa."""
-    for task in client.get_all_tasks(list_id):
+    sin fecha de vencimiento, sin asignado ni watchers — es puramente organizativa.
+    existing_tasks: tareas de nivel-lista ya obtenidas (evita volver a pedirlas a la
+    API cuando el caller ya las tiene, p.ej. una por cada grupo de la misma lista)."""
+    tasks = existing_tasks if existing_tasks is not None else client.get_all_tasks(list_id)
+    for task in tasks:
         if task["name"] == name:
             return task["id"]
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -343,7 +347,8 @@ def _crear_tarea(t: dict, empresa: str, task_name: str, start_ms: int, due_ms,
 def run(tarea_def: dict, año: int, desde: datetime = None,
         client: ClickUpClient = None, members: dict = None,
         admin_id: int = None, list_id: str = None, container_id: str = None,
-        field_ids: dict = None, watcher_ids: list = None, assign: bool = True):
+        field_ids: dict = None, watcher_ids: list = None, assign: bool = True,
+        all_list_tasks: list = None):
     """
     Crea subtareas (una por período faltante) de UNA definición de tarea,
     dentro de su tarea contenedora (container_id).
@@ -351,6 +356,11 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
     assign=False fuerza assignee_ids=[] sin resolver correos — usado por create_tasks.py,
     que crea las tareas antes de que el auditor tenga acceso compartido a la List
     (ver CLAUDE.md, seccion Permisos de auditores guest).
+    all_list_tasks: tareas de la lista (con subtareas) ya obtenidas por el caller — evita
+    volver a pedirlas a la API por cada definición de tarea de una misma lista (una lista
+    puede agrupar hasta ~14 definiciones bajo el mismo sector), lo que multiplicaba
+    innecesariamente las llamadas a la API y disparaba 429 Too Many Requests a medida que
+    las listas acumulan tareas durante el año.
     """
     if not all([client, members is not None, admin_id, list_id, container_id, field_ids]):
         raise ValueError("run() requiere client, members, admin_id, list_id, container_id y field_ids.")
@@ -361,7 +371,8 @@ def run(tarea_def: dict, año: int, desde: datetime = None,
     empresa = t["empresa"]
     now     = datetime.now(timezone.utc)
 
-    all_list_tasks  = client.get_all_tasks(list_id, include_subtasks=True)
+    if all_list_tasks is None:
+        all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
     container_tasks = [task for task in all_list_tasks if task.get("parent") == container_id]
     existing_names  = {task["name"] for task in container_tasks}
 
@@ -478,8 +489,15 @@ def main():
         client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
         client.create_list_view(list_id)
 
+        # Se pide UNA sola vez por lista y se reutiliza para todos los grupos/tareas de
+        # esa lista — evitar re-pedir esto por cada definición de tarea es lo que evita
+        # disparar el rate limit de la API de ClickUp (ver docstring de run()).
+        all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
+        top_level_tasks = [task for task in all_list_tasks if task.get("parent") is None]
+
         for group in _group_by_list(suc_tasks):
-            container_id = get_or_create_container(client, list_id, container_name_for(group))
+            container_id = get_or_create_container(client, list_id, container_name_for(group),
+                                                    existing_tasks=top_level_tasks)
             for tarea_def in group:
                 run(
                     tarea_def=tarea_def,
@@ -492,6 +510,7 @@ def main():
                     container_id=container_id,
                     field_ids=field_ids,
                     watcher_ids=watcher_ids,
+                    all_list_tasks=all_list_tasks,
                 )
 
     print("\nListo.")

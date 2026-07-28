@@ -18,10 +18,13 @@ class ClickUpClient:
         })
 
     def _get(self, path: str) -> dict:
-        for attempt in range(3):
+        max_attempts = 6
+        for attempt in range(max_attempts):
             r = self.session.request("GET", f"{self.BASE}{path}")
-            if r.status_code == 429 and attempt < 2:
-                time.sleep(2 ** attempt)
+            if r.status_code == 429 and attempt < max_attempts - 1:
+                retry_after = r.headers.get("Retry-After")
+                wait = float(retry_after) if retry_after else 2 ** attempt
+                time.sleep(wait)
                 continue
             r.raise_for_status()
             return r.json()

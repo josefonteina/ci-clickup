@@ -177,6 +177,7 @@ def test_get_retries_on_429_then_succeeds(client, monkeypatch):
     monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
     too_many = MagicMock()
     too_many.status_code = 429
+    too_many.headers = {}
     too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
     success = mock_response({"folders": []})
     with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
@@ -189,11 +190,26 @@ def test_get_raises_after_exhausting_retries_on_429(client, monkeypatch):
     monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
     always_429 = MagicMock()
     always_429.status_code = 429
+    always_429.headers = {}
     always_429.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
     with patch('requests.Session.request', return_value=always_429) as mock_req:
         with pytest.raises(requests.exceptions.HTTPError):
             client.get_folders("space_1")
-    assert len(mock_req.call_args_list) == 3
+    assert len(mock_req.call_args_list) == 6
+
+
+def test_get_honors_retry_after_header_on_429(client, monkeypatch):
+    sleeps = []
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: sleeps.append(s))
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.headers = {"Retry-After": "5"}
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({"folders": []})
+    with patch('requests.Session.request', side_effect=[too_many, success]):
+        result = client.get_folders("space_1")
+    assert result == []
+    assert sleeps == [5.0]
 
 
 def test_get_folders_returns_list(client):

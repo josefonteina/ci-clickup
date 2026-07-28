@@ -175,10 +175,17 @@ def run(empresa: str, año: int, excel_path: str,
         print("  Creando/actualizando vista 'Vista CI'...")
         client.create_list_view(list_id, custom_field_ids=[resultado_id])
 
+        # Se pide UNA sola vez por lista y se reutiliza para todos los grupos/tareas de
+        # esa lista — evita disparar el rate limit de la API de ClickUp (ver docstring
+        # de renovar_tareas.run()).
+        all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
+        top_level_tasks = [task for task in all_list_tasks if task.get("parent") is None]
+
         for group in _group_by_list(suc_tasks):
             container_name = container_name_for(group)
             print(f"\n    Obteniendo/creando tarea contenedora '{container_name}'...")
-            container_id = get_or_create_container(client, list_id, container_name)
+            container_id = get_or_create_container(client, list_id, container_name,
+                                                    existing_tasks=top_level_tasks)
 
             for tarea_def in group:
                 print("    Creando subtareas por periodo...")
@@ -194,6 +201,7 @@ def run(empresa: str, año: int, excel_path: str,
                     field_ids=field_ids,
                     watcher_ids=watcher_ids,
                     assign=True,
+                    all_list_tasks=all_list_tasks,
                 )
 
 
