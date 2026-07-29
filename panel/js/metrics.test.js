@@ -92,6 +92,8 @@ test("tareasBajaFrecuencia: Cuatrimestral se trata como baja frecuencia en venta
   const columnas = tareasBajaFrecuencia(instances, "mes", NOW);
   const cods = columnas.map((t) => t.cod);
   assert.ok(cods.includes(200));
+  const entrada = columnas.find((t) => t.cod === 200);
+  assert.equal(entrada.sucursales[0].estado, "en_plazo");
 });
 
 test("filtrarInstanciasParaVentana: ventana mes filtra por año y mes exactos", () => {
