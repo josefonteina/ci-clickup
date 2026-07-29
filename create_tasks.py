@@ -16,6 +16,12 @@ Uso:
 
   # Solo una sucursal
   python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --sucursal CDE
+
+  # Varias empresas en una sola corrida
+  python create_tasks.py --empresa "APOLO IMPORT SA" "DUCHEFF SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
+
+  # Todas las empresas del Excel menos las excluidas
+  python create_tasks.py --todas --excluir "NEOMARKET SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
 """
 
 import argparse
@@ -80,7 +86,7 @@ def dry_run(empresa: str, año: int, excel_path: str,
         return
 
     sucursales = _get_sucursales(empresa, excel_path)
-    target = [sucursal] if sucursal else sucursales
+    target = [s for s in sucursales if s == sucursal] if sucursal else sucursales
 
     now = datetime.now(timezone.utc)
     total_periodos = 0
@@ -152,7 +158,7 @@ def run(empresa: str, año: int, excel_path: str,
     empresa_tasks = [t for t in all_tasks if t["empresa"] == empresa]
 
     sucursales = _get_sucursales(empresa, excel_path)
-    target     = [sucursal] if sucursal else sucursales
+    target     = [s for s in sucursales if s == sucursal] if sucursal else sucursales
 
     space_id    = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
     folder_name = folder_name_for(empresa)
@@ -230,10 +236,18 @@ def main():
     desde = (datetime.strptime(args.desde, "%Y-%m-%d").replace(tzinfo=timezone.utc)
              if args.desde else None)
 
+    if args.excluir and not args.todas:
+        print("[WARN] --excluir no tiene efecto sin --todas — se ignora.")
+
+    all_tasks = parse_excel(args.excel)
+    empresas_en_excel = {t["empresa"] for t in all_tasks if t.get("empresa")}
+
     if args.todas:
-        all_tasks = parse_excel(args.excel)
         excluidas = set(args.excluir)
-        empresas = sorted({t["empresa"] for t in all_tasks if t.get("empresa")} - excluidas)
+        for nombre in args.excluir:
+            if nombre not in empresas_en_excel:
+                print(f"[WARN] --excluir '{nombre}' no coincide con ninguna empresa del Excel — ignorado.")
+        empresas = sorted(empresas_en_excel - excluidas)
     else:
         empresas = args.empresa
 
@@ -243,6 +257,10 @@ def main():
 
     for empresa in empresas:
         print(f"\n{'=' * 60}\nEmpresa: {empresa}\n{'=' * 60}")
+        if empresa not in empresas_en_excel:
+            print(f"[ERROR] '{empresa}': no existe ninguna tarea para esa empresa en el Excel.")
+            empresas_error.append(empresa)
+            continue
         try:
             if args.dry_run:
                 total_periodos += dry_run(empresa, args.año, args.excel,

@@ -237,7 +237,10 @@ def test_main_con_empresa_explicita_llama_dry_run_por_cada_una(monkeypatch, caps
         "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
     ])
 
-    with patch("create_tasks.dry_run", return_value=3) as mock_dry_run:
+    tareas = [{"empresa": "APOLO IMPORT SA"}, {"empresa": "DUCHEFF SA"}]
+
+    with patch("create_tasks.parse_excel", return_value=tareas), \
+         patch("create_tasks.dry_run", return_value=3) as mock_dry_run:
         create_tasks.main()
 
     empresas_llamadas = [call.args[0] for call in mock_dry_run.call_args_list]
@@ -277,12 +280,251 @@ def test_main_continua_tras_error_en_una_empresa():
             raise RuntimeError("boom")
         return 1
 
+    tareas = [{"empresa": "APOLO IMPORT SA"}, {"empresa": "DUCHEFF SA"}]
+
     with _patch.object(sys, "argv", [
         "create_tasks.py", "--empresa", "APOLO IMPORT SA", "DUCHEFF SA",
         "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
-    ]), _patch("create_tasks.dry_run", side_effect=fake_dry_run) as mock_dry_run:
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", side_effect=fake_dry_run) as mock_dry_run:
         with pytest.raises(SystemExit) as exc_info:
             create_tasks.main()
 
     assert exc_info.value.code == 1
     assert mock_dry_run.call_count == 2
+
+
+# ---------------------------------------------------------------------------
+# Finding 1: --excluir con un nombre que no coincide con ninguna empresa del
+# Excel debe advertir (en vez de fallar en silencio).
+# ---------------------------------------------------------------------------
+
+def test_main_con_todas_excluir_nombre_inexistente_advierte(capsys):
+    import sys
+    from unittest.mock import patch as _patch
+
+    tareas = [
+        {"empresa": "NEOMARKET SA"},
+        {"empresa": "APOLO IMPORT SA"},
+    ]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--todas", "--excluir", "NEOMARKET",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=0) as mock_dry_run:
+        create_tasks.main()
+
+    # El typo no excluyo nada -> las 2 empresas del Excel se procesan igual.
+    empresas_llamadas = {call.args[0] for call in mock_dry_run.call_args_list}
+    assert empresas_llamadas == {"NEOMARKET SA", "APOLO IMPORT SA"}
+
+    out = capsys.readouterr().out
+    assert "[WARN] --excluir 'NEOMARKET' no coincide con ninguna empresa del Excel — ignorado." in out
+
+
+def test_main_con_todas_excluir_valido_no_advierte(capsys):
+    import sys
+    from unittest.mock import patch as _patch
+
+    tareas = [
+        {"empresa": "NEOMARKET SA"},
+        {"empresa": "APOLO IMPORT SA"},
+    ]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--todas", "--excluir", "NEOMARKET SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=0):
+        create_tasks.main()
+
+    out = capsys.readouterr().out
+    assert "[WARN]" not in out
+
+
+# ---------------------------------------------------------------------------
+# Finding 2: una empresa pedida (por --empresa o resuelta via --todas) que no
+# tiene ninguna fila en el Excel debe marcarse como error SIN llamar a
+# dry_run()/run() -> nunca debe llegar a crear un folder en ClickUp.
+# ---------------------------------------------------------------------------
+
+def test_main_empresa_inexistente_en_excel_no_llama_dry_run(capsys):
+    import sys
+    import pytest
+    from unittest.mock import patch as _patch
+
+    tareas = [{"empresa": "APOLO IMPORT SA"}]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--empresa", "APOLO IMPORT SA", "EMPRESA TYPO SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=1) as mock_dry_run:
+        # La empresa typo'd queda registrada como error -> main() termina con
+        # sys.exit(1) (mismo comportamiento que cualquier otro error de empresa).
+        with pytest.raises(SystemExit) as exc_info:
+            create_tasks.main()
+
+    assert exc_info.value.code == 1
+    empresas_llamadas = [call.args[0] for call in mock_dry_run.call_args_list]
+    assert empresas_llamadas == ["APOLO IMPORT SA"]
+
+    out = capsys.readouterr().out
+    assert "[ERROR] 'EMPRESA TYPO SA': no existe ninguna tarea para esa empresa en el Excel." in out
+
+
+def test_main_empresa_inexistente_en_excel_no_llama_run_real():
+    import sys
+    import pytest
+    from unittest.mock import patch as _patch
+
+    tareas = [{"empresa": "APOLO IMPORT SA"}]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--empresa", "EMPRESA TYPO SA",
+        "--anio", "2026", "--excel", "dummy.xlsx",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.run") as mock_run:
+        with pytest.raises(SystemExit):
+            create_tasks.main()
+
+    # run() -> get_or_create_folder nunca se llega a invocar para la empresa typo'd.
+    mock_run.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Finding 3: --sucursal debe intersectarse con las sucursales reales de la
+# empresa — un valor que no existe para esa empresa no debe procesar nada
+# (ni crear List/campos/vista en ClickUp).
+# ---------------------------------------------------------------------------
+
+def test_dry_run_sucursal_inexistente_para_la_empresa_no_procesa_nada(capsys):
+    tareas = [
+        {"cod": 1, "nombre": "X", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "empresa": "APOLO IMPORT SA", "sucursal": "MATRIZ", "sector": "",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    with patch("create_tasks.parse_excel", return_value=tareas):
+        total = create_tasks.dry_run("APOLO IMPORT SA", 2026, "dummy.xlsx", sucursal="CDE")
+
+    out = capsys.readouterr().out
+    # "CDE" no es una sucursal real de esta empresa -> no debe procesarse
+    # como si lo fuera (antes del fix, se creaba una "Lista: CDE" vacia/bogus).
+    assert "Lista: CDE" not in out
+    assert "Lista: MATRIZ" not in out
+    assert total == 0
+
+
+def test_dry_run_sucursal_existente_procesa_solo_esa(capsys):
+    tareas = [
+        {"cod": 1, "nombre": "X", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "empresa": "APOLO IMPORT SA", "sucursal": "MATRIZ", "sector": "",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+        {"cod": 2, "nombre": "Y", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "empresa": "APOLO IMPORT SA", "sucursal": "CDE", "sector": "",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    with patch("create_tasks.parse_excel", return_value=tareas):
+        create_tasks.dry_run("APOLO IMPORT SA", 2026, "dummy.xlsx", sucursal="CDE")
+
+    out = capsys.readouterr().out
+    assert "Lista: CDE" in out
+    assert "Lista: MATRIZ" not in out
+
+
+def test_run_sucursal_inexistente_para_la_empresa_no_crea_ninguna_lista(monkeypatch):
+    from unittest.mock import patch, MagicMock
+
+    tareas = [
+        {"cod": 70, "nombre": "Arqueo caja fuerte", "empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+
+    with patch("create_tasks.parse_excel", return_value=tareas), \
+         patch("create_tasks.ClickUpClient", return_value=mock_client), \
+         patch("create_tasks.renovar_run"):
+        create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx", sucursal="CDE")
+
+    mock_client.create_list.assert_not_called()
+
+
+def test_run_sucursal_existente_crea_solo_esa_lista(monkeypatch):
+    from unittest.mock import patch, MagicMock
+
+    tareas = [
+        {"cod": 55, "nombre": "Arqueo riñoneras", "empresa": "NEOMARKET SA", "sucursal": "BOX SAN JOSE",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+        {"cod": 70, "nombre": "Arqueo caja fuerte", "empresa": "NEOMARKET SA", "sucursal": "BOX MINGA GUAZU",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+    mock_client.create_list.return_value = "list_1"
+    mock_client.create_custom_field.return_value = "field_1"
+    mock_client.create_dropdown_field.return_value = "resultado_1"
+    mock_client.get_all_tasks.return_value = []
+    mock_client.create_task.return_value = "container_1"
+
+    with patch("create_tasks.parse_excel", return_value=tareas), \
+         patch("create_tasks.ClickUpClient", return_value=mock_client), \
+         patch("create_tasks.renovar_run") as mock_renovar_run:
+        create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx", sucursal="BOX MINGA GUAZU")
+
+    mock_client.create_list.assert_called_once_with("folder_1", "BOX MINGA GUAZU")
+    assert mock_renovar_run.call_count == 1
+    assert mock_renovar_run.call_args.kwargs["tarea_def"]["cod"] == 70
+
+
+# ---------------------------------------------------------------------------
+# Finding 9: --excluir pasado junto a --empresa (sin --todas) no tiene ningun
+# efecto -> debe advertirlo en vez de quedarse en silencio.
+# ---------------------------------------------------------------------------
+
+def test_main_excluir_sin_todas_advierte_que_no_tiene_efecto(capsys):
+    import sys
+    from unittest.mock import patch as _patch
+
+    tareas = [{"empresa": "APOLO IMPORT SA"}]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--empresa", "APOLO IMPORT SA", "--excluir", "NEOMARKET SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=0):
+        create_tasks.main()
+
+    out = capsys.readouterr().out
+    assert "[WARN] --excluir no tiene efecto sin --todas — se ignora." in out
+
+
+def test_main_sin_excluir_no_advierte_nada_de_excluir(capsys):
+    import sys
+    from unittest.mock import patch as _patch
+
+    tareas = [{"empresa": "APOLO IMPORT SA"}]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--empresa", "APOLO IMPORT SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=0):
+        create_tasks.main()
+
+    out = capsys.readouterr().out
+    assert "--excluir" not in out
