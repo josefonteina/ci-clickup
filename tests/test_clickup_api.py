@@ -229,6 +229,76 @@ def test_get_honors_retry_after_header_on_429(client, monkeypatch):
     assert sleeps == [5.0]
 
 
+def test_post_retries_on_429_then_succeeds(client, monkeypatch):
+    """create_task usa _post — debe reintentar ante 429 igual que _get, no
+    crashear la corrida entera (incidente 2026-07-29: solo _get tenia retry)."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.headers = {}
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({"id": "task_123"})
+    with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
+        task_id = client.create_task(
+            list_id="list_xyz", name="X", assignee_ids=[],
+            start_ms=1767225600000, due_ms=None, private=True, custom_fields=[],
+        )
+    assert task_id == "task_123"
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_put_retries_on_429_then_succeeds(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.headers = {}
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({})
+    with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
+        client.update_task_status("task_1", "EJECUTADO")
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_delete_task_retries_on_429_then_succeeds(client, monkeypatch):
+    """Reproduce el error real: DELETE /task/{id} devolviendo 429 durante
+    renovar_tareas.py (_run_bajo_demanda reemplazando una instancia vieja)."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.headers = {}
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({})
+    with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
+        client.delete_task("86e2hbkm1")
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_delete_task_raises_after_exhausting_retries_on_429(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    always_429 = MagicMock()
+    always_429.status_code = 429
+    always_429.headers = {}
+    always_429.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    with patch('requests.Session.request', return_value=always_429) as mock_req:
+        with pytest.raises(requests.exceptions.HTTPError):
+            client.delete_task("86e2hbkm1")
+    assert len(mock_req.call_args_list) == 6
+
+
+def test_delete_list_retries_on_429_then_succeeds(client, monkeypatch):
+    """delete_list llamaba a session.request directo, sin pasar por _delete
+    ni por ninguna logica de retry — mismo bug, endpoint distinto."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    too_many = MagicMock()
+    too_many.status_code = 429
+    too_many.headers = {}
+    too_many.raise_for_status.side_effect = requests.exceptions.HTTPError("429")
+    success = mock_response({})
+    with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
+        client.delete_list("list_xyz")
+    assert len(mock_req.call_args_list) == 2
+
+
 def test_get_folders_returns_list(client):
     data = {"folders": [{"id": "f1", "name": "PANEL BOX MINGA GUAZU"}]}
     with patch('requests.Session.request', return_value=mock_response(data)):

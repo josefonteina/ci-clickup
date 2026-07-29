@@ -17,27 +17,30 @@ class ClickUpClient:
             "Content-Type": "application/json",
         })
 
-    def _get(self, path: str) -> dict:
+    def _request(self, method: str, path: str, json: dict = None) -> requests.Response:
+        """Reintenta con backoff ante 429 (respetando Retry-After si viene) para
+        cualquier verbo HTTP — no solo GET. Un 429 en un POST/PUT/DELETE es tan
+        posible como en un GET bajo la misma ráfaga de requests y antes crasheaba
+        la corrida entera sin reintentar (incidente 2026-07-29)."""
         max_attempts = 6
         for attempt in range(max_attempts):
-            r = self.session.request("GET", f"{self.BASE}{path}")
+            r = self.session.request(method, f"{self.BASE}{path}", json=json)
             if r.status_code == 429 and attempt < max_attempts - 1:
                 retry_after = r.headers.get("Retry-After")
                 wait = float(retry_after) if retry_after else 2 ** attempt
                 time.sleep(wait)
                 continue
             r.raise_for_status()
-            return r.json()
+            return r
+
+    def _get(self, path: str) -> dict:
+        return self._request("GET", path).json()
 
     def _post(self, path: str, json: dict) -> dict:
-        r = self.session.request("POST", f"{self.BASE}{path}", json=json)
-        r.raise_for_status()
-        return r.json()
+        return self._request("POST", path, json=json).json()
 
     def _put(self, path: str, json: dict) -> dict:
-        r = self.session.request("PUT", f"{self.BASE}{path}", json=json)
-        r.raise_for_status()
-        return r.json()
+        return self._request("PUT", path, json=json).json()
 
     def get_members(self, team_id: str) -> dict:
         data = self._get(f"/team/{team_id}")
@@ -201,15 +204,13 @@ class ClickUpClient:
         self._put(f"/task/{task_id}", {"assignees": {"add": add or [], "rem": rem or []}})
 
     def delete_list(self, list_id: str) -> None:
-        r = self.session.request("DELETE", f"{self.BASE}/list/{list_id}")
-        r.raise_for_status()
+        self._delete(f"/list/{list_id}")
 
     def delete_task(self, task_id: str) -> None:
         self._delete(f"/task/{task_id}")
 
     def _delete(self, path: str) -> None:
-        r = self.session.request("DELETE", f"{self.BASE}{path}")
-        r.raise_for_status()
+        self._request("DELETE", path)
 
     def add_guest_to_list(self, list_id: str, guest_id: int, permission_level: str = "view") -> bool:
         """Comparte una List con un guest. Devuelve False (sin excepción) si la
