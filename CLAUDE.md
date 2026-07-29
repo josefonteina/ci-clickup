@@ -176,6 +176,16 @@ Con los 26 sucursales de NEOMARKET SA, la suma de estas llamadas redundantes en 
 
 **Fix:** `run()` y `get_or_create_container()` ahora aceptan `all_list_tasks`/`existing_tasks` opcionales; `renovar_tareas.py:main()` y `create_tasks.py:run()` piden `get_all_tasks(list_id, include_subtasks=True)` **una sola vez por Lista** y lo reutilizan para todos los grupos/tareas de esa Lista — de ~945 a ~26 llamadas en el ejemplo de arriba. Como defensa adicional, `clickup_api.py:_get` ahora respeta el header `Retry-After` de ClickUp y reintenta hasta 5 veces (antes 2) ante un 429.
 
+### Segunda vez (2026-07-29): el retry de 429 solo cubría `_get`
+
+El mismo rate limit volvió a saltar, esta vez en `client.delete_task()` (`_run_bajo_demanda` reemplazando una instancia vieja de una tarea `S/necesidad`) — un `DELETE`, no un `GET`. El fix del 2026-07-28 agregó retry-con-backoff únicamente a `clickup_api.py:_get`; `_post`, `_put` y `_delete` seguían llamando `raise_for_status()` sin ningún reintento, y `delete_list` ni siquiera pasaba por `_delete` (llamaba a `session.request` directo). Cualquier 429 durante una escritura (crear tarea, setear campo, agregar item de checklist, agregar watcher, borrar tarea) crasheaba la corrida entera de inmediato.
+
+**Fix:** se extrajo el loop de retry a un `_request(method, path, json)` compartido en `clickup_api.py`, usado ahora por los 4 verbos (`_get`, `_post`, `_put`, `_delete`) y por `delete_list`.
+
+**Riesgo residual que sigue sin resolver a propósito (para no volverlo más lento):** el retry es reactivo (backoff después de un 429), no hay ningún pacing/throttle proactivo entre requests — así que una ráfaga de escritura lo bastante densa (ej. muchos períodos nuevos el mismo día en las 26+ sucursales de NEOMARKET SA) todavía puede agotar los 6 intentos y fallar. Para contener el daño si eso pasa:
+- `renovar_tareas.py:main()` ahora envuelve el procesamiento de cada sucursal en un `try/except` — si una sucursal agota los reintentos, se loguea y se sigue con las demás en vez de abortar el `for` entero (antes, una sucursal fallida dejaba sin procesar TODAS las sucursales restantes de esa corrida, agrandando la ráfaga que la corrida de respaldo 3hs después tiene que absorber de una — el mecanismo que probablemente causó la segunda ocurrencia). Si alguna sucursal falló, `main()` termina con `sys.exit(1)` para que quede visible en GitHub Actions, pero ya procesó todo lo que pudo.
+- `.github/workflows/renovar_diario.yml` corre APOLO IMPORT SA y NEOMARKET SA en steps separados con `continue-on-error: true` — antes estaban en el mismo `run:` bash (que corre con `set -e` por default en Actions), así que si APOLO fallaba, NEOMARKET **ni se ejecutaba** ese disparo. Un step final revisa el outcome de ambos y falla el job si alguno falló, sin bloquear al otro.
+
 ## Reporte gerencial (`exportar_tareas.py`)
 
 Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → Tarea) y genera un único CSV (`reporte_ci_{fecha}.csv`, `utf-8-sig`) con una fila por tarea/período de todas las empresas juntas (columna `Empresa` para distinguir). Es de solo lectura — no modifica nada en ClickUp.

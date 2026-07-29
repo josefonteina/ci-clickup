@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
+import pytest
+import requests
+
 from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run
 
 
@@ -553,3 +556,53 @@ def test_main_creates_folder_once_list_once_per_sucursal_container_once_per_grou
     mock_client.get_all_tasks.assert_called_once_with("list_1", include_subtasks=True)
     for call in mock_run.call_args_list:
         assert call.kwargs["all_list_tasks"] == mock_client.get_all_tasks.return_value
+
+
+def test_main_una_sucursal_que_falla_no_bloquea_las_demas(monkeypatch):
+    """Antes, una excepción sin capturar (ej. 429 agotando reintentos) en una
+    sucursal abortaba el for entero y dejaba sin procesar todas las sucursales
+    restantes -- lo que agranda la ráfaga de la corrida de respaldo 3hs después
+    y puede volver a disparar el mismo 429 (incidente 2026-07-29, segunda vez)."""
+    import sys
+    from unittest.mock import patch
+
+    tareas = [
+        {"cod": 1, "nombre": "A", "empresa": "APOLO IMPORT SA", "sucursal": "CDE",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+        {"cod": 2, "nombre": "B", "empresa": "APOLO IMPORT SA", "sucursal": "MATRIZ",
+         "sector": "", "tipo": "", "area": "", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+    monkeypatch.setattr(sys, "argv", [
+        "renovar_tareas.py", "--empresa", "APOLO IMPORT SA",
+        "--anio", "2026", "--excel", "dummy.xlsx",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+    mock_client.get_or_create_folder.return_value = "folder_1"
+    mock_client.create_dropdown_field.return_value = "resultado_1"
+    mock_client.create_custom_field.return_value = "field_1"
+    # CDE (procesada primero, orden alfabético) revienta al pedir la lista;
+    # MATRIZ debe seguir procesándose igual.
+    mock_client.create_list.side_effect = [
+        requests.exceptions.HTTPError("429"),
+        "list_matriz",
+    ]
+    mock_client.get_all_tasks.return_value = []
+
+    with patch("renovar_tareas.parse_excel", return_value=tareas), \
+         patch("renovar_tareas.ClickUpClient", return_value=mock_client), \
+         patch("renovar_tareas.run") as mock_run:
+        import renovar_tareas
+        with pytest.raises(SystemExit) as exc_info:
+            renovar_tareas.main()
+
+    assert exc_info.value.code != 0
+    # MATRIZ se proceso a pesar de que CDE fallo antes en el loop
+    mock_client.create_list.assert_any_call("folder_1", "MATRIZ")
+    assert mock_run.call_count == 1

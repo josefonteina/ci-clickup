@@ -479,41 +479,54 @@ def main():
     space_id  = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
     folder_id = client.get_or_create_folder(space_id, folder_name_for(args.empresa))
 
+    sucursales_fallidas = []
     for sucursal in target:
-        suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
-        list_id   = client.create_list(folder_id, sucursal)
+        try:
+            suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
+            list_id   = client.create_list(folder_id, sucursal)
 
-        field_ids = {}
-        for fname, ftype in CUSTOM_FIELDS_DEF:
-            field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
-        client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
-        client.create_list_view(list_id)
+            field_ids = {}
+            for fname, ftype in CUSTOM_FIELDS_DEF:
+                field_ids[fname] = client.create_custom_field(list_id, fname, ftype)
+            client.create_dropdown_field(list_id, RESULTADO_FIELD_NAME, RESULTADO_OPTIONS)
+            client.create_list_view(list_id)
 
-        # Se pide UNA sola vez por lista y se reutiliza para todos los grupos/tareas de
-        # esa lista — evitar re-pedir esto por cada definición de tarea es lo que evita
-        # disparar el rate limit de la API de ClickUp (ver docstring de run()).
-        all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
-        top_level_tasks = [task for task in all_list_tasks if task.get("parent") is None]
+            # Se pide UNA sola vez por lista y se reutiliza para todos los grupos/tareas de
+            # esa lista — evitar re-pedir esto por cada definición de tarea es lo que evita
+            # disparar el rate limit de la API de ClickUp (ver docstring de run()).
+            all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
+            top_level_tasks = [task for task in all_list_tasks if task.get("parent") is None]
 
-        for group in _group_by_list(suc_tasks):
-            container_id = get_or_create_container(client, list_id, container_name_for(group),
-                                                    existing_tasks=top_level_tasks)
-            for tarea_def in group:
-                run(
-                    tarea_def=tarea_def,
-                    año=args.año,
-                    desde=desde,
-                    client=client,
-                    members=members,
-                    admin_id=admin_id,
-                    list_id=list_id,
-                    container_id=container_id,
-                    field_ids=field_ids,
-                    watcher_ids=watcher_ids,
-                    all_list_tasks=all_list_tasks,
-                )
+            for group in _group_by_list(suc_tasks):
+                container_id = get_or_create_container(client, list_id, container_name_for(group),
+                                                        existing_tasks=top_level_tasks)
+                for tarea_def in group:
+                    run(
+                        tarea_def=tarea_def,
+                        año=args.año,
+                        desde=desde,
+                        client=client,
+                        members=members,
+                        admin_id=admin_id,
+                        list_id=list_id,
+                        container_id=container_id,
+                        field_ids=field_ids,
+                        watcher_ids=watcher_ids,
+                        all_list_tasks=all_list_tasks,
+                    )
+        except Exception as e:
+            # Una excepción sin capturar acá (ej. 429 agotando los reintentos de
+            # clickup_api.py) abortaba el for entero y dejaba sin procesar todas
+            # las sucursales restantes — lo que agranda la ráfaga de la corrida
+            # de respaldo 3hs después y puede volver a disparar el mismo 429.
+            print(f"[ERROR] Sucursal '{sucursal}' falló, se continúa con las demás: {e}")
+            sucursales_fallidas.append(sucursal)
 
     print("\nListo.")
+    if sucursales_fallidas:
+        print(f"[WARN] {len(sucursales_fallidas)} sucursal(es) fallaron: "
+              f"{', '.join(sucursales_fallidas)} — la corrida de respaldo las reintentará.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
