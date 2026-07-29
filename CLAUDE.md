@@ -36,6 +36,12 @@ python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clicku
 # Conservar listas viejas (no elimina listas existentes)
 python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --keep-old
 
+# Varias empresas en una sola corrida (ej. prueba de carga)
+python create_tasks.py --empresa "APOLO IMPORT SA" "DUCHEFF SA" "TRENTINO SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
+
+# Todas las empresas del Excel menos las excluidas
+python create_tasks.py --todas --excluir "NEOMARKET SA" --anio 2026 --excel ci_clickup.xlsx --dry-run
+
 # Renovación manual de una fecha específica (backfill puntual)
 python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --desde 2026-06-30
 # ADVERTENCIA: omitir --desde escanea desde 01/01/año y crea todos los períodos faltantes del año
@@ -43,6 +49,7 @@ python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clic
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
 python limpiar_tareas.py --empresa "APOLO IMPORT SA"
 python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
+python limpiar_tareas.py --empresa "DUCHEFF SA" "TRENTINO SA"
 
 # Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
 python exportar_tareas.py --excel ci_clickup.xlsx
@@ -106,6 +113,7 @@ Todo lo de esta sección aplica a la SUBTAREA (el período de auditoría), no a 
   - Quincenal → `1ra Quincena Julio 2026`
   - Mensual → `Junio 2026`
   - Trimestral → `3er Trimestre 2026`
+  - Cuatrimestral → `2do Cuatrimestre 2026`
   - Semestral → `H1 2026`
   - Anual → `Año 2026`
 - **Campos personalizados**: `1 AREA DE CONTROL`, `2 COD. TAREA`, `3 FRECUENCIA`, `4 TIPO DE TAREA`, `5 RESULTADO` (dropdown: SIN ANOMALÍAS / CON ANOMALÍAS), `6 COMENTARIOS` (text) — el prefijo numérico fuerza el orden de visualización en el panel de la tarea, ya que ClickUp ordena los Custom Fields alfabéticamente y no expone ningún endpoint para fijar el orden. Como efecto secundario, empuja al final el campo `Empresa` (ajeno, de Space, no eliminable vía API). Solo aplica a listas creadas desde 2026-07-01 — no se puede renombrar un campo ya existente.
@@ -363,7 +371,7 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 | CONTROLES ESPECÍFICOS | Nombre de la tarea |
 | TIPO DE TAREA | Campo personalizado |
 | ÁREA DE CONTROL | Campo personalizado |
-| FRECUENCIA | Diario / Semanal / Quincenal / Mensual / Trimestral / Semestral / Anual / S/necesidad |
+| FRECUENCIA | Diario / Semanal / Quincenal / Mensual / Trimestral / Cuatrimestral / Semestral / Anual / S/necesidad |
 | EMPRESA | Filtro por empresa |
 | SUCURSAL | Filtro por sucursal (MATRIZ / CDE / VILLA ELISA) |
 | CORREO RESPONSABLE | Uno o varios, separados por coma |
