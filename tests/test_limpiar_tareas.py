@@ -1,4 +1,5 @@
 from unittest.mock import patch, MagicMock
+import pytest
 
 import limpiar_tareas
 
@@ -79,3 +80,76 @@ def test_main_sin_folder_coincidente_no_borra_nada(monkeypatch, capsys):
     mock_client.delete_list.assert_not_called()
     out = capsys.readouterr().out
     assert "No se encontraron folders" in out
+
+
+def test_main_con_multiples_empresas_borra_cada_una(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "limpiar_tareas.py", "--empresa", "DUCHEFF SA", "TRENTINO SA",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+
+    def fake_get(path):
+        if path == "/space/space_1/folder":
+            return {"folders": [
+                {"id": "f_duch", "name": "DUCHEFF SA"},
+                {"id": "f_tren", "name": "TRENTINO SA"},
+                {"id": "f_apolo", "name": "APOLO IMPORT SA"},
+            ]}
+        if path == "/folder/f_duch/list":
+            return {"lists": [{"id": "l_duch", "name": "MATRIZ"}]}
+        if path == "/folder/f_tren/list":
+            return {"lists": [{"id": "l_tren", "name": "CDE"}]}
+        raise AssertionError(f"path inesperado: {path}")
+
+    mock_client._get.side_effect = fake_get
+
+    with patch("limpiar_tareas.ClickUpClient", return_value=mock_client):
+        limpiar_tareas.main()
+
+    mock_client.delete_list.assert_any_call("l_duch")
+    mock_client.delete_list.assert_any_call("l_tren")
+    assert mock_client.delete_list.call_count == 2
+    out = capsys.readouterr().out
+    assert "APOLO IMPORT SA" not in out
+
+
+def test_main_continua_tras_error_en_una_empresa(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "limpiar_tareas.py", "--empresa", "DUCHEFF SA", "TRENTINO SA",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+
+    def fake_get(path):
+        if path == "/space/space_1/folder":
+            return {"folders": [
+                {"id": "f_duch", "name": "DUCHEFF SA"},
+                {"id": "f_tren", "name": "TRENTINO SA"},
+            ]}
+        if path == "/folder/f_duch/list":
+            raise RuntimeError("boom")
+        if path == "/folder/f_tren/list":
+            return {"lists": [{"id": "l_tren", "name": "CDE"}]}
+        raise AssertionError(f"path inesperado: {path}")
+
+    mock_client._get.side_effect = fake_get
+
+    with patch("limpiar_tareas.ClickUpClient", return_value=mock_client):
+        with pytest.raises(SystemExit) as exc_info:
+            limpiar_tareas.main()
+
+    assert exc_info.value.code == 1
+    mock_client.delete_list.assert_called_once_with("l_tren")
+    out = capsys.readouterr().out
+    assert "[ERROR] 'DUCHEFF SA'" in out
