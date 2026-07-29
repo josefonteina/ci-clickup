@@ -144,6 +144,18 @@ def test_period_label_trimestral_q4():
     assert period_label("Trimestral", datetime(2026, 11, 30, tzinfo=timezone.utc)) == "4to Trimestre 2026"
 
 
+def test_period_label_cuatrimestral_c1():
+    assert period_label("Cuatrimestral", datetime(2026, 2, 15, tzinfo=timezone.utc)) == "1er Cuatrimestre 2026"
+
+
+def test_period_label_cuatrimestral_c2():
+    assert period_label("Cuatrimestral", datetime(2026, 6, 1, tzinfo=timezone.utc)) == "2do Cuatrimestre 2026"
+
+
+def test_period_label_cuatrimestral_c3():
+    assert period_label("Cuatrimestral", datetime(2026, 11, 30, tzinfo=timezone.utc)) == "3er Cuatrimestre 2026"
+
+
 def test_period_label_anual():
     assert period_label("Anual", datetime(2026, 6, 1, tzinfo=timezone.utc)) == "Año 2026"
 
@@ -170,6 +182,29 @@ def test_generate_periods_trimestral_partial_overlap_keeps_active_quarter():
     assert periods == [
         (datetime(2026, 4, 1, 0, 0, 0, tzinfo=timezone.utc),
          datetime(2026, 6, 30, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+
+
+def test_generate_periods_cuatrimestral_full_year():
+    until = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Cuatrimestral", 2026, until)
+    assert periods == [
+        (datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 4, 30, 23, 59, 59, tzinfo=timezone.utc)),
+        (datetime(2026, 5, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 8, 31, 23, 59, 59, tzinfo=timezone.utc)),
+        (datetime(2026, 9, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)),
+    ]
+
+
+def test_generate_periods_cuatrimestral_partial_overlap_keeps_active_cuatrimestre():
+    desde = datetime(2026, 6, 15, tzinfo=timezone.utc)
+    until = datetime(2026, 6, 15, 23, 59, 59, tzinfo=timezone.utc)
+    periods = generate_periods("Cuatrimestral", 2026, until, desde=desde)
+    assert periods == [
+        (datetime(2026, 5, 1, 0, 0, 0, tzinfo=timezone.utc),
+         datetime(2026, 8, 31, 23, 59, 59, tzinfo=timezone.utc)),
     ]
 
 

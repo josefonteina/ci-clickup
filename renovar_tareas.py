@@ -7,13 +7,14 @@ año indicado hasta hoy. Las tareas ya existentes (abiertas o cerradas) no
 se duplican. ClickUp marca automaticamente en rojo las que superan su due date.
 
 Nomenclatura de nombres:
-  Diario     -> "Tarea 61: Verificacion cierres - 2026-06-26"
-  Semanal    -> "Tarea 30: Arqueo caja          - Semana 27 2026"
-  Quincenal  -> "Tarea 40: Revision stock        - 1ra Quincena Julio 2026"
-  Mensual    -> "Tarea 2:  Conciliacion Banco    - Junio 2026"
-  Trimestral -> "Tarea 80: Revision presupuesto  - 3er Trimestre 2026"
-  Semestral  -> "Tarea 71: Inventario facturas   - H1 2026"
-  Anual      -> "Tarea 90: Auditoria general     - Año 2026"
+  Diario        -> "Tarea 61: Verificacion cierres - 2026-06-26"
+  Semanal       -> "Tarea 30: Arqueo caja          - Semana 27 2026"
+  Quincenal     -> "Tarea 40: Revision stock        - 1ra Quincena Julio 2026"
+  Mensual       -> "Tarea 2:  Conciliacion Banco    - Junio 2026"
+  Trimestral    -> "Tarea 80: Revision presupuesto  - 3er Trimestre 2026"
+  Cuatrimestral -> "Tarea 85: Revision inventario   - 2do Cuatrimestre 2026"
+  Semestral     -> "Tarea 71: Inventario facturas   - H1 2026"
+  Anual         -> "Tarea 90: Auditoria general     - Año 2026"
 
 Uso:
   python renovar_tareas.py --empresa "APOLO IMPORT SA" --año 2026 --excel ci_clickup.xlsx
@@ -141,6 +142,7 @@ def _es_dia_habil(day: datetime, feriados: set) -> bool:
 # ---------------------------------------------------------------------------
 
 TRIMESTRE_ORDINAL = {1: "1er", 2: "2do", 3: "3er", 4: "4to"}
+CUATRIMESTRE_ORDINAL = {1: "1er", 2: "2do", 3: "3er"}
 
 FRECUENCIA_BAJO_DEMANDA = "S/necesidad"
 
@@ -160,6 +162,9 @@ def period_label(frecuencia: str, period_start: datetime) -> str:
     if frecuencia == "Trimestral":
         ordinal = TRIMESTRE_ORDINAL[(period_start.month - 1) // 3 + 1]
         return f"{ordinal} Trimestre {period_start.year}"
+    if frecuencia == "Cuatrimestral":
+        ordinal = CUATRIMESTRE_ORDINAL[(period_start.month - 1) // 4 + 1]
+        return f"{ordinal} Cuatrimestre {period_start.year}"
     if frecuencia == "Semestral":
         h = 1 if period_start.month <= 6 else 2
         return f"H{h} {period_start.year}"
@@ -238,6 +243,15 @@ def generate_periods(frecuencia: str, año: int, until: datetime,
             last_day = calendar.monthrange(año, q_end_month)[1]
             start = datetime(año, q_start_month, 1, 0, 0, 0, tzinfo=timezone.utc)
             end   = datetime(año, q_end_month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+            if overlaps(start, end):
+                periods.append((start, end))
+
+    elif frecuencia == "Cuatrimestral":
+        for c_start_month in (1, 5, 9):
+            c_end_month = c_start_month + 3
+            last_day = calendar.monthrange(año, c_end_month)[1]
+            start = datetime(año, c_start_month, 1, 0, 0, 0, tzinfo=timezone.utc)
+            end   = datetime(año, c_end_month, last_day, 23, 59, 59, tzinfo=timezone.utc)
             if overlaps(start, end):
                 periods.append((start, end))
 
