@@ -40,7 +40,7 @@ export function clasificar(porcentaje) {
 
 const VENTANA_FRECUENCIAS = {
   mes: ["Diario", "Semanal", "Quincenal", "Mensual"],
-  anio: ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Semestral", "Anual"],
+  anio: ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual"],
 };
 
 export function frecuenciasParaVentana(ventana) {
@@ -69,7 +69,7 @@ export function estadoBajaFrecuencia(instance, now = new Date()) {
   return "en_plazo";
 }
 
-const FRECUENCIAS_BAJA_MES = new Set(["Trimestral", "Semestral", "Anual"]);
+const FRECUENCIAS_BAJA_MES = new Set(["Trimestral", "Cuatrimestral", "Semestral", "Anual"]);
 const FRECUENCIAS_BAJA_ANIO = new Set();
 
 export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {

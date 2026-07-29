@@ -76,6 +76,24 @@ test("frecuenciasParaVentana: anio incluye Trimestral/Semestral/Anual, nunca S/n
   assert.ok(!result.includes("S/necesidad"));
 });
 
+test("frecuenciasParaVentana: anio incluye Cuatrimestral", () => {
+  assert.ok(frecuenciasParaVentana("anio").includes("Cuatrimestral"));
+});
+
+test("frecuenciasParaVentana: mes excluye Cuatrimestral", () => {
+  assert.ok(!frecuenciasParaVentana("mes").includes("Cuatrimestral"));
+});
+
+test("tareasBajaFrecuencia: Cuatrimestral se trata como baja frecuencia en ventana mes", () => {
+  const instances = [
+    { cod: 200, nombre: "Revision cuatrimestral", sucursal: "MATRIZ", frecuencia: "Cuatrimestral",
+      start_date: "2026-05-01T00:00:00Z", due_date: "2026-08-31T23:59:59Z", status_type: "open" },
+  ];
+  const columnas = tareasBajaFrecuencia(instances, "mes", NOW);
+  const cods = columnas.map((t) => t.cod);
+  assert.ok(cods.includes(200));
+});
+
 test("filtrarInstanciasParaVentana: ventana mes filtra por año y mes exactos", () => {
   const instances = [
     { frecuencia: "Diario", start_date: "2026-07-15T00:00:00Z" },
