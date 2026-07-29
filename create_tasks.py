@@ -121,6 +121,7 @@ def dry_run(empresa: str, año: int, excel_path: str,
 
     print(f"  Total tareas a crear: {total_periodos}")
     print("  (Ejecutar sin --dry-run para crear en ClickUp)")
+    return total_periodos
 
 
 def run(empresa: str, año: int, excel_path: str,
@@ -208,7 +209,13 @@ def run(empresa: str, año: int, excel_path: str,
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Setup inicial de Control Interno en ClickUp")
-    parser.add_argument("--empresa",    required=True)
+    empresa_group = parser.add_mutually_exclusive_group(required=True)
+    empresa_group.add_argument("--empresa", nargs="+", default=None,
+                        help="Una o mas empresas (nombre exacto del Excel)")
+    empresa_group.add_argument("--todas", action="store_true",
+                        help="Procesar todas las empresas del Excel (usar con --excluir para omitir alguna)")
+    parser.add_argument("--excluir",    nargs="+", default=[],
+                        help="Empresas a omitir cuando se usa --todas")
     parser.add_argument("--anio",       type=int, required=True, dest="año")
     parser.add_argument("--excel",      required=True)
     parser.add_argument("--sucursal",   default=None,
@@ -223,13 +230,41 @@ def main():
     desde = (datetime.strptime(args.desde, "%Y-%m-%d").replace(tzinfo=timezone.utc)
              if args.desde else None)
 
-    if args.dry_run:
-        dry_run(args.empresa, args.año, args.excel,
-                sucursal=args.sucursal, desde=desde)
+    if args.todas:
+        all_tasks = parse_excel(args.excel)
+        excluidas = set(args.excluir)
+        empresas = sorted({t["empresa"] for t in all_tasks if t.get("empresa")} - excluidas)
     else:
-        run(args.empresa, args.año, args.excel,
-            sucursal=args.sucursal, desde=desde,
-            delete_old=not args.keep_old)
+        empresas = args.empresa
+
+    empresas_ok = []
+    empresas_error = []
+    total_periodos = 0
+
+    for empresa in empresas:
+        print(f"\n{'=' * 60}\nEmpresa: {empresa}\n{'=' * 60}")
+        try:
+            if args.dry_run:
+                total_periodos += dry_run(empresa, args.año, args.excel,
+                                           sucursal=args.sucursal, desde=desde) or 0
+            else:
+                run(empresa, args.año, args.excel,
+                    sucursal=args.sucursal, desde=desde,
+                    delete_old=not args.keep_old)
+            empresas_ok.append(empresa)
+        except Exception as e:
+            print(f"[ERROR] '{empresa}': {e}")
+            empresas_error.append(empresa)
+
+    print(f"\n{'=' * 60}\nResumen\n{'=' * 60}")
+    print(f"Empresas OK ({len(empresas_ok)}): {', '.join(empresas_ok) or '(ninguna)'}")
+    if empresas_error:
+        print(f"Empresas con error ({len(empresas_error)}): {', '.join(empresas_error)}")
+    if args.dry_run:
+        print(f"Total de periodos a crear (todas las empresas): {total_periodos}")
+
+    if empresas_error:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

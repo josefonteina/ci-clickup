@@ -214,3 +214,75 @@ def test_run_calls_renovar_run_with_assign_true():
         create_tasks.run("NEOMARKET SA", 2026, "dummy.xlsx")
 
     assert mock_renovar_run.call_args.kwargs["assign"] is True
+
+
+def test_dry_run_returns_total_periodos():
+    tareas = [
+        {"cod": 90, "nombre": "Auditoria general", "tipo": "", "area": "", "frecuencia": "Anual",
+         "empresa": "APOLO IMPORT SA", "sucursal": "MATRIZ", "sector": "", "correos": [], "criterios": [],
+         "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+        {"cod": 91, "nombre": "Otra auditoria", "tipo": "", "area": "", "frecuencia": "Anual",
+         "empresa": "APOLO IMPORT SA", "sucursal": "MATRIZ", "sector": "", "correos": [], "criterios": [],
+         "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    with patch("create_tasks.parse_excel", return_value=tareas):
+        total = create_tasks.dry_run("APOLO IMPORT SA", 2026, "dummy.xlsx")
+    assert total == 2
+
+
+def test_main_con_empresa_explicita_llama_dry_run_por_cada_una(monkeypatch, capsys):
+    import sys
+    monkeypatch.setattr(sys, "argv", [
+        "create_tasks.py", "--empresa", "APOLO IMPORT SA", "DUCHEFF SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ])
+
+    with patch("create_tasks.dry_run", return_value=3) as mock_dry_run:
+        create_tasks.main()
+
+    empresas_llamadas = [call.args[0] for call in mock_dry_run.call_args_list]
+    assert empresas_llamadas == ["APOLO IMPORT SA", "DUCHEFF SA"]
+    out = capsys.readouterr().out
+    assert "Total de periodos a crear (todas las empresas): 6" in out
+
+
+def test_main_con_todas_excluye_las_indicadas():
+    import sys
+    from unittest.mock import patch as _patch
+
+    tareas = [
+        {"empresa": "NEOMARKET SA"},
+        {"empresa": "APOLO IMPORT SA"},
+        {"empresa": "DUCHEFF SA"},
+    ]
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--todas", "--excluir", "NEOMARKET SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.parse_excel", return_value=tareas), \
+         _patch("create_tasks.dry_run", return_value=0) as mock_dry_run:
+        create_tasks.main()
+
+    empresas_llamadas = {call.args[0] for call in mock_dry_run.call_args_list}
+    assert empresas_llamadas == {"APOLO IMPORT SA", "DUCHEFF SA"}
+
+
+def test_main_continua_tras_error_en_una_empresa():
+    import sys
+    import pytest
+    from unittest.mock import patch as _patch
+
+    def fake_dry_run(empresa, *a, **kw):
+        if empresa == "APOLO IMPORT SA":
+            raise RuntimeError("boom")
+        return 1
+
+    with _patch.object(sys, "argv", [
+        "create_tasks.py", "--empresa", "APOLO IMPORT SA", "DUCHEFF SA",
+        "--anio", "2026", "--excel", "dummy.xlsx", "--dry-run",
+    ]), _patch("create_tasks.dry_run", side_effect=fake_dry_run) as mock_dry_run:
+        with pytest.raises(SystemExit) as exc_info:
+            create_tasks.main()
+
+    assert exc_info.value.code == 1
+    assert mock_dry_run.call_count == 2
