@@ -1,6 +1,7 @@
 import pytest
 import requests
 from unittest.mock import patch, MagicMock
+import clickup_api
 from clickup_api import ClickUpClient
 
 BASE = "https://api.clickup.com/api/v2"
@@ -296,6 +297,52 @@ def test_delete_list_retries_on_429_then_succeeds(client, monkeypatch):
     success = mock_response({})
     with patch('requests.Session.request', side_effect=[too_many, success]) as mock_req:
         client.delete_list("list_xyz")
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_request_passes_timeout_to_session(client):
+    with patch('requests.Session.request', return_value=mock_response({"folders": []})) as mock_req:
+        client.get_folders("space_1")
+    assert mock_req.call_args_list[0][1]["timeout"] == clickup_api.REQUEST_TIMEOUT
+
+
+def test_get_retries_on_read_timeout_then_succeeds(client, monkeypatch):
+    """Sin timeout configurado, una request colgada esperaba indefinidamente;
+    con timeout configurado, un Read timed out debe reintentar como el 429,
+    no crashear la corrida (visto en real: create_custom_field colgado durante
+    la prueba de carga multiempresa)."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    success = mock_response({"folders": []})
+    with patch('requests.Session.request', side_effect=[
+        requests.exceptions.ReadTimeout("Read timed out."),
+        success,
+    ]) as mock_req:
+        result = client.get_folders("space_1")
+    assert result == []
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_get_raises_after_exhausting_retries_on_timeout(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    with patch('requests.Session.request',
+               side_effect=requests.exceptions.ReadTimeout("Read timed out.")) as mock_req:
+        with pytest.raises(requests.exceptions.Timeout):
+            client.get_folders("space_1")
+    assert len(mock_req.call_args_list) == 6
+
+
+def test_post_retries_on_connect_timeout_then_succeeds(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    success = mock_response({"id": "task_123"})
+    with patch('requests.Session.request', side_effect=[
+        requests.exceptions.ConnectTimeout("Connection timed out."),
+        success,
+    ]) as mock_req:
+        task_id = client.create_task(
+            list_id="list_xyz", name="X", assignee_ids=[],
+            start_ms=1767225600000, due_ms=None, private=True, custom_fields=[],
+        )
+    assert task_id == "task_123"
     assert len(mock_req.call_args_list) == 2
 
 

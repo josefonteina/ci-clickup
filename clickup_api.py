@@ -1,6 +1,12 @@
 import time
 import requests
 
+REQUEST_TIMEOUT = 30  # segundos — sin esto, una request colgada esperaba
+                       # indefinidamente en vez de fallar y reintentar
+                       # (incidente real 2026-07-29: "Read timed out
+                       # (read timeout=None)" durante la prueba de carga
+                       # multiempresa, crasheaba la corrida entera).
+
 STATUSES = [
     {"status": "PENDIENTE",    "type": "open",   "color": "#d3d3d3"},
     {"status": "EN EJECUCIÓN", "type": "custom", "color": "#4169e1"},
@@ -18,13 +24,23 @@ class ClickUpClient:
         })
 
     def _request(self, method: str, path: str, json: dict = None) -> requests.Response:
-        """Reintenta con backoff ante 429 (respetando Retry-After si viene) para
-        cualquier verbo HTTP — no solo GET. Un 429 en un POST/PUT/DELETE es tan
-        posible como en un GET bajo la misma ráfaga de requests y antes crasheaba
-        la corrida entera sin reintentar (incidente 2026-07-29)."""
+        """Reintenta con backoff ante 429 (respetando Retry-After si viene) o ante
+        un timeout de red/servidor — para cualquier verbo HTTP, no solo GET. Un
+        429 en un POST/PUT/DELETE es tan posible como en un GET bajo la misma
+        ráfaga de requests y antes crasheaba la corrida entera sin reintentar
+        (incidente 2026-07-29). Un timeout (sin status code, la conexión nunca
+        respondió) es el mismo tipo de falla transitoria y merece el mismo
+        reintento con backoff."""
         max_attempts = 6
         for attempt in range(max_attempts):
-            r = self.session.request(method, f"{self.BASE}{path}", json=json)
+            try:
+                r = self.session.request(method, f"{self.BASE}{path}", json=json,
+                                          timeout=REQUEST_TIMEOUT)
+            except requests.exceptions.Timeout:
+                if attempt < max_attempts - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise
             if r.status_code == 429 and attempt < max_attempts - 1:
                 retry_after = r.headers.get("Retry-After")
                 wait = float(retry_after) if retry_after else 2 ** attempt
