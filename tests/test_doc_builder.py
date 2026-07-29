@@ -53,3 +53,21 @@ def test_build_doc_content_handles_empty_fields():
     content = build_doc_content(task, "APOLO IMPORT SA")
     assert "Tarea 29" in content
     assert "Sin información registrada" in content
+
+def test_build_doc_content_maps_empresas_de_prueba_carga_a_grupo_apolo():
+    task = {
+        'cod': 47,
+        'nombre': 'Control de combustible',
+        'metodologia': 'GRUPO APOLO: pasos del control de combustible',
+        'premisas': 'GRUPO APOLO: premisa combustible',
+        'evidencia_instruc': 'GRUPO APOLO: cargar litros',
+    }
+    empresas_prueba = [
+        "DUCHEFF SA", "LOGIPAR SA", "DON JOSE AGROGANADERA SA", "TRENTINO SA",
+        "CASAGRANDE SA", "BETANZOS SA", "SANTA MONICA SA", "TIEAGRI SA",
+        "COTA SA", "MONTA SA", "EMPOWER SA", "SINERGIS SA", "GREENPOINT SA",
+    ]
+    for empresa in empresas_prueba:
+        content = build_doc_content(task, empresa)
+        assert "pasos del control de combustible" in content, f"fallo para {empresa}"
+        assert "Sin información registrada" not in content, f"fallo para {empresa}"
