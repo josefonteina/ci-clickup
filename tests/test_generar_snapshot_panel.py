@@ -140,6 +140,14 @@ def test_instance_to_dict_extracts_all_fields():
     assert row["responsable"] == ""
 
 
+def test_instance_to_dict_includes_raw_status_name():
+    row = instance_to_dict(
+        _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",
+        container_name="Tarea 12: Arqueo de caja", excel_lookup=_excel_lookup_fixture(),
+    )
+    assert row["status"] == "pendiente"
+
+
 def test_instance_to_dict_missing_excel_lookup_leaves_area_frecuencia_blank():
     row = instance_to_dict(
         _tarea_fixture(), empresa="APOLO IMPORT SA", sucursal="CDE",

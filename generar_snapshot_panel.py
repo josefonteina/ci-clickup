@@ -102,6 +102,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
         "start_date": _epoch_ms_to_iso(task.get("start_date")),
         "due_date": _epoch_ms_to_iso(task.get("due_date")),
         "status_type": task.get("status", {}).get("type", ""),
+        "status": task.get("status", {}).get("status", ""),
         "date_closed": _epoch_ms_to_iso(task.get("date_closed")),
         "date_updated": _epoch_ms_to_iso(task.get("date_updated")),
         "resultado": _dropdown_option_name(resultado_field) if resultado_field else "",
