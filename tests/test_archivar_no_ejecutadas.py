@@ -126,7 +126,7 @@ def test_procesar_lista_no_llama_update_list_statuses_si_no_hay_candidatas():
     client.update_list_statuses.assert_not_called()
 
 
-def test_procesar_lista_dry_run_no_llama_a_clickup_para_escribir():
+def test_procesar_lista_dry_run_no_llama_a_clickup_para_escribir(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
          "parent": "cont_1", "status": {"type": "open"}, "due_date": "1784084400000"},
@@ -135,6 +135,10 @@ def test_procesar_lista_dry_run_no_llama_a_clickup_para_escribir():
     client.update_list_statuses.assert_not_called()
     client.update_task_status.assert_not_called()
     assert registros == []
+    salida = capsys.readouterr().out
+    assert "[DRY-RUN]" in salida
+    assert "61" in salida
+    assert "Verificacion cierres" in salida
 
 
 def test_procesar_lista_continua_tras_error_en_una_tarea(capsys):

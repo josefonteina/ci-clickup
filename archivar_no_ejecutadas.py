@@ -67,7 +67,12 @@ def procesar_lista(client: ClickUpClient, list_id: str, empresa: str, sucursal: 
         if es_candidata(task_ref, frecuencia, cod, cutoff):
             candidatas.append((task_ref, cod, nombre, periodo, container_name))
 
-    if not candidatas or dry_run:
+    if not candidatas:
+        return []
+
+    if dry_run:
+        for task_ref, cod, nombre, periodo, container_name in candidatas:
+            print(f"  [DRY-RUN] Archivaria: {empresa} / {sucursal} / Tarea {cod}: {nombre} - {periodo}")
         return []
 
     client.update_list_statuses(list_id)
