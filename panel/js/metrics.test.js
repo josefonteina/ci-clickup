@@ -33,6 +33,16 @@ test("isCumplida: NO EJECUTADO nunca cuenta como cumplida aunque su type sea clo
   assert.equal(isCumplida({ status_type: "closed", status: "no ejecutado" }), false);
 });
 
+test("isCumplida: instancia cerrada sin campo status (anterior a su agregado) sigue contando como cumplida", () => {
+  assert.equal(isCumplida({ status_type: "closed" }), true);
+});
+
+test("isCumplida: variantes de mayusculas/espacios de 'no ejecutado' se excluyen igual", () => {
+  assert.equal(isCumplida({ status_type: "closed", status: "NO EJECUTADO" }), false);
+  assert.equal(isCumplida({ status_type: "closed", status: "  no ejecutado  " }), false);
+  assert.equal(isCumplida({ status_type: "closed", status: "No Ejecutado" }), false);
+});
+
 test("calcularCumplimiento: pondera por instancias resueltas", () => {
   const instances = [
     { status_type: "closed", date_closed: "2026-07-10T00:00:00Z", due_date: "2026-07-10T23:59:00Z" },

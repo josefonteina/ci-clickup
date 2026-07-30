@@ -5,7 +5,8 @@ export function isResuelta(instance, now = new Date()) {
 }
 
 export function isCumplida(instance) {
-  return instance.status_type === "closed" && instance.status !== "no ejecutado";
+  return instance.status_type === "closed" &&
+    String(instance.status ?? "").trim().toLowerCase() !== "no ejecutado";
 }
 
 export function calcularCumplimiento(instances, now = new Date()) {

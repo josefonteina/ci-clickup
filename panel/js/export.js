@@ -38,7 +38,9 @@ export function instanciaAFila(instancia) {
       "Resultado": instancia.resultado || "",
       "Comentarios": instancia.comentario || "",
       "Responsable(s)": instancia.responsable || "",
-      "Status": STATUS_LABEL[instancia.status_type] || "",
+      "Status": (instancia.status || "").toLowerCase() === "no ejecutado"
+        ? "NO EJECUTADO"
+        : (STATUS_LABEL[instancia.status_type] || ""),
       "Fecha Inicio": formatearFechaParaguay(instancia.start_date),
       "Fecha Vencimiento": formatearFechaParaguay(instancia.due_date),
       "Fecha Actualización/Cierre": formatearFechaParaguay(instancia.date_closed || instancia.date_updated),

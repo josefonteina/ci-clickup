@@ -48,7 +48,17 @@ test("instanciaAFila: mapea las columnas fijas con los nombres de exportar_tarea
 test("instanciaAFila: Status traduce status_type al texto en español", () => {
   assert.equal(instanciaAFila(instanciaBase({ status_type: "open" })).columnas["Status"], "PENDIENTE");
   assert.equal(instanciaAFila(instanciaBase({ status_type: "custom" })).columnas["Status"], "EN EJECUCIÓN");
-  assert.equal(instanciaAFila(instanciaBase({ status_type: "closed" })).columnas["Status"], "EJECUTADO");
+  assert.equal(instanciaAFila(instanciaBase({ status_type: "closed", status: "ejecutado" })).columnas["Status"], "EJECUTADO");
+});
+
+test("instanciaAFila: una instancia archivada (status 'no ejecutado', status_type closed) se muestra como NO EJECUTADO, no EJECUTADO", () => {
+  const fila = instanciaAFila(instanciaBase({ status_type: "closed", status: "no ejecutado" }));
+  assert.equal(fila.columnas["Status"], "NO EJECUTADO");
+});
+
+test("instanciaAFila: una tarea cerrada normal (status 'ejecutado') sigue mostrando EJECUTADO", () => {
+  const fila = instanciaAFila(instanciaBase({ status_type: "closed", status: "ejecutado" }));
+  assert.equal(fila.columnas["Status"], "EJECUTADO");
 });
 
 test("instanciaAFila: formatea Fecha Inicio/Vencimiento en horario Paraguay", () => {
