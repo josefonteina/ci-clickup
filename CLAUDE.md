@@ -14,9 +14,11 @@ limpiar_tareas.py                      → elimina todas las listas (y tareas en
 exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
 reasignar_auditor.py                   → sincroniza el auditor responsable de tareas abiertas contra ci_clickup.xlsx
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
+archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
-.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py cada día a las 6am
+.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py todos los días a las 3:13 AM Paraguay
 .github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 3 horas (6am-8pm Paraguay)
+.github/workflows/archivar_no_ejecutadas.yml → GitHub Actions: corre archivar_no_ejecutadas.py el día 5 de cada mes
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
 ```
@@ -64,6 +66,12 @@ python reasignar_auditor.py --excel ci_clickup.xlsx --dry-run
 python reasignar_auditor.py --excel ci_clickup.xlsx
 python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA" --sucursal "BOX ABASTO"
+
+# Archivar tareas Diario/Semanal/Quincenal/Mensual vencidas que nunca se cerraron
+# (status NO EJECUTADO) -- correr siempre --dry-run primero para revisar qué se archivaría
+python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --dry-run
+python archivar_no_ejecutadas.py --excel ci_clickup.xlsx
+python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 
 # Tests
 python -m pytest tests/ -v
@@ -168,7 +176,8 @@ Para tareas que el auditor ejecuta según necesidad (sin periodo fijo), la fila 
 
 En vez de usar recurrencia de ClickUp (que salta al mes equivocado si se cierra tarde),
 el sistema crea **una tarea por período**. GitHub Actions corre `renovar_tareas.py`
-cada día a las 6am y crea los períodos nuevos que hayan llegado a su fecha de inicio.
+todos los días (3:13 AM Paraguay, ver sección "GitHub Actions" abajo) y crea los
+períodos nuevos que hayan llegado a su fecha de inicio.
 
 - Las tareas pasadas vencidas quedan en rojo (due date superada) — visibilidad de atrasos.
 - Idempotente: nunca duplica; detecta por nombre exacto (abierta o cerrada).
@@ -267,6 +276,7 @@ Las tareas Diario/Semanal/Quincenal/Mensual que nunca se cierran dentro de su pe
 - **Excepción:** `COD_EXCLUIDOS = {2}` en `archivar_no_ejecutadas.py` — la Tarea 2 (Conciliación Banco) nunca se archiva por estar vencida, puede cerrarse legítimamente más adelante.
 - **Corte temporal:** cualquier instancia candidata cuyo `due_date` sea anterior al primer día del mes en curso (hora Paraguay).
 - **% de cumplimiento sin cambios:** `isCumplida` (`panel/js/metrics.js`) trata `NO EJECUTADO` igual que una vencida-sin-cerrar (nunca cuenta como cumplida) — archivar una tarea no altera el % de un mes ya calculado.
+- **`diasAtraso` sí cambia, a propósito:** mover una tarea a un status de tipo `closed` (como `NO EJECUTADO`) hace que ClickUp fije `date_closed` — `diasAtraso` (`panel/js/metrics.js`) usa `date_closed` como referencia cuando existe, así que el atraso de esa tarea queda congelado en la fecha de archivado en vez de seguir creciendo mientras la tarea siga abierta. Es intencional/aceptado (arguiblemente el número más útil: cuánto se tardó en abandonarla, no cuánto lleva sin auditoría infinitamente), pero no es metric-neutral — solo el % de cumplimiento queda sin cambios, el atraso reportado sí.
 - **Histórico:** clave Upstash acumulativa `panel:historico_no_ejecutadas`, escrita por `archivar_no_ejecutadas.py`, embebida en `panel:snapshot` (`generar_snapshot_panel.py`) y mostrada en la pestaña "Histórico" del panel — registro de auditoría de cuándo se archivó cada tarea, sobrevive incluso si la tarea se llegara a borrar de ClickUp más adelante.
 - Uso manual: `python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --dry-run` (o sin `--dry-run` para aplicar; `--empresa "X"` para acotar).
 
@@ -315,7 +325,7 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 | `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
 
-`panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba.
+`panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba. `archivar_no_ejecutadas.yml` también reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y necesita esos mismos dos secrets de Upstash (escribe el histórico en `panel:historico_no_ejecutadas`, ver sección "Archivado de tareas no ejecutadas" abajo).
 
 ### Task Scheduler local (respaldo, no es el principal)
 
