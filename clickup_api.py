@@ -11,6 +11,7 @@ STATUSES = [
     {"status": "PENDIENTE",    "type": "open",   "color": "#d3d3d3"},
     {"status": "EN EJECUCIÓN", "type": "custom", "color": "#4169e1"},
     {"status": "EJECUTADO",    "type": "closed", "color": "#008000"},
+    {"status": "NO EJECUTADO", "type": "closed", "color": "#b00020"},
 ]
 
 class ClickUpClient:

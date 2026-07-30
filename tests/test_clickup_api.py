@@ -473,3 +473,10 @@ def test_remove_guest_from_list_returns_false_on_error(client):
     with patch('requests.Session.request', return_value=forbidden):
         result = client.remove_guest_from_list("list_xyz", 111)
     assert result is False
+
+
+def test_statuses_includes_no_ejecutado_as_closed():
+    from clickup_api import STATUSES
+    no_ejecutado = next((s for s in STATUSES if s["status"] == "NO EJECUTADO"), None)
+    assert no_ejecutado is not None
+    assert no_ejecutado["type"] == "closed"
