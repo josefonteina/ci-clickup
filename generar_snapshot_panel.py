@@ -30,6 +30,14 @@ from renovar_tareas import CLICKUP_SPACE_NAME
 
 FAILURE_THRESHOLD = 0.5
 
+# Version del formato de instance_to_dict guardado en el cache de Upstash
+# (panel:instances_cache). Bumpear cada vez que instance_to_dict cambie de
+# forma (agregar/quitar/renombrar un campo) -- si no se bumpea, una tarea
+# cerrada sin cambios en ClickUp seguiria sirviendo indefinidamente el dict
+# viejo desde el cache, sin el campo nuevo, hasta que alguien edite esa tarea
+# puntual en ClickUp.
+CACHE_SCHEMA = 1
+
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
     if not ms_str:
@@ -85,7 +93,12 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
                       excel_lookup: dict) -> dict:
     """Convierte una instancia de tarea (período) a un diccionario de fila
     para el snapshot del panel. Reusa parse_task_name, _dropdown_option_name
-    y _custom_field_value de exportar_tareas."""
+    y _custom_field_value de exportar_tareas.
+
+    IMPORTANTE: el resultado de esta función es lo que se cachea en Upstash
+    (panel:instances_cache). Si se agrega/quita/renombra un campo acá, bumpear
+    CACHE_SCHEMA arriba -- si no, las tareas cerradas sin cambios en ClickUp
+    van a seguir sirviendo el shape viejo desde el cache indefinidamente."""
     cod, nombre, periodo = parse_task_name(task["name"])
     excel_def = resolve_excel_def(excel_lookup, empresa, int(cod), sucursal, container_name)
     resultado_field = next((f for f in task.get("custom_fields", []) if f["name"] == "5 RESULTADO"), None)
@@ -261,7 +274,15 @@ def generate(excel_path: str, año: int = None) -> dict:
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     cache_raw = _upstash_get("panel:instances_cache", upstash_url, upstash_token)
-    cache = json.loads(cache_raw) if cache_raw else {}
+    cache_envelope = json.loads(cache_raw) if cache_raw else {}
+    if isinstance(cache_envelope, dict) and cache_envelope.get("schema") == CACHE_SCHEMA:
+        cache = cache_envelope.get("entries", {})
+    else:
+        # Schema ausente/desactualizado (o cache viejo pre-versionado, que era
+        # el dict de entries directo): se trata como cache miss total, nunca
+        # como un dict con forma vieja -- evita servir instance_to_dict() con
+        # un shape antiguo para siempre en tareas cerradas sin cambios.
+        cache = {}
 
     instances = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache)
 
@@ -270,7 +291,17 @@ def generate(excel_path: str, año: int = None) -> dict:
 
     snapshot = build_snapshot(instances, historico)
     publish_snapshot(snapshot, upstash_url, upstash_token)
-    _upstash_set("panel:instances_cache", cache, upstash_url, upstash_token)
+    try:
+        _upstash_set(
+            "panel:instances_cache",
+            {"schema": CACHE_SCHEMA, "entries": cache},
+            upstash_url, upstash_token,
+        )
+    except Exception as e:
+        # El snapshot ya se publico con exito arriba -- perder el cache solo
+        # cuesta un refetch completo en la proxima corrida, nunca un dato
+        # incorrecto. No vale la pena fallar el job entero por esto.
+        print(f"[WARN] No se pudo persistir el cache de instancias: {e}")
     print(f"Snapshot publicado: {len(instances)} instancias.")
     return snapshot
 

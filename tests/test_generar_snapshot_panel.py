@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 from datetime import datetime
 import generar_snapshot_panel
@@ -505,7 +506,11 @@ def test_generate_lee_historico_y_cache_y_los_persiste(monkeypatch):
         snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
     assert snapshot["historico"] == [{"cod": 61, "sucursal": "CDE"}]
-    mock_upstash_set.assert_called_once_with("panel:instances_cache", {}, "https://x.upstash.io", "tok123")
+    mock_upstash_set.assert_called_once_with(
+        "panel:instances_cache",
+        {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}},
+        "https://x.upstash.io", "tok123",
+    )
 
 
 def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
@@ -528,7 +533,11 @@ def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
 
     mock_client.get_space_by_name.assert_called_once_with("team1", generar_snapshot_panel.CLICKUP_SPACE_NAME)
     mock_publish.assert_called_once()
-    mock_upstash_set.assert_called_once_with("panel:instances_cache", {}, "https://x.upstash.io", "tok123")
+    mock_upstash_set.assert_called_once_with(
+        "panel:instances_cache",
+        {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}},
+        "https://x.upstash.io", "tok123",
+    )
     assert snapshot["instances"] == []
     assert snapshot["historico"] == []
 
@@ -638,3 +647,134 @@ def test_generate_resolves_frecuencia_per_sector_when_same_cod_and_sucursal(monk
 
     por_periodo = {i["periodo"]: i["frecuencia"] for i in snapshot["instances"]}
     assert por_periodo == {"2026-07-21": "Diario", "2026-07-20": "S/necesidad"}
+
+
+def _generate_env(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+
+
+def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch):
+    """Un cache con el schema vigente se reusa normalmente (no se trata como vacio)."""
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+
+    cache_previo = {
+        "schema": generar_snapshot_panel.CACHE_SCHEMA,
+        "entries": {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}},
+    }
+
+    def fake_upstash_get(key, url, token):
+        if key == "panel:instances_cache":
+            return json.dumps(cache_previo)
+        return None
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
+         patch("generar_snapshot_panel._upstash_set"), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    mock_client.get_task_detail.assert_not_called()
+    assert snapshot["instances"] == [{"cod": 12, "marca": "desde_cache"}]
+
+
+def test_generate_ignora_cache_con_schema_desactualizado(monkeypatch):
+    """Un cache con schema viejo/ausente se trata como cache miss total (refetch completo),
+    nunca como si tuviera el shape actual."""
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    mock_client.get_task_detail.return_value = {
+        "id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+
+    # Schema viejo (0, nunca asignado) -- simula un bump de CACHE_SCHEMA.
+    cache_viejo = {
+        "schema": 0,
+        "entries": {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}},
+    }
+
+    def fake_upstash_get(key, url, token):
+        if key == "panel:instances_cache":
+            return json.dumps(cache_viejo)
+        return None
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
+         patch("generar_snapshot_panel._upstash_set"), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    # Se refetcheo (no vino del cache): el "marca" de la instancia cacheada no aparece.
+    mock_client.get_task_detail.assert_called_once_with("sub_2026")
+    assert snapshot["instances"][0]["cod"] == 12
+    assert "marca" not in snapshot["instances"][0]
+
+
+def test_generate_persiste_el_cache_con_envelope_de_schema(monkeypatch):
+    """El blob persistido en Upstash tiene la forma {"schema": N, "entries": {...}}."""
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = []
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", return_value=None), \
+         patch("generar_snapshot_panel._upstash_set") as mock_upstash_set, \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    args, _ = mock_upstash_set.call_args
+    assert args[0] == "panel:instances_cache"
+    assert args[1] == {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}}
+
+
+def test_generate_no_falla_si_la_persistencia_del_cache_falla(monkeypatch):
+    """Finding 5: un fallo al persistir panel:instances_cache no debe tirar abajo
+    el job entero -- el snapshot ya se publico con exito antes de este paso."""
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = []
+
+    def fake_upstash_set(key, value, url, token):
+        if key == "panel:instances_cache":
+            raise RuntimeError("upstash caido")
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", return_value=None), \
+         patch("generar_snapshot_panel._upstash_set", side_effect=fake_upstash_set), \
+         patch("generar_snapshot_panel.publish_snapshot") as mock_publish:
+        # No debe levantar excepcion.
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    mock_publish.assert_called_once()
+    assert snapshot["instances"] == []
