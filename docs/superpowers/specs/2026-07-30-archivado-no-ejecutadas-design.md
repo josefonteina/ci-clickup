@@ -1,7 +1,7 @@
 # Archivado de tareas no ejecutadas, histórico en el panel y cache de snapshot — Diseño
 
 Fecha: 2026-07-30
-Alcance: `clickup_api.py`, `archivar_no_ejecutadas.py` (nuevo), `.github/workflows/archivar_no_ejecutadas.yml` (nuevo), `generar_snapshot_panel.py`, `panel/js/metrics.js`, `panel/js/render.js`, `panel/js/app.js`, `CLAUDE.md`.
+Alcance: `clickup_api.py`, `archivar_no_ejecutadas.py` (nuevo), `.github/workflows/archivar_no_ejecutadas.yml` (nuevo), `.github/workflows/renovar_diario.yml`, `generar_snapshot_panel.py`, `panel/js/metrics.js`, `panel/js/render.js`, `panel/js/app.js`, `CLAUDE.md`.
 
 ## Contexto
 
@@ -151,6 +151,21 @@ Nueva clave Upstash `panel:instances_cache`: `{task_id: {"date_updated": "<ms cr
 **Nota de comportamiento:** `FAILURE_THRESHOLD` (línea 31, 50%) se sigue calculando sobre `total = len(pending)`, pero `pending` ahora solo contiene los cache-misses (mucho más chico en estado estable) en vez de todas las instancias del año — el umbral pasa a ser más sensible a fallos reales (una corrida donde fallan 2 de 4 fetches necesarios dispara el `RuntimeError` igual que antes fallaban 2 de 400), lo cual es coherente con la intención original del umbral.
 
 **Fallback seguro:** si `panel:instances_cache` se pierde o corrompe (borrado manual, etc.), el próximo run simplemente trata todo como cache-miss y refetchea todo — mismo comportamiento (y mismo costo) que tiene hoy el script sin cache, sin ningún riesgo de corrección.
+
+## Cambio 8 — Sacar el cron de respaldo de `renovar_diario.yml` (sin relación con el archivado)
+
+Pedido aparte del usuario, incluido en el mismo trabajo: `renovar_diario.yml` hoy dispara dos veces por día — `13 6 * * *` (3:13 AM Paraguay, primario) y `13 9 * * *` (6:13 AM Paraguay, respaldo idempotente por si el primario se atrasó o no corrió). Se elimina el disparo de respaldo y queda solo el primario:
+
+```yaml
+on:
+  schedule:
+    - cron: '13 6 * * *'   # 3:13 AM Paraguay (UTC-3) - unico disparo diario
+  workflow_dispatch:
+```
+
+El resto del workflow (los dos steps por empresa con `continue-on-error`, el step final que falla el job si alguna falló) no cambia — nada de eso depende de cuántos disparos de cron existan.
+
+**Riesgo que esto reintroduce (antes mitigado por el respaldo):** si el disparo primario de las 3:13 AM se atrasa mucho, falla, o GitHub Actions tiene un problema puntual ese día, ya no hay una segunda oportunidad automática en el mismo día — el próximo intento sería recién el primario del día siguiente. Dado que `renovar_tareas.py` es idempotente, no se pierde ningún dato (la próxima corrida crea lo que falte), pero sí puede demorar hasta 24hs adicionales la aparición de un período nuevo si el primario falla ese día. Correr manualmente desde la UI de GitHub Actions (`workflow_dispatch`, ya disponible) o `renovar_diario.bat` sigue siendo el respaldo disponible si eso pasa.
 
 ## Testing
 
