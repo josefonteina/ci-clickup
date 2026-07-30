@@ -24,9 +24,13 @@ test("isResuelta: sin due_date y sin cerrar NO cuenta como resuelta (caso S/nece
 });
 
 test("isCumplida: true solo si status_type es closed", () => {
-  assert.equal(isCumplida({ status_type: "closed" }), true);
-  assert.equal(isCumplida({ status_type: "open" }), false);
-  assert.equal(isCumplida({ status_type: "custom" }), false);
+  assert.equal(isCumplida({ status_type: "closed", status: "ejecutado" }), true);
+  assert.equal(isCumplida({ status_type: "open", status: "pendiente" }), false);
+  assert.equal(isCumplida({ status_type: "custom", status: "en ejecución" }), false);
+});
+
+test("isCumplida: NO EJECUTADO nunca cuenta como cumplida aunque su type sea closed", () => {
+  assert.equal(isCumplida({ status_type: "closed", status: "no ejecutado" }), false);
 });
 
 test("calcularCumplimiento: pondera por instancias resueltas", () => {
