@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
@@ -54,6 +54,8 @@ const state = {
   bajaFrecuenciaExpandido: new Set(),
   anomaliasOrden: null,
   anomaliasBusqueda: "",
+  historicoOrden: null,
+  historicoBusqueda: "",
 };
 
 async function login(password) {
@@ -115,6 +117,14 @@ function instanciasFiltradas() {
   });
 }
 
+function historicoFiltrado() {
+  return (state.snapshot.historico || []).filter((h) => {
+    if (state.empresa !== "todas" && h.empresa !== state.empresa) return false;
+    if (state.sucursal !== "todas" && h.sucursal !== state.sucursal) return false;
+    return true;
+  });
+}
+
 function rerender() {
   const filtradas = instanciasFiltradas();
   const donutPrevio = document.querySelector("#tab-resumen .donut-texto");
@@ -135,6 +145,9 @@ function rerender() {
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
+  });
+  renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
+    orden: state.historicoOrden, busqueda: state.historicoBusqueda,
   });
 
   const donutNuevo = document.querySelector("#tab-resumen .donut-texto");
@@ -188,8 +201,8 @@ function wireFiltros() {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
   document.getElementById("btn-descargar-csv").addEventListener("click", descargarReporteCsv);
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda" };
-  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda" };
+  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");

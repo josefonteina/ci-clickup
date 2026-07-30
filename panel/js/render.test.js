@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose } from "./render.js";
+import { renderResumen, renderDesglose, renderHistorico } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -85,4 +85,42 @@ test("renderResumen: al expandir la tarjeta de baja frecuencia en 'Cumplidas', s
   const seccionCumplida = container.innerHTML.split('badge-cumplida">Cumplidas</h3>')[1];
   assert.match(seccionCumplida, /kanban-detalle[^]*?MATRIZ/);
   assert.doesNotMatch(seccionCumplida, /CDE/);
+});
+
+function historicoBase(over) {
+  return {
+    empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "Tarea 61: Verificacion cierres",
+    cod: 61, nombre: "Verificacion cierres", periodo: "2026-06-15",
+    due_date: "2026-06-16T02:59:59+00:00", archivado_en: "2026-07-05T09:13:00+00:00",
+    ...over,
+  };
+}
+
+test("renderHistorico: muestra estado vacío cuando no hay registros", () => {
+  const container = {};
+  renderHistorico(container, [], { orden: null, busqueda: "" });
+  assert.match(container.innerHTML, /No hay tareas archivadas todavía/);
+});
+
+test("renderHistorico: filtra por texto libre en nombre y sucursal", () => {
+  const historico = [
+    historicoBase({ cod: 61, nombre: "Verificacion cierres", sucursal: "CDE" }),
+    historicoBase({ cod: 30, nombre: "Arqueo caja", sucursal: "VILLA ELISA", sector_lista: "Tarea 30: Arqueo caja" }),
+  ];
+  const container = {};
+  renderHistorico(container, historico, { orden: null, busqueda: "arqueo" });
+  assert.match(container.innerHTML, /Arqueo caja/);
+  assert.doesNotMatch(container.innerHTML, /Verificacion cierres/);
+});
+
+test("renderHistorico: ordena por columna", () => {
+  const historico = [
+    historicoBase({ cod: 61, nombre: "B tarea" }),
+    historicoBase({ cod: 30, nombre: "A tarea" }),
+  ];
+  const container = {};
+  renderHistorico(container, historico, { orden: { campo: "nombre", dir: "asc" }, busqueda: "" });
+  const posicionA = container.innerHTML.indexOf("A tarea");
+  const posicionB = container.innerHTML.indexOf("B tarea");
+  assert.ok(posicionA < posicionB && posicionA !== -1);
 });
