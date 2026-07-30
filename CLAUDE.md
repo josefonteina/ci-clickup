@@ -259,6 +259,23 @@ Vercel (proyecto con Root Directory = panel/)
 - **Bug corregido (2026-07-20):** la pestaña Anomalías filtraba las instancias con `filtrarInstanciasParaVentana` (`panel/js/metrics.js`), la misma función que usan Resumen/Desglose para el % de cumplimiento — esa función excluye la frecuencia `S/necesidad` a propósito (nunca entra al %). Efecto colateral no buscado: cualquier anomalía cargada en una tarea `S/necesidad` (ej. Tarea 100 de BOX ARATIRI) quedaba invisible en todo el panel, sin importar la ventana seleccionada, porque nunca llegaba a `anomaliasDe`. Fix: se agregó `filtrarInstanciasPorFecha` (mismo filtro de año/mes, sin la exclusión por frecuencia) y `renderAnomalias` (`panel/js/render.js`) pasó a usarla en vez de `filtrarInstanciasParaVentana`. Resumen/Desglose siguen usando `filtrarInstanciasParaVentana` sin cambios — el % de cumplimiento sigue excluyendo `S/necesidad` como está documentado arriba.
 - **Bug corregido (2026-07-28):** el kanban de "Tareas de baja frecuencia" del Resumen mostraba un solo estado por tarea (`tareasBajaFrecuencia`, `panel/js/metrics.js`), tomando arbitrariamente la instancia de `start_date` más reciente entre todas las sucursales — una tarea ejecutada en algunas sucursales pero no en otras (ej. Tarea 163) aparecía con un estado que no reflejaba la realidad de todas sus sucursales. Fix: se agrupa por `cod`+`sucursal` en vez de solo `cod`, y la tarjeta aparece en cada columna donde tenga al menos una sucursal en ese estado, con un desplegable que muestra solo las sucursales de esa columna. Corregido el mismo día: la primera versión desplegaba todas las sucursales de la tarea sin importar la columna; ahora `tarjetaBajaFrecuenciaHTML` (`panel/js/render.js`) itera sobre `relevantes` (las de esa columna), el mismo subconjunto del que ya salía la fecha de la tarjeta contraída. El estado de expandido sigue siendo un `Set` por `cod` compartido entre columnas (`app.js`), así que expandir en una columna expande la tarjeta en todas — cada una con su propio subconjunto.
 
+## Archivado de tareas no ejecutadas
+
+Las tareas Diario/Semanal/Quincenal/Mensual que nunca se cierran dentro de su período quedaban abiertas indefinidamente en ClickUp (vencidas en rojo para siempre), ensuciando la vista de las Lists. `archivar_no_ejecutadas.py` corre mensualmente (día 5, `.github/workflows/archivar_no_ejecutadas.yml`) y cambia el status de esas tareas a **NO EJECUTADO** (`type: closed`, agregado a `STATUSES` en `clickup_api.py`) — nunca las elimina, solo las cierra con un status distinto de `EJECUTADO`.
+
+- **Alcance:** solo frecuencias Diario/Semanal/Quincenal/Mensual. Trimestral/Cuatrimestral/Semestral/Anual y `S/necesidad` quedan fuera.
+- **Excepción:** `COD_EXCLUIDOS = {2}` en `archivar_no_ejecutadas.py` — la Tarea 2 (Conciliación Banco) nunca se archiva por estar vencida, puede cerrarse legítimamente más adelante.
+- **Corte temporal:** cualquier instancia candidata cuyo `due_date` sea anterior al primer día del mes en curso (hora Paraguay).
+- **% de cumplimiento sin cambios:** `isCumplida` (`panel/js/metrics.js`) trata `NO EJECUTADO` igual que una vencida-sin-cerrar (nunca cuenta como cumplida) — archivar una tarea no altera el % de un mes ya calculado.
+- **Histórico:** clave Upstash acumulativa `panel:historico_no_ejecutadas`, escrita por `archivar_no_ejecutadas.py`, embebida en `panel:snapshot` (`generar_snapshot_panel.py`) y mostrada en la pestaña "Histórico" del panel — registro de auditoría de cuándo se archivó cada tarea, sobrevive incluso si la tarea se llegara a borrar de ClickUp más adelante.
+- Uso manual: `python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --dry-run` (o sin `--dry-run` para aplicar; `--empresa "X"` para acotar).
+
+## Cache incremental del snapshot del panel
+
+`generar_snapshot_panel.py:fetch_instances` cachea en Upstash (clave `panel:instances_cache`) las instancias ya fetcheadas, invalidando por `date_updated` de ClickUp — evita repetir `get_task_detail` (la llamada cara) para instancias que no cambiaron desde la corrida anterior, reduciendo el volumen de requests en estado estable (la mayoría de las tareas del año ya están cerradas y sin cambios). Si el cache se pierde o corrompe, el próximo run simplemente refetchea todo (mismo comportamiento y costo que sin cache, sin riesgo de corrección).
+
+Spec completo de ambos cambios: `docs/superpowers/specs/2026-07-30-archivado-no-ejecutadas-design.md`.
+
 ## GitHub Actions (automatización en la nube)
 
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
