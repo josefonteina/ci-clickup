@@ -12,6 +12,10 @@ Uso:
 
 from datetime import datetime, timezone, timedelta
 
+from clickup_api import ClickUpClient
+from exportar_tareas import resolve_excel_def, parse_task_name
+from generar_snapshot_panel import _epoch_ms_to_iso
+
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 FRECUENCIAS_ARCHIVABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
@@ -42,3 +46,43 @@ def es_candidata(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> boo
         return False
     due = datetime.fromtimestamp(int(due_ms) / 1000, tz=timezone.utc)
     return due < cutoff
+
+
+def procesar_lista(client: ClickUpClient, list_id: str, empresa: str, sucursal: str,
+                    excel_lookup: dict, cutoff: datetime, dry_run: bool) -> list:
+    """Recorre las subtareas de una List, archiva las candidatas (cambia su
+    status a NO EJECUTADO), y devuelve los registros de histórico de lo
+    archivado en esta lista (vacío si no hubo ninguna o es dry_run)."""
+    all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+    subtasks = [t for t in all_list_tasks if t.get("parent") is not None]
+
+    candidatas = []
+    for task_ref in subtasks:
+        cod_str, nombre, periodo = parse_task_name(task_ref["name"])
+        cod = int(cod_str)
+        container_name = containers.get(task_ref.get("parent"), "")
+        excel_def = resolve_excel_def(excel_lookup, empresa, cod, sucursal, container_name)
+        frecuencia = excel_def.get("frecuencia", "")
+        if es_candidata(task_ref, frecuencia, cod, cutoff):
+            candidatas.append((task_ref, cod, nombre, periodo, container_name))
+
+    if not candidatas or dry_run:
+        return []
+
+    client.update_list_statuses(list_id)
+
+    registros = []
+    ahora_iso = datetime.now(timezone.utc).isoformat()
+    for task_ref, cod, nombre, periodo, container_name in candidatas:
+        try:
+            client.update_task_status(task_ref["id"], NUEVO_STATUS)
+            registros.append({
+                "empresa": empresa, "sucursal": sucursal, "sector_lista": container_name,
+                "cod": cod, "nombre": nombre, "periodo": periodo,
+                "due_date": _epoch_ms_to_iso(task_ref.get("due_date")),
+                "archivado_en": ahora_iso,
+            })
+        except Exception as e:
+            print(f"    [ERROR] {empresa} / {sucursal} / Tarea {cod}: {nombre} - {periodo}: {e}")
+    return registros
