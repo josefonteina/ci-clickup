@@ -211,22 +211,35 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
     return reused + fetched_instances
 
 
-def build_snapshot(instances: list) -> dict:
-    """Construye el snapshot con timestamp de generación e instancias."""
+def build_snapshot(instances: list, historico: list = None) -> dict:
+    """Construye el snapshot con timestamp de generación, instancias, y el
+    histórico de tareas archivadas como NO EJECUTADO (ver
+    archivar_no_ejecutadas.py) para la pestaña "Histórico" del panel."""
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instances": instances,
+        "historico": historico or [],
     }
+
+
+def _upstash_get(key: str, upstash_url: str, upstash_token: str):
+    r = requests.get(f"{upstash_url}/get/{key}", headers={"Authorization": f"Bearer {upstash_token}"})
+    r.raise_for_status()
+    return r.json().get("result")
+
+
+def _upstash_set(key: str, value, upstash_url: str, upstash_token: str) -> None:
+    r = requests.post(
+        f"{upstash_url}/set/{key}",
+        headers={"Authorization": f"Bearer {upstash_token}"},
+        data=json.dumps(value).encode("utf-8"),
+    )
+    r.raise_for_status()
 
 
 def publish_snapshot(snapshot: dict, upstash_url: str, upstash_token: str) -> None:
     """Publica el snapshot a Upstash Redis via REST API."""
-    r = requests.post(
-        f"{upstash_url}/set/panel:snapshot",
-        headers={"Authorization": f"Bearer {upstash_token}"},
-        data=json.dumps(snapshot).encode("utf-8"),
-    )
-    r.raise_for_status()
+    _upstash_set("panel:snapshot", snapshot, upstash_url, upstash_token)
 
 
 def generate(excel_path: str, año: int = None) -> dict:
@@ -246,9 +259,18 @@ def generate(excel_path: str, año: int = None) -> dict:
 
     print(f"\nGenerando snapshot del Panel de Control (año {año})...")
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
-    instances = fetch_instances(client, excel_lookup, año, empresas, space_id)
-    snapshot = build_snapshot(instances)
+
+    cache_raw = _upstash_get("panel:instances_cache", upstash_url, upstash_token)
+    cache = json.loads(cache_raw) if cache_raw else {}
+
+    instances = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache)
+
+    historico_raw = _upstash_get("panel:historico_no_ejecutadas", upstash_url, upstash_token)
+    historico = json.loads(historico_raw) if historico_raw else []
+
+    snapshot = build_snapshot(instances, historico)
     publish_snapshot(snapshot, upstash_url, upstash_token)
+    _upstash_set("panel:instances_cache", cache, upstash_url, upstash_token)
     print(f"Snapshot publicado: {len(instances)} instancias.")
     return snapshot
 
