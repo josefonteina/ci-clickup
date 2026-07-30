@@ -113,7 +113,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
 
 
 def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_id: str,
-                     max_workers: int = 8) -> list:
+                     max_workers: int = 8, cache: dict = None) -> list:
     """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
     filtra por año, reintenta en caso de fallos transitorios, y retorna una
     lista de diccionarios con los datos de cada instancia de tarea (período).
@@ -125,14 +125,25 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
         empresas: set de nombres de empresa a incluir (filtra carpetas)
         space_id: ID del Space de ClickUp
         max_workers: número de workers para ThreadPoolExecutor
+        cache: dict opcional {task_id: {"date_updated": str, "instance": dict}}. Si se
+            pasa uno, se reusa para evitar volver a pedir el detalle de instancias que no
+            cambiaron desde la última corrida, y se muta in-place (se agregan las nuevas,
+            se podan las que ya no existen en ClickUp) para que el caller lo persista.
+            Si es None (default), el comportamiento es idéntico al de antes de este cache:
+            cada tarea se refetchea siempre, sin persistencia entre llamadas.
 
     Returns:
         list[dict]: una entrada por subtarea (período) que cumple los filtros
 
     Raises:
-        RuntimeError: si >50% de las tareas fallan tras reintentos
+        RuntimeError: si >50% de las tareas que necesitaron refetch fallan tras reintentos
     """
-    pending = []  # (task_id, empresa, sucursal, container_name)
+    if cache is None:
+        cache = {}
+
+    pending = []   # (task_id, empresa, sucursal, container_name, date_updated) - cache misses
+    reused = []    # instancias reusadas directo del cache
+    seen_ids = set()
 
     for folder in client.get_folders(space_id):
         if folder["name"] not in empresas:
@@ -153,28 +164,36 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
                 if not resolve_excel_def(excel_lookup, empresa, int(cod_str), sucursal, container_name):
                     print(f"  [WARN] Código {cod_str} no reconocido en el Excel ('{task_ref['name']}') para la sucursal '{sucursal}' — se omite.")
                     continue
-                pending.append((task_ref["id"], empresa, sucursal, container_name))
+                task_id = task_ref["id"]
+                seen_ids.add(task_id)
+                date_updated = task_ref.get("date_updated")
+                cached = cache.get(task_id)
+                if cached is not None and cached.get("date_updated") == date_updated:
+                    reused.append(cached["instance"])
+                else:
+                    pending.append((task_id, empresa, sucursal, container_name, date_updated))
 
     def _fetch_one(args):
-        task_id, empresa, sucursal, container_name = args
+        task_id, empresa, sucursal, container_name, date_updated = args
         for attempt in range(3):
             try:
                 task = client.get_task_detail(task_id)
-                return instance_to_dict(task, empresa, sucursal, container_name, excel_lookup)
+                return task_id, date_updated, instance_to_dict(task, empresa, sucursal, container_name, excel_lookup)
             except Exception as e:
                 if attempt < 2:
                     time.sleep(2 ** attempt)
                     continue
                 print(f"  [WARN] {task_id}: {e}")
-                return None
+                return task_id, date_updated, None
 
-    instances, failures = [], 0
+    fetched_instances, failures = [], 0
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        for result in executor.map(_fetch_one, pending):
+        for task_id, date_updated, result in executor.map(_fetch_one, pending):
             if result is None:
                 failures += 1
             else:
-                instances.append(result)
+                cache[task_id] = {"date_updated": date_updated, "instance": result}
+                fetched_instances.append(result)
 
     total = len(pending)
     # Only raise on majority failure if there's more than 1 task: a single isolated failure
@@ -185,7 +204,11 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
             f"Fallaron {failures} de {total} llamadas a get_task_detail — no se publica el snapshot."
         )
 
-    return instances
+    for tid in list(cache.keys()):
+        if tid not in seen_ids:
+            del cache[tid]
+
+    return reused + fetched_instances
 
 
 def build_snapshot(instances: list) -> dict:

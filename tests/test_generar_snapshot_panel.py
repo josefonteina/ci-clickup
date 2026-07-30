@@ -352,6 +352,84 @@ def test_fetch_instances_excludes_task_with_unrecognized_cod(capsys):
     client.get_task_detail.assert_not_called()
 
 
+def test_fetch_instances_reusa_instancia_cacheada_si_date_updated_no_cambio():
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+    client.get_task_detail.assert_not_called()
+    assert result == [{"cod": 12, "marca": "desde_cache"}]
+
+
+def test_fetch_instances_refetchea_si_date_updated_cambio():
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {"sub_2026": {"date_updated": "OTRO_VALOR_VIEJO", "instance": {"cod": 12, "marca": "desde_cache"}}}
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+    client.get_task_detail.assert_called_once_with("sub_2026")
+    assert result[0]["cod"] == 12
+    assert "marca" not in result[0]
+    assert cache["sub_2026"]["date_updated"] == "1784090000000"
+
+
+def test_fetch_instances_actualiza_cache_tras_fetch_exitoso():
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {}
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                     empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+    assert "sub_2026" in cache
+    assert cache["sub_2026"]["date_updated"] == "1784090000000"
+    assert cache["sub_2026"]["instance"]["cod"] == 12
+
+
+def test_fetch_instances_poda_entradas_de_tareas_que_ya_no_existen():
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {
+        "sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12}},
+        "tarea_borrada": {"date_updated": "999", "instance": {"cod": 99}},
+    }
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                     empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+    assert "tarea_borrada" not in cache
+    assert "sub_2026" in cache
+
+
+def test_fetch_instances_no_cachea_fetch_fallido(monkeypatch):
+    monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    client.get_task_detail.side_effect = ConnectionError("timeout")
+    cache = {}
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+    assert result == []
+    assert "sub_2026" not in cache
+
+
 def test_build_snapshot_has_generated_at_and_instances():
     snapshot = generar_snapshot_panel.build_snapshot([{"cod": 1}])
     assert snapshot["instances"] == [{"cod": 1}]
