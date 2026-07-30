@@ -1,7 +1,9 @@
+import json
 from datetime import datetime, timezone, timedelta
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+import archivar_no_ejecutadas
 from archivar_no_ejecutadas import es_candidata, primer_dia_mes_actual, FRECUENCIAS_ARCHIVABLES, COD_EXCLUIDOS
-from archivar_no_ejecutadas import procesar_lista
+from archivar_no_ejecutadas import procesar_lista, run, _guardar_historico
 
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
@@ -153,3 +155,115 @@ def test_procesar_lista_continua_tras_error_en_una_tarea(capsys):
     assert len(registros) == 1
     assert registros[0]["periodo"] == "2026-07-16"
     assert "[ERROR]" in capsys.readouterr().out
+
+
+def _excel_tasks():
+    return [
+        {"empresa": "APOLO IMPORT SA", "cod": 61, "sucursal": "CDE", "frecuencia": "Diario"},
+        {"empresa": "NEOMARKET SA", "cod": 61, "sucursal": "MATRIZ", "frecuencia": "Diario"},
+    ]
+
+
+def _mock_client_dos_empresas():
+    client = MagicMock()
+    client.get_space_by_name.return_value = "space_1"
+    client.get_folders.return_value = [
+        {"id": "f1", "name": "APOLO IMPORT SA"},
+        {"id": "f2", "name": "NEOMARKET SA"},
+    ]
+    client.get_lists.side_effect = lambda folder_id: (
+        [{"id": "l1", "name": "CDE"}] if folder_id == "f1" else [{"id": "l2", "name": "MATRIZ"}]
+    )
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 61: Verificacion cierres", "parent": None},
+        {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
+         "parent": "cont_1", "status": {"type": "open"}, "due_date": "1784084400000"},
+    ]
+    return client
+
+
+def test_guardar_historico_agrega_a_lista_existente(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("archivar_no_ejecutadas.requests.get") as mock_get, \
+         patch("archivar_no_ejecutadas.requests.post") as mock_post:
+        mock_get.return_value.json.return_value = {"result": json.dumps([{"cod": 1}])}
+        mock_get.return_value.raise_for_status = lambda: None
+        mock_post.return_value.raise_for_status = lambda: None
+        _guardar_historico([{"cod": 61}])
+    body = json.loads(mock_post.call_args.kwargs["data"])
+    assert body == [{"cod": 1}, {"cod": 61}]
+
+
+def test_guardar_historico_arranca_vacio_si_no_hay_clave_previa(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("archivar_no_ejecutadas.requests.get") as mock_get, \
+         patch("archivar_no_ejecutadas.requests.post") as mock_post:
+        mock_get.return_value.json.return_value = {"result": None}
+        mock_get.return_value.raise_for_status = lambda: None
+        mock_post.return_value.raise_for_status = lambda: None
+        _guardar_historico([{"cod": 61}])
+    body = json.loads(mock_post.call_args.kwargs["data"])
+    assert body == [{"cod": 61}]
+
+
+def test_run_procesa_todas_las_empresas_del_excel_por_defecto(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico") as mock_guardar:
+        run("dummy.xlsx")
+    assert mock_client.get_lists.call_count == 2
+    registros = mock_guardar.call_args.args[0]
+    assert len(registros) == 2  # una tarea archivada por sucursal
+
+
+def test_run_filtra_por_empresa(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico") as mock_guardar:
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+    mock_client.get_lists.assert_called_once_with("f1")
+    assert len(mock_guardar.call_args.args[0]) == 1
+
+
+def test_run_dry_run_nunca_llama_guardar_historico(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico") as mock_guardar:
+        run("dummy.xlsx", dry_run=True)
+    mock_guardar.assert_not_called()
+
+
+def test_run_continua_tras_error_en_una_sucursal_y_sale_con_codigo_1(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    mock_client.get_all_tasks.side_effect = [Exception("429 boom"), mock_client.get_all_tasks.return_value]
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico"):
+        try:
+            run("dummy.xlsx")
+            assert False, "debia salir con sys.exit(1)"
+        except SystemExit as e:
+            assert e.code == 1
