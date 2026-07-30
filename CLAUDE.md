@@ -279,14 +279,14 @@ Spec completo de ambos cambios: `docs/superpowers/specs/2026-07-30-archivado-no-
 ## GitHub Actions (automatización en la nube)
 
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
-con dos disparos programados, sin depender de que la PC esté encendida:
+con un disparo programado, sin depender de que la PC esté encendida:
 
-- **Primario**: `13 6 * * *` → 3:13 AM Paraguay (UTC-3) — corre horas antes del objetivo de
+- `13 6 * * *` → 3:13 AM Paraguay (UTC-3) — corre horas antes del objetivo de
   las 6am para absorber los atrasos típicos del scheduler de GitHub Actions (ver quirks abajo).
-- **Respaldo**: `13 9 * * *` → 6:13 AM Paraguay (UTC-3) — como `renovar_tareas.py` es
-  idempotente, si el primario ya creó las tareas del día este disparo no hace nada extra;
-  si el primario se atrasó demasiado o no corrió, este lo cubre el mismo día.
-- Ambos usan el minuto `:13` (no `:00`) para evitar la punta de hora, el momento más
+  Antes había un segundo disparo de respaldo a las 6:13 AM; se eliminó (ver commit `255afca`)
+  porque se decidió mantener un único disparo diario — si este falla o se atrasa, el respaldo
+  disponible es correr manualmente desde la UI de GitHub Actions o `renovar_diario.bat`.
+- Usa el minuto `:13` (no `:00`) para evitar la punta de hora, el momento más
   congestionado de la cola de schedulers de GitHub.
 
 ⚠️ Paraguay eliminó el horario de verano en octubre 2024 y quedó fijo en UTC-3 todo el año
@@ -294,7 +294,7 @@ con dos disparos programados, sin depender de que la PC esté encendida:
 que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
-- Trigger automático: cron `13 6 * * *` y `13 9 * * *`
+- Trigger automático: cron `13 6 * * *`
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA y NEOMARKET SA
 - Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
