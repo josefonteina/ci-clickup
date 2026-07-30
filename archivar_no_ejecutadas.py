@@ -138,6 +138,9 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
     excel_lookup = build_excel_lookup(all_tasks)
     empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
     if empresas_filtro:
+        desconocidas = set(empresas_filtro) - empresas
+        if desconocidas:
+            print(f"[WARN] Empresa(s) no encontrada(s) en el Excel: {', '.join(sorted(desconocidas))}")
         empresas = empresas & set(empresas_filtro)
 
     cutoff = primer_dia_mes_actual()
@@ -168,7 +171,18 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
                 sucursales_fallidas.append(f"{empresa} / {sucursal}")
 
     if not dry_run and historico_nuevo:
-        _guardar_historico(historico_nuevo)
+        try:
+            _guardar_historico(historico_nuevo)
+        except Exception as e:
+            # Las tareas ya se archivaron en ClickUp en este punto -- si no se
+            # persiste el historico ahora, se pierde para siempre (una tarea ya
+            # cerrada nunca vuelve a ser candidata en una corrida futura). Se
+            # imprime el JSON completo para poder recuperarlo a mano desde el
+            # log de GitHub Actions.
+            print(f"[ERROR] No se pudo guardar el histórico en Upstash: {e}")
+            print("[RECUPERACION] Registros archivados en ClickUp pero NO persistidos en Upstash:")
+            print(json.dumps(historico_nuevo, ensure_ascii=False))
+            sucursales_fallidas.append("persistencia del histórico")
 
     print(f"\nListo. {len(historico_nuevo)} tarea(s) archivada(s) en total.")
     if sucursales_fallidas:

@@ -90,6 +90,16 @@ def test_procesar_lista_archiva_tarea_candidata_y_devuelve_registro():
     assert registros[0]["nombre"] == "Verificacion cierres"
     assert registros[0]["periodo"] == "2026-07-15"
     assert "archivado_en" in registros[0]
+    # Finding 7: pinnea el shape exacto del registro de historico contra lo
+    # que espera panel/js/render.js (historicoBase en render.test.js) -- si
+    # un campo se renombra/agrega en un solo lado, esto debe fallar.
+    assert set(registros[0]) == {
+        "empresa", "sucursal", "sector_lista", "cod",
+        "nombre", "periodo", "due_date", "archivado_en",
+    }
+    assert registros[0]["sector_lista"] == "Tarea 61: Verificacion cierres"
+    # due_date fixture = "1784084400000" ms -> ISO UTC via _epoch_ms_to_iso
+    assert registros[0]["due_date"] == "2026-07-15T03:00:00+00:00"
 
 
 def test_procesar_lista_no_archiva_tarea_de_conciliacion_excluida():
@@ -293,3 +303,62 @@ def test_run_continua_tras_error_en_get_lists_de_una_empresa_y_sale_con_codigo_1
     registros = mock_guardar.call_args.args[0]
     assert len(registros) == 1
     assert registros[0]["empresa"] == "NEOMARKET SA"
+
+
+def test_run_avisa_si_empresa_filtro_no_existe_en_excel(monkeypatch, capsys):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico"):
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT S.A."])  # typo: punto extra
+    salida = capsys.readouterr().out
+    assert "[WARN]" in salida
+    assert "APOLO IMPORT S.A." in salida
+    # No procesa ninguna empresa: el filtro no matcheo nada real.
+    mock_client.get_lists.assert_not_called()
+
+
+def test_run_no_avisa_cuando_todas_las_empresas_del_filtro_existen(capsys, monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico"):
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+    assert "[WARN]" not in capsys.readouterr().out
+
+
+def test_run_guardar_historico_falla_no_crashea_imprime_recuperacion_y_sale_con_codigo_1(monkeypatch, capsys):
+    """Finding 4: si _guardar_historico falla despues de que ClickUp ya se
+    mutó (tareas archivadas), run() no debe crashear -- debe imprimir los
+    registros perdidos (recuperables del log de GitHub Actions) y terminar
+    con sys.exit(1) para que quede visible que algo fallo."""
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico", side_effect=Exception("upstash caido")):
+        try:
+            run("dummy.xlsx")
+            assert False, "debia salir con sys.exit(1)"
+        except SystemExit as e:
+            assert e.code == 1
+    salida = capsys.readouterr().out
+    assert "[ERROR] No se pudo guardar el histórico en Upstash: upstash caido" in salida
+    assert "[RECUPERACION]" in salida
+    # Los registros perdidos quedan impresos como JSON, recuperables del log.
+    registros_impresos = json.loads(salida.split("[RECUPERACION]")[1].strip().split("\n")[1])
+    assert registros_impresos[0]["empresa"] == "APOLO IMPORT SA"
