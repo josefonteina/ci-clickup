@@ -267,3 +267,29 @@ def test_run_continua_tras_error_en_una_sucursal_y_sale_con_codigo_1(monkeypatch
             assert False, "debia salir con sys.exit(1)"
         except SystemExit as e:
             assert e.code == 1
+
+
+def test_run_continua_tras_error_en_get_lists_de_una_empresa_y_sale_con_codigo_1(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    mock_client.get_lists.side_effect = lambda folder_id: (
+        (_ for _ in ()).throw(Exception("429 boom")) if folder_id == "f1"
+        else [{"id": "l2", "name": "MATRIZ"}]
+    )
+    with patch("archivar_no_ejecutadas.parse_excel", return_value=_excel_tasks()), \
+         patch("archivar_no_ejecutadas.ClickUpClient", return_value=mock_client), \
+         patch("archivar_no_ejecutadas.primer_dia_mes_actual", return_value=CUTOFF), \
+         patch("archivar_no_ejecutadas._guardar_historico") as mock_guardar:
+        try:
+            run("dummy.xlsx")
+            assert False, "debia salir con sys.exit(1)"
+        except SystemExit as e:
+            assert e.code == 1
+    # NEOMARKET SA (f2) se procesó igual pese al fallo de APOLO IMPORT SA (f1)
+    mock_guardar.assert_called_once()
+    registros = mock_guardar.call_args.args[0]
+    assert len(registros) == 1
+    assert registros[0]["empresa"] == "NEOMARKET SA"

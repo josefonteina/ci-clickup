@@ -150,7 +150,13 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
         if folder["name"] not in empresas:
             continue
         empresa = folder["name"]
-        for lst in client.get_lists(folder["id"]):
+        try:
+            lists = client.get_lists(folder["id"])
+        except Exception as e:
+            print(f"  [ERROR] {empresa}: no se pudieron obtener las listas ({e}), se continúa con las demás empresas")
+            sucursales_fallidas.append(f"{empresa} (todas las sucursales)")
+            continue
+        for lst in lists:
             sucursal = lst["name"]
             try:
                 registros = procesar_lista(client, lst["id"], empresa, sucursal, excel_lookup, cutoff, dry_run)
