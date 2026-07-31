@@ -306,7 +306,7 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
 - Trigger automático: cron `13 6 * * *`
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
-- Empresas cubiertas: APOLO IMPORT SA y NEOMARKET SA
+- Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA (las 13 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — ver sección "Incorporación de las 13 empresas nuevas" abajo)
 - Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
 
 ### Quirks del cron de GitHub Actions
@@ -315,6 +315,14 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 - El horario es best-effort: puede demorar minutos o horas bajo alta carga
 - Si Actions está deshabilitado: Settings → Actions → General → "Allow all actions and reusable workflows"
 - Si se salta un día, correr manualmente desde la UI o con `renovar_diario.bat`
+
+### Incorporación de las 13 empresas nuevas (2026-07-31)
+
+El Excel se cargó (commit `8c38a3c`) con datos reales de 13 empresas nuevas además de APOLO IMPORT SA y NEOMARKET SA: DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA — todas ya mapeadas en `EMPRESA_TO_KEY` (`doc_builder.py`) a `"GRUPO APOLO"`, sin cambios de código necesarios.
+
+**Decisión sobre el `--desde` de la carga inicial:** `create_tasks.py` sin `--desde` genera periodos desde el 01/01/año hasta hoy — para 13 empresas nuevas eso da ~2221 periodos backfileados (verificado con `--dry-run` el 2026-07-31), la mayoría Diario/Semanal/Quincenal ya vencidos en rojo desde enero. Se decidió arrancar limpio: la carga inicial de estas 13 empresas debe correr **el 2026-08-01 (no antes)** con `--desde 2026-08-01` — ese día `generate_periods` calcula "hasta hoy" = "desde", así que cada tarea arranca en su período vigente (el Diario de hoy, el Mensual/Quincenal de agosto) sin arrastrar nada de meses anteriores. Corrido antes del 01/08 con ese mismo `--desde`, da ~0 periodos porque "hasta hoy" todavía es anterior a la fecha de `--desde` (`generate_periods` exige `p_start <= until`).
+
+**Decisión sobre el orden cron vs. `create_tasks.py`:** se agregaron las 13 empresas a `renovar_diario.yml` el mismo 2026-07-31, antes de correr la carga inicial manual — a propósito, sabiendo la consecuencia: el cron del 01/08 (3:13 AM) va a crear folder/lista/campos/contenedora/primer periodo de las 13 vía `renovar_tareas.py` (idempotente, get-or-create), pero **sin compartir la List con los responsables** (`_share_list_with_responsables` solo existe en `create_tasks.py`, no en `renovar_tareas.py:main()`) — por lo tanto esas subtareas van a quedar con `assignees: []` en silencio (mismo comportamiento que el guest sin acceso, documentado arriba en "Permisos de auditores guest"). Se decidió aceptar esto en vez de esperar a correr `create_tasks.py` primero, porque el fix ya es rutina conocida: correr `reasignar_auditor.py --excel ci_clickup.xlsx` el 01/08 después del cron — detecta el assignee vacío contra el Excel, reasigna, y comparte/marca `[ACCIÓN MANUAL]` la List de cada sucursal. No hace falta correr `create_tasks.py` para estas 13 empresas si este flujo se sigue.
 
 ### Secrets requeridos en GitHub (Settings → Secrets → Actions)
 
