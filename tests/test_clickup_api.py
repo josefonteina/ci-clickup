@@ -475,8 +475,18 @@ def test_remove_guest_from_list_returns_false_on_error(client):
     assert result is False
 
 
-def test_statuses_includes_no_ejecutado_as_closed():
+def test_statuses_includes_no_ejecutado():
     from clickup_api import STATUSES
     no_ejecutado = next((s for s in STATUSES if s["status"] == "NO EJECUTADO"), None)
     assert no_ejecutado is not None
-    assert no_ejecutado["type"] == "closed"
+    # type "done", no "closed": ClickUp rechaza el override de statuses con
+    # 400 "Closed is a required status type and there can only be one" si
+    # hay más de un status type=closed (confirmado contra la API real el
+    # 2026-08-01) — EJECUTADO ya ocupa el único "closed" que exige isCumplida.
+    assert no_ejecutado["type"] == "done"
+
+
+def test_statuses_has_exactly_one_closed_type():
+    from clickup_api import STATUSES
+    closed = [s for s in STATUSES if s["type"] == "closed"]
+    assert len(closed) == 1

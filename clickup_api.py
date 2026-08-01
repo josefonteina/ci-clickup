@@ -11,7 +11,15 @@ STATUSES = [
     {"status": "PENDIENTE",    "type": "open",   "color": "#d3d3d3"},
     {"status": "EN EJECUCIÓN", "type": "custom", "color": "#4169e1"},
     {"status": "EJECUTADO",    "type": "closed", "color": "#008000"},
-    {"status": "NO EJECUTADO", "type": "closed", "color": "#b00020"},
+    # type "done", no "closed": ClickUp solo permite un status "closed" por
+    # lista (rechaza el override con 400 "Closed is a required status type
+    # and there can only be one" si hay dos) — confirmado contra la API real
+    # el 2026-08-01. isCumplida (panel/js/metrics.js) ya excluye "no ejecutado"
+    # por nombre sin mirar el type, así que el % de cumplimiento no se ve
+    # afectado. Consecuencia aceptada: date_closed no se completa automático
+    # en un status "done", así que diasAtraso ya no se congela para tareas
+    # archivadas (sigue creciendo como si la tarea siguiera abierta).
+    {"status": "NO EJECUTADO", "type": "done", "color": "#b00020"},
 ]
 
 class ClickUpClient:
@@ -93,19 +101,28 @@ class ClickUpClient:
         lists = self.get_lists(folder_id)
         for l in lists:
             if l["name"] == name:
-                return l["id"]
-        list_id = self._post(f"/folder/{folder_id}/list", {"name": name})["id"]
+                list_id = l["id"]
+                break
+        else:
+            list_id = self._post(f"/folder/{folder_id}/list", {"name": name})["id"]
         # POST ignores statuses — must apply via PUT with override_statuses.
         # ClickUp aplica el override de forma asincrónica: si se crea una tarea
         # inmediatamente después, a veces responde 400 "Status not found"
         # porque el status "PENDIENTE" todavía no se propagó. Se reintenta el
         # PUT y se confirma consultando la lista antes de devolver el control.
+        # También se verifica en listas ya existentes: una corrida anterior
+        # interrumpida puede haber dejado una lista creada con los statuses
+        # default de ClickUp (nunca se llegó a aplicar el override) — sin este
+        # chequeo, create_list() la devolvía tal cual y create_task() fallaba
+        # con "Status not found" en cada corrida siguiente (incidente 2026-08-01).
+        statuses = {s["status"] for s in self._get(f"/list/{list_id}").get("statuses", [])}
         for attempt in range(5):
-            self.update_list_statuses(list_id)
-            statuses = {s["status"] for s in self._get(f"/list/{list_id}").get("statuses", [])}
             if "pendiente" in statuses:
                 break
-            time.sleep(1.5)
+            self.update_list_statuses(list_id)
+            statuses = {s["status"] for s in self._get(f"/list/{list_id}").get("statuses", [])}
+            if "pendiente" not in statuses:
+                time.sleep(1.5)
         return list_id
 
     def create_custom_field(self, list_id: str, name: str, field_type: str) -> str:
