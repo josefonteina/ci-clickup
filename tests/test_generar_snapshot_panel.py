@@ -353,6 +353,25 @@ def test_fetch_instances_excludes_task_with_unrecognized_cod(capsys):
     client.get_task_detail.assert_not_called()
 
 
+def test_fetch_instances_skips_subtask_with_name_not_matching_period_format(capsys):
+    """Regresion (CASAGRANDE SA / MATRIZ, contenedora 'Finanzas' -> subtarea
+    'RR.HH.'): un subtarea creada manualmente en ClickUp, ajena al sistema de
+    auditoria, no sigue el formato 'Tarea {cod}: {nombre} - {periodo}' -- antes
+    de este fix, parse_task_name reventaba con ValueError ('not enough values
+    to unpack') y tiraba abajo toda la corrida de generar_snapshot_panel.py."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Finanzas", "parent": None},
+        {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_1", "start_date": "1784084400000"},
+    ]
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    assert result == []
+    output = capsys.readouterr().out
+    assert "[WARN]" in output
+    assert "RR.HH." in output
+    client.get_task_detail.assert_not_called()
+
+
 def test_fetch_instances_reusa_instancia_cacheada_si_date_updated_no_cambio():
     client = _mock_client_basico()
     client.get_all_tasks.return_value = [

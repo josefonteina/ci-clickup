@@ -172,7 +172,11 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
                 if t.get("parent") is not None and _is_current_year(t, año)
             ]
             for task_ref in subtasks:
-                cod_str, _, _ = parse_task_name(task_ref["name"])
+                try:
+                    cod_str, _, _ = parse_task_name(task_ref["name"])
+                except ValueError:
+                    print(f"  [WARN] Nombre de tarea '{task_ref['name']}' no sigue el formato 'Tarea {{cod}}: {{nombre}} - {{periodo}}' para la sucursal '{sucursal}' — se omite (probablemente una tarea ajena al sistema de auditoría).")
+                    continue
                 container_name = containers.get(task_ref.get("parent"), "")
                 if not resolve_excel_def(excel_lookup, empresa, int(cod_str), sucursal, container_name):
                     print(f"  [WARN] Código {cod_str} no reconocido en el Excel ('{task_ref['name']}') para la sucursal '{sucursal}' — se omite.")

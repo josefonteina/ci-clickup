@@ -70,7 +70,11 @@ def procesar_lista(client: ClickUpClient, list_id: str, empresa: str, sucursal: 
 
     candidatas = []
     for task_ref in subtasks:
-        cod_str, nombre, periodo = parse_task_name(task_ref["name"])
+        try:
+            cod_str, nombre, periodo = parse_task_name(task_ref["name"])
+        except ValueError:
+            print(f"  [WARN] Nombre de tarea '{task_ref['name']}' no sigue el formato 'Tarea {{cod}}: {{nombre}} - {{periodo}}' para la sucursal '{sucursal}' — se omite (probablemente una tarea ajena al sistema de auditoría).")
+            continue
         cod = int(cod_str)
         container_name = containers.get(task_ref.get("parent"), "")
         excel_def = resolve_excel_def(excel_lookup, empresa, cod, sucursal, container_name)

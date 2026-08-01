@@ -167,6 +167,24 @@ def test_procesar_lista_continua_tras_error_en_una_tarea(capsys):
     assert "[ERROR]" in capsys.readouterr().out
 
 
+def test_procesar_lista_omite_tarea_manual_con_nombre_no_conforme(capsys):
+    """Regresion (CASAGRANDE SA / MATRIZ, contenedora 'Finanzas' -> subtarea
+    'RR.HH.'): una subtarea creada manualmente en ClickUp, ajena al sistema de
+    auditoria, no sigue el formato 'Tarea {cod}: {nombre} - {periodo}' -- antes
+    de este fix, parse_task_name reventaba con ValueError y (via el
+    try/except de run()) tiraba abajo el archivado de TODA la sucursal, mes
+    tras mes, por esta unica tarea ajena."""
+    client = _mock_client_con_tareas([
+        {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_manual",
+         "status": {"type": "open"}, "due_date": "1750000000000"},
+    ])
+    client.get_all_tasks.return_value.append({"id": "cont_manual", "name": "Finanzas", "parent": None})
+    registros = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF, dry_run=False)
+    client.update_task_status.assert_not_called()
+    assert registros == []
+    assert "[WARN]" in capsys.readouterr().out
+
+
 def _excel_tasks():
     return [
         {"empresa": "APOLO IMPORT SA", "cod": 61, "sucursal": "CDE", "frecuencia": "Diario"},
