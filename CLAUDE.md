@@ -324,6 +324,14 @@ El Excel se cargó (commit `8c38a3c`) con datos reales de 13 empresas nuevas ade
 
 **Decisión sobre el orden cron vs. `create_tasks.py`:** se agregaron las 13 empresas a `renovar_diario.yml` el mismo 2026-07-31, antes de correr la carga inicial manual — a propósito, sabiendo la consecuencia: el cron del 01/08 (3:13 AM) va a crear folder/lista/campos/contenedora/primer periodo de las 13 vía `renovar_tareas.py` (idempotente, get-or-create), pero **sin compartir la List con los responsables** (`_share_list_with_responsables` solo existe en `create_tasks.py`, no en `renovar_tareas.py:main()`) — por lo tanto esas subtareas van a quedar con `assignees: []` en silencio (mismo comportamiento que el guest sin acceso, documentado arriba en "Permisos de auditores guest"). Se decidió aceptar esto en vez de esperar a correr `create_tasks.py` primero, porque el fix ya es rutina conocida: correr `reasignar_auditor.py --excel ci_clickup.xlsx` el 01/08 después del cron — detecta el assignee vacío contra el Excel, reasigna, y comparte/marca `[ACCIÓN MANUAL]` la List de cada sucursal. No hace falta correr `create_tasks.py` para estas 13 empresas si este flujo se sigue.
 
+### Rename de sucursal NEOMARKET SA: MATRIZ → BOX MATRIZ y alta de LJ MATRIZ (2026-08-03)
+
+El Excel renombró la sucursal `MATRIZ` de NEOMARKET SA a `BOX MATRIZ` (mismos códigos 2, 65, 91 más 3 nuevos: 161, 92, 59) y agregó `LJ MATRIZ` como sucursal nueva (cod 92, 59), siguiendo el mismo patrón que las demás sucursales `LJ ...` ya existentes.
+
+Ningún script tiene nombres de sucursal hardcodeados — todo se resuelve desde la columna `SUCURSAL` del Excel. El único problema real fue del lado de ClickUp: no existe ningún mecanismo para renombrar una List vía API v2 (`DELETE`/`PUT /list/{id}/field/{fid}` son los únicos "sin equivalente" documentados más arriba; renombrar la List en sí sí es soportado, solo no había ningún wrapper para hacerlo). Se agregó `ClickUpClient.update_list_name(list_id, name)` (`clickup_api.py`, análogo a `update_list_statuses`) y se usó una sola vez, vía script ad hoc no versionado, para renombrar la List `MATRIZ` existente a `BOX MATRIZ` preservando el mismo `list_id` y todo su historial de auditoría (checklists, evidencia, comentarios de las tareas 2, 65 y 91) — la alternativa de dejar que `create_tasks.py` creara una `BOX MATRIZ` vacía habría partido ese historial en dos Lists para siempre.
+
+Los códigos de tarea nuevos (161, 92, 59 en BOX MATRIZ; 92, 59 en LJ MATRIZ) se crearon con `--desde 2026-08-03` (mismo día de la migración) para no arrastrar backfill histórico desde enero — mismo criterio que la carga inicial de las 13 empresas nuevas. `update_list_name` queda disponible en `clickup_api.py` como precedente reutilizable para cualquier futuro rename de sucursal.
+
 ### Secrets requeridos en GitHub (Settings → Secrets → Actions)
 
 | Secret | Valor |
