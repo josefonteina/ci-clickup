@@ -231,6 +231,9 @@ class ClickUpClient:
     def update_list_statuses(self, list_id: str) -> None:
         self._put(f"/list/{list_id}", {"statuses": STATUSES, "override_statuses": True})
 
+    def update_list_name(self, list_id: str, name: str) -> None:
+        self._put(f"/list/{list_id}", {"name": name})
+
     def update_task_status(self, task_id: str, status: str) -> None:
         self._put(f"/task/{task_id}", {"status": status})
 

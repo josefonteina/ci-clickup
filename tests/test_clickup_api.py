@@ -490,3 +490,14 @@ def test_statuses_has_exactly_one_closed_type():
     from clickup_api import STATUSES
     closed = [s for s in STATUSES if s["type"] == "closed"]
     assert len(closed) == 1
+
+
+def test_update_list_name_sends_put_with_name(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as mock_req:
+        client.update_list_name("list_xyz", "BOX MATRIZ")
+    method = mock_req.call_args_list[0][0][0]
+    url = mock_req.call_args_list[0][0][1]
+    payload = mock_req.call_args_list[0][1]["json"]
+    assert method == "PUT"
+    assert url == f"{BASE}/list/list_xyz"
+    assert payload == {"name": "BOX MATRIZ"}
