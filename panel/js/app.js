@@ -109,8 +109,33 @@ function mostrarUltimaActualizacion(generatedAt) {
   el.innerHTML = `<span class="punto-estado punto-${estado}"></span> Última actualización: hace ${minutos} min`;
 }
 
-function descargarReporteCsv() {
-  descargarCsv(nombreArchivoReporte(), instanciasACsv(state.snapshot.instances));
+const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function descargarReporteCsv() {
+  const boton = document.getElementById("btn-descargar-csv");
+  const textoEl = boton.querySelector(".btn-descarga-texto");
+  const textoOriginal = textoEl.textContent;
+  const inicio = performance.now();
+
+  boton.disabled = true;
+  boton.setAttribute("aria-busy", "true");
+  boton.classList.add("btn-descarga--cargando");
+  textoEl.textContent = "Generando…";
+  await esperar(0); // cede el hilo para pintar el estado de carga antes de generar el CSV (bloqueante)
+
+  try {
+    descargarCsv(nombreArchivoReporte(), instanciasACsv(state.snapshot.instances));
+  } finally {
+    await esperar(Math.max(0, 450 - (performance.now() - inicio))); // duracion minima para que el spinner sea perceptible aunque la generacion sea instantanea
+    boton.classList.remove("btn-descarga--cargando");
+    boton.classList.add("btn-descarga--listo");
+    boton.removeAttribute("aria-busy");
+    textoEl.textContent = "Listo";
+    await esperar(1200);
+    boton.classList.remove("btn-descarga--listo");
+    textoEl.textContent = textoOriginal;
+    boton.disabled = false;
+  }
 }
 
 function instanciasFiltradas() {
