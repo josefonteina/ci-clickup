@@ -169,6 +169,7 @@ export function atrasoAgregadoPorEstado(instances, now = new Date()) {
   return {
     vencidas: resumir(conAtraso.filter((i) => !isCumplida(i))),
     cumplidasTarde: resumir(conAtraso.filter(isCumplida)),
+    cumplidasATiempo: { cantidad: instances.filter((i) => isCumplida(i) && diasAtraso(i, now) === null).length },
   };
 }
 

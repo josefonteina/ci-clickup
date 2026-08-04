@@ -373,6 +373,7 @@ test("atrasoAgregadoPorEstado: separa vencidas abiertas de cumplidas tarde", () 
   assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
     vencidas: { cantidad: 1, promedioDias: 6 },
     cumplidasTarde: { cantidad: 1, promedioDias: 1 },
+    cumplidasATiempo: { cantidad: 0 },
   });
 });
 
@@ -385,6 +386,7 @@ test("atrasoAgregadoPorEstado: promedia cada grupo de forma independiente", () =
   assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
     vencidas: { cantidad: 2, promedioDias: 7 },
     cumplidasTarde: { cantidad: 1, promedioDias: 1 },
+    cumplidasATiempo: { cantidad: 0 },
   });
 });
 
@@ -395,10 +397,11 @@ test("atrasoAgregadoPorEstado: un grupo vacio da promedioDias null sin afectar a
   assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
     vencidas: { cantidad: 1, promedioDias: 6 },
     cumplidasTarde: { cantidad: 0, promedioDias: null },
+    cumplidasATiempo: { cantidad: 0 },
   });
 });
 
-test("atrasoAgregadoPorEstado: instancias sin atraso no cuentan en ningun grupo", () => {
+test("atrasoAgregadoPorEstado: instancias sin atraso: la cerrada antes de vencer cuenta en cumplidasATiempo, la que aun no vence no cuenta en ningun grupo", () => {
   const instances = [
     { due_date: "2026-07-20T00:00:00Z", date_closed: null, status_type: "open" },                      // aun no vence
     { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-05T00:00:00Z", status_type: "closed" },  // cerrada antes del vencimiento
@@ -406,7 +409,20 @@ test("atrasoAgregadoPorEstado: instancias sin atraso no cuentan en ningun grupo"
   assert.deepEqual(atrasoAgregadoPorEstado(instances, NOW), {
     vencidas: { cantidad: 0, promedioDias: null },
     cumplidasTarde: { cantidad: 0, promedioDias: null },
+    cumplidasATiempo: { cantidad: 1 },
   });
+});
+
+test("atrasoAgregadoPorEstado: los tres grupos suman el total de instancias resueltas", () => {
+  const instances = [
+    { due_date: "2026-07-10T00:00:00Z", date_closed: null, status_type: "open" },                     // vencida abierta
+    { due_date: "2026-07-14T00:00:00Z", date_closed: "2026-07-15T00:00:00Z", status_type: "closed" },  // cumplida tarde
+    { due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-05T00:00:00Z", status_type: "closed" },  // cumplida a tiempo
+    { due_date: "2026-07-20T00:00:00Z", date_closed: null, status_type: "open" },                      // aun no vence, no cuenta
+  ];
+  const resultado = atrasoAgregadoPorEstado(instances, NOW);
+  const totalContado = resultado.vencidas.cantidad + resultado.cumplidasTarde.cantidad + resultado.cumplidasATiempo.cantidad;
+  assert.equal(totalContado, 3);
 });
 
 test("agruparYCalcularAtraso: agrupa el atraso por el campo dado", () => {
