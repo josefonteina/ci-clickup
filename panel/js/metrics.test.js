@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -542,4 +542,27 @@ test("periodosDeSucursal: instancias sin start_date quedan al final del orden", 
   ];
   const result = periodosDeSucursal(instances, 1, "CDE", "MATRIZ", NOW);
   assert.deepEqual(result.map((p) => p.periodo), ["2026-07-15", "sin-fecha"]);
+});
+
+test("sucursalesDeEmpresa: 'todas' devuelve todas las sucursales de todas las empresas, ordenadas y sin duplicados", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "CDE" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX ABASTO" },
+    { empresa: "APOLO IMPORT SA", sucursal: "CDE" },
+  ];
+  assert.deepEqual(sucursalesDeEmpresa(instances, "todas"), ["BOX ABASTO", "CDE"]);
+});
+
+test("sucursalesDeEmpresa: una empresa puntual solo devuelve sus propias sucursales", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "CDE" },
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX ABASTO" },
+  ];
+  assert.deepEqual(sucursalesDeEmpresa(instances, "APOLO IMPORT SA"), ["CDE", "MATRIZ"]);
+});
+
+test("sucursalesDeEmpresa: empresa sin instancias devuelve lista vacia", () => {
+  const instances = [{ empresa: "APOLO IMPORT SA", sucursal: "CDE" }];
+  assert.deepEqual(sucursalesDeEmpresa(instances, "NEOMARKET SA"), []);
 });

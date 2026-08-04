@@ -1,7 +1,7 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -81,7 +81,6 @@ async function cargarSnapshot() {
 
 function poblarFiltros(instances) {
   const empresaSelect = document.getElementById("filtro-empresa");
-  const sucursalSelect = document.getElementById("filtro-sucursal");
   const empresas = [...new Set(instances.map((i) => i.empresa))].sort();
   for (const e of empresas) {
     const opt = document.createElement("option");
@@ -89,8 +88,13 @@ function poblarFiltros(instances) {
     opt.textContent = e;
     empresaSelect.appendChild(opt);
   }
-  const sucursales = [...new Set(instances.map((i) => i.sucursal))].sort();
-  for (const s of sucursales) {
+  poblarSucursales(instances, "todas");
+}
+
+function poblarSucursales(instances, empresa) {
+  const sucursalSelect = document.getElementById("filtro-sucursal");
+  for (const opt of [...sucursalSelect.options].slice(1)) opt.remove();
+  for (const s of sucursalesDeEmpresa(instances, empresa)) {
     const opt = document.createElement("option");
     opt.value = s;
     opt.textContent = s;
@@ -177,6 +181,12 @@ function activarTab(tab) {
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
+    poblarSucursales(state.snapshot.instances, state.empresa);
+    const sucursalSelect = document.getElementById("filtro-sucursal");
+    if (![...sucursalSelect.options].some((o) => o.value === state.sucursal)) {
+      state.sucursal = "todas";
+    }
+    sucursalSelect.value = state.sucursal;
     rerender();
   });
   document.getElementById("filtro-sucursal").addEventListener("change", (e) => {

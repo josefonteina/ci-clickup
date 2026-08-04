@@ -213,6 +213,11 @@ export function tendenciaMensual(instances, now = new Date()) {
   });
 }
 
+export function sucursalesDeEmpresa(instances, empresa) {
+  const relevantes = empresa === "todas" ? instances : instances.filter((i) => i.empresa === empresa);
+  return [...new Set(relevantes.map((i) => i.sucursal))].sort();
+}
+
 export function estadoPeriodo(instance, now = new Date()) {
   const atraso = diasAtraso(instance, now);
   if (isCumplida(instance)) {
