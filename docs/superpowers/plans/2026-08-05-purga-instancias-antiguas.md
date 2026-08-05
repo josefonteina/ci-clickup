@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Borrar de ClickUp las tareas ya resueltas (`EJECUTADO` o `NO EJECUTADO`) con más de 60 días desde su período, guardando antes el detalle completo en Upstash, para que el Panel de Control siga mostrando exactamente los mismos datos sin depender de que la tarea siga existiendo en ClickUp.
+**Goal:** Borrar de ClickUp las tareas `NO EJECUTADO` con más de 60 días desde su período, guardando antes el detalle completo en Upstash, para que el Panel de Control siga mostrando exactamente los mismos datos sin depender de que la tarea siga existiendo en ClickUp. `EJECUTADO` queda fuera de esta purga (riesgo de perder adjuntos/imágenes que `instance_to_dict` no captura).
 
 **Architecture:** Un script nuevo (`purgar_instancias_antiguas.py`) recorre el Space de ClickUp igual que `archivar_no_ejecutadas.py`, detecta subtareas resueltas y vencidas hace 60+ días, persiste su detalle completo (reusando `instance_to_dict` de `generar_snapshot_panel.py`) en una clave nueva de Upstash **antes** de borrarlas de ClickUp, y agrupa la persistencia por sucursal para acotar el riesgo de una escritura fallida. `generar_snapshot_panel.py` se modifica para mezclar esas instancias archivadas con las que siguen vivas en ClickUp antes de calcular el snapshot — `metrics.js`/`render.js` no cambian porque el shape es idéntico.
 
@@ -32,7 +32,7 @@
   - `PARAGUAY_TZ: timezone` — `timezone(timedelta(hours=-3))`
   - `FRECUENCIAS_PURGABLES: set[str]` — `{"Diario", "Semanal", "Quincenal", "Mensual"}`
   - `COD_EXCLUIDOS: set[int]` — `{2, 10, 29, 159, 69}`
-  - `ESTADOS_PURGABLES: set[str]` — `{"ejecutado", "no ejecutado"}`
+  - `ESTADOS_PURGABLES: set[str]` — `{"no ejecutado"}`
   - `UMBRAL_DIAS: int` — `60`
   - `cutoff_actual(ahora: datetime = None) -> datetime`
   - `es_purgable(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool`
@@ -53,7 +53,7 @@ from purgar_instancias_antiguas import (
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
 
-def _task(status="ejecutado", due_date="1780000000000"):
+def _task(status="no ejecutado", due_date="1780000000000"):
     return {"status": {"status": status}, "due_date": due_date}
 
 
@@ -65,8 +65,8 @@ def test_cod_excluidos_incluye_los_cinco_codigos():
     assert COD_EXCLUIDOS == {2, 10, 29, 159, 69}
 
 
-def test_estados_purgables_incluye_ejecutado_y_no_ejecutado():
-    assert ESTADOS_PURGABLES == {"ejecutado", "no ejecutado"}
+def test_estados_purgables_incluye_solo_no_ejecutado():
+    assert ESTADOS_PURGABLES == {"no ejecutado"}
 
 
 def test_umbral_dias_es_60():
@@ -84,12 +84,16 @@ def test_cutoff_actual_usa_ahora_real_si_no_se_pasa_argumento():
     assert resultado.tzinfo is not None
 
 
-def test_es_purgable_true_para_status_ejecutado_frecuencia_purgable_y_vencida():
-    assert es_purgable(_task(status="ejecutado"), "Diario", cod=61, cutoff=CUTOFF) is True
-
-
-def test_es_purgable_true_para_status_no_ejecutado():
+def test_es_purgable_true_para_status_no_ejecutado_frecuencia_purgable_y_vencida():
     assert es_purgable(_task(status="no ejecutado"), "Mensual", cod=61, cutoff=CUTOFF) is True
+
+
+def test_es_purgable_false_para_status_ejecutado():
+    """EJECUTADO se excluye a proposito (2026-08-05): instance_to_dict no
+    captura adjuntos/imagenes, y las tareas EJECUTADO suelen tenerlos
+    cargados por el auditor -- borrarlas de ClickUp los perderia para
+    siempre. NO EJECUTADO no arriesga esto porque nunca se ejecuto."""
+    assert es_purgable(_task(status="ejecutado"), "Diario", cod=61, cutoff=CUTOFF) is False
 
 
 def test_es_purgable_false_para_status_pendiente():
@@ -138,10 +142,12 @@ Create `purgar_instancias_antiguas.py`:
 ```python
 # -*- coding: utf-8 -*-
 """
-Purga de ClickUp las tareas ya resueltas (EJECUTADO o NO EJECUTADO) con mas
-de 60 dias desde su periodo, guardando antes el detalle completo en Upstash
+Purga de ClickUp las tareas NO EJECUTADO con mas de 60 dias desde su
+periodo, guardando antes el detalle completo en Upstash
 (panel:instancias_archivadas) para que el Panel de Control siga mostrando
-los mismos datos sin depender de que la tarea siga en ClickUp. Corre
+los mismos datos sin depender de que la tarea siga en ClickUp. EJECUTADO
+queda fuera a proposito: instance_to_dict no captura adjuntos/imagenes, y
+las tareas EJECUTADO suelen tenerlos cargados por el auditor. Corre
 mensualmente el dia 5 via GitHub Actions (ver
 .github/workflows/purgar_instancias_antiguas.yml).
 
@@ -160,7 +166,7 @@ FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 # legitimamente mucho despues de vencidas, nunca se purgan sin importar la
 # antiguedad. Agregar aca cualquier otro cod que necesite la misma excepcion.
 COD_EXCLUIDOS = {2, 10, 29, 159, 69}
-ESTADOS_PURGABLES = {"ejecutado", "no ejecutado"}
+ESTADOS_PURGABLES = {"no ejecutado"}
 UMBRAL_DIAS = 60
 
 
@@ -171,8 +177,9 @@ def cutoff_actual(ahora: datetime = None) -> datetime:
 
 def es_purgable(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool:
     """True si la tarea debe purgarse: frecuencia purgable, cod no
-    exceptuado, status resuelto (ejecutado o no ejecutado), y su due_date es
-    anterior al corte (60 dias atras)."""
+    exceptuado, status NO EJECUTADO (EJECUTADO se excluye a proposito, ver
+    docstring del modulo), y su due_date es anterior al corte (60 dias
+    atras)."""
     if frecuencia not in FRECUENCIAS_PURGABLES:
         return False
     if cod in COD_EXCLUIDOS:
@@ -251,7 +258,7 @@ def _mock_client_con_tareas(tareas):
 def test_procesar_lista_detecta_candidata_nueva_y_arma_registro_completo():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -271,7 +278,7 @@ def test_procesar_lista_detecta_candidata_nueva_y_arma_registro_completo():
 def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     clave = ("APOLO IMPORT SA", "CDE", 61, "2026-07-15")
@@ -286,7 +293,7 @@ def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
 def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidatas(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -302,7 +309,7 @@ def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidata
 def test_procesar_lista_omite_frecuencia_no_purgable():
     client = _mock_client_con_tareas([
         {"id": "sub_3", "name": "Tarea 80: Revision presupuesto - 2do Trimestre 2026",
-         "parent": "cont_3", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_3", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1750000000000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -313,7 +320,7 @@ def test_procesar_lista_omite_frecuencia_no_purgable():
 def test_procesar_lista_omite_cod_excluido():
     client = _mock_client_con_tareas([
         {"id": "sub_2", "name": "Tarea 2: Conciliacion Banco - Junio 2026",
-         "parent": "cont_2", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_2", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1750000000000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -335,7 +342,7 @@ def test_procesar_lista_omite_status_pendiente():
 def test_procesar_lista_omite_due_date_posterior_al_corte():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-08-16",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1786838400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -346,7 +353,7 @@ def test_procesar_lista_omite_due_date_posterior_al_corte():
 def test_procesar_lista_omite_tarea_con_nombre_no_conforme(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_manual",
-         "status": {"status": "ejecutado", "type": "closed"}, "due_date": "1750000000000"},
+         "status": {"status": "no ejecutado", "type": "done"}, "due_date": "1750000000000"},
     ])
     client.get_all_tasks.return_value.append({"id": "cont_manual", "name": "Finanzas", "parent": None})
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -358,16 +365,16 @@ def test_procesar_lista_omite_tarea_con_nombre_no_conforme(capsys):
 def test_procesar_lista_continua_tras_error_en_get_task_detail(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
         {"id": "sub_1b", "name": "Tarea 61: Verificacion cierres - 2026-07-16",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784170800000"},
     ])
     client.get_task_detail.side_effect = [
         Exception("500 boom"),
         {"id": "sub_1b", "name": "Tarea 61: Verificacion cierres - 2026-07-16",
-         "status": {"status": "ejecutado", "type": "closed"}, "due_date": "1784170800000",
+         "status": {"status": "no ejecutado", "type": "done"}, "due_date": "1784170800000",
          "custom_fields": [], "assignees": [], "checklists": []},
     ]
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -608,7 +615,7 @@ def _mock_client_dos_empresas():
         [{"id": "l1", "name": "CDE"}] if folder_id == "f1" else [{"id": "l2", "name": "MATRIZ"}]
     )
     tarea_viva = {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-                  "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+                  "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
                   "due_date": "1784084400000"}
     client.get_all_tasks.return_value = [
         {"id": "cont_1", "name": "Tarea 61: Verificacion cierres", "parent": None},
@@ -1196,15 +1203,16 @@ Expected: todos los tests pasan, sin regresiones (el conteo total sube en ~40 re
 Agregar una sección nueva `## Purga de instancias antiguas`, después de la sección existente `## Archivado de tareas no ejecutadas` (buscar el texto `Spec completo de ambos cambios:` al final de esa sección e insertar después):
 
 ```markdown
-## Purga de instancias antiguas (EJECUTADO + NO EJECUTADO)
+## Purga de instancias antiguas (NO EJECUTADO)
 
-Además de la etapa anterior (vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp), `purgar_instancias_antiguas.py` corre mensualmente (día 5, `.github/workflows/purgar_instancias_antiguas.yml`) y **borra de ClickUp** cualquier subtarea ya resuelta (`EJECUTADO` o `NO EJECUTADO`) cuyo `due_date` tenga más de 60 días — guardando antes el detalle completo (mismo shape que `instance_to_dict`) en la clave Upstash `panel:instancias_archivadas`.
+Además de la etapa anterior (vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp), `purgar_instancias_antiguas.py` corre mensualmente (día 5, `.github/workflows/purgar_instancias_antiguas.yml`) y **borra de ClickUp** cualquier subtarea `NO EJECUTADO` cuyo `due_date` tenga más de 60 días — guardando antes el detalle completo (mismo shape que `instance_to_dict`) en la clave Upstash `panel:instancias_archivadas`. `EJECUTADO` queda fuera a propósito: `instance_to_dict` no captura adjuntos/imágenes, y las tareas `EJECUTADO` suelen tener fotos/evidencia adjunta cargadas por el auditor que se perderían para siempre si se borraran — `NO EJECUTADO` no arriesga esto porque nunca se ejecutó.
 
 - **Alcance:** mismas 4 frecuencias que la etapa anterior (Diario/Semanal/Quincenal/Mensual). `COD_EXCLUIDOS = {2, 10, 29, 159, 69}` — pueden cerrarse legítimamente mucho después de vencidas, nunca se purgan.
 - **Umbral:** 60 días corridos desde `due_date` (aproximación de "2 meses", sin agregar la dependencia `dateutil` solo para este cálculo).
 - **Persistir antes de borrar, por sucursal:** a diferencia de `archivar_no_ejecutadas.py` (que persiste al final de toda la corrida, aceptable porque cambiar de status no es destructivo), acá `delete_task` es irreversible — el registro completo tiene que estar confirmado en Upstash antes de borrar. Si la escritura a Upstash falla para una sucursal, no se borra nada de esa sucursal.
 - **Deduplicación por clave natural** `(empresa, sucursal, cod, periodo)`: si una corrida anterior ya persistió el registro pero falló al borrar la tarea de ClickUp, la siguiente corrida no lo vuelve a persistir, solo reintenta el borrado.
-- **`panel:instancias_archivadas` es distinta de `panel:historico_no_ejecutadas`:** la primera tiene el detalle completo de cualquier tarea resuelta ya borrada de ClickUp y alimenta todas las pestañas del panel (Resumen/Desglose/Anomalías/Histórico); la segunda sigue siendo el log liviano de *cuándo* se archivó cada `NO EJECUTADO` (sin relación con este cambio), y alimenta solo la pestaña Histórico.
+- **`panel:instancias_archivadas` es distinta de `panel:historico_no_ejecutadas`:** la primera tiene el detalle completo de cualquier tarea `NO EJECUTADO` ya borrada de ClickUp y alimenta todas las pestañas del panel (Resumen/Desglose/Anomalías/Histórico); la segunda sigue siendo el log liviano de *cuándo* se archivó cada `NO EJECUTADO` (sin relación con este cambio), y alimenta solo la pestaña Histórico.
+- **`EJECUTADO` sigue acumulándose sin límite en ClickUp** — riesgo de volumen/desorden aceptado a propósito por el riesgo de pérdida de adjuntos; revisar si en el futuro se justifica capturar adjuntos en `instance_to_dict` para poder incluirlo en la purga.
 - **El panel mezcla vivas + archivadas de forma transparente:** `generar_snapshot_panel.py:generate()` combina `fetch_instances` (lo que sigue en ClickUp) con `cargar_instancias_archivadas` (lo que ya se borró), vía `merge_instancias` (la instancia viva gana en caso de conflicto de clave). Como el shape es idéntico al de una instancia viva, `metrics.js`/`render.js` no necesitan saber de dónde vino cada una — el panel muestra exactamente los mismos datos antes y después de que ClickUp pierda la tarea.
 - Uso manual: `python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --dry-run` (recomendado correr así primero la primera vez, para dimensionar el volumen del backlog acumulado antes de habilitar el cron).
 
