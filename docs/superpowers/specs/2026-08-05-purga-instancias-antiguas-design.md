@@ -1,4 +1,4 @@
-# Purga de instancias antiguas (EJECUTADO + NO EJECUTADO) con archivo completo — Diseño
+# Purga de instancias antiguas (NO EJECUTADO) con archivo completo — Diseño
 
 Fecha: 2026-08-05
 Alcance: `purgar_instancias_antiguas.py` (nuevo), `.github/workflows/purgar_instancias_antiguas.yml` (nuevo), `generar_snapshot_panel.py`, `CLAUDE.md`. No requiere cambios en `clickup_api.py` (reusa `get_task_detail`/`delete_task`/`get_all_tasks` ya existentes) ni en `panel/js/*` (el merge produce instancias con la misma forma que hoy, `metrics.js`/`render.js` no necesitan saber de dónde vino cada una).
@@ -10,11 +10,13 @@ Las tareas `NO EJECUTADO` (archivadas por `archivar_no_ejecutadas.py`, ver `docs
 1. **Desorden visual en ClickUp:** intentamos resolverlo con un filtro de status en la Vista CI, pero ClickUp tiene una limitación real con subtareas anidadas (el filtro solo evalúa la tarea contenedora, que nunca cambia de status, así que las subtareas de abajo quedan visibles sin importar su propio status). No hay forma de resolver esto solo con configuración de ClickUp.
 2. **Carga creciente sobre los scripts:** ya documentado en `CLAUDE.md` como riesgo aceptado a propósito ("Decisiones de alcance tomadas conscientemente") — `fetch_instances` vuelve a pedir el detalle de todas las instancias del año en cada corrida, y el volumen dentro de un año solo crece.
 
-En vez de seguir peleando con las limitaciones de ClickUp, se decide **borrar del todo** las tareas ya resueltas (de cualquiera de los dos status) una vez que pasó suficiente tiempo desde su período, guardando antes el detalle completo en Upstash. El panel debe seguir mostrando exactamente los mismos datos que hoy — la diferencia queda del lado de ClickUp, no del lado del dashboard.
+En vez de seguir peleando con las limitaciones de ClickUp, se decide **borrar del todo** las tareas vencidas hace tiempo, guardando antes el detalle completo en Upstash. El panel debe seguir mostrando exactamente los mismos datos que hoy — la diferencia queda del lado de ClickUp, no del lado del dashboard.
+
+**Decisión (2026-08-05, durante la implementación): alcance acotado a `NO EJECUTADO` únicamente.** El diseño original incluía también `EJECUTADO`, pero `instance_to_dict` (la función que arma el registro a persistir) no captura adjuntos/imágenes de la tarea — solo checklist, comentario, resultado, responsable y fechas. Las tareas `EJECUTADO` suelen tener fotos/evidencia adjunta cargadas por el auditor; borrarlas de ClickUp las perdería para siempre, algo que `NO EJECUTADO` no arriesga porque, al no haberse ejecutado nunca, normalmente no tiene adjuntos cargados. `EJECUTADO` queda fuera de esta purga — sigue acumulándose en ClickUp sin límite, mismo riesgo ya documentado y aceptado en el punto 2 de arriba, ahora sin mitigación para ese status. Si en el futuro se quiere purgar `EJECUTADO` también, `instance_to_dict` tendría que capturar y persistir los adjuntos primero (fuera de alcance de este cambio).
 
 ## Decisiones de diseño (resumen)
 
-- **Dos etapas de vida independientes.** `archivar_no_ejecutadas.py` no cambia (etapa 1: tarea vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp). Este diseño agrega la etapa 2, un script nuevo que borra de ClickUp cualquier tarea ya resuelta (`EJECUTADO` o `NO EJECUTADO`) una vez pasado el umbral de antigüedad.
+- **Dos etapas de vida independientes.** `archivar_no_ejecutadas.py` no cambia (etapa 1: tarea vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp). Este diseño agrega la etapa 2, un script nuevo que borra de ClickUp cualquier tarea `NO EJECUTADO` una vez pasado el umbral de antigüedad. `EJECUTADO` queda fuera de esta purga — ver la decisión de alcance en "Contexto" arriba (riesgo de pérdida de adjuntos/imágenes).
 - **Alcance de frecuencias:** las mismas 4 que ya archiva la etapa 1 — Diario, Semanal, Quincenal, Mensual.
 - **Exclusión por código:** `COD_EXCLUIDOS = {2, 10, 29, 159, 69}` — las cinco pueden cerrarse legítimamente mucho después de vencidas (mismo motivo que ya documenta la Tarea 2 en la etapa 1), así que nunca se purgan sin importar la antigüedad.
 - **Umbral de antigüedad:** `due_date` de la instancia con más de ~2 meses (60 días corridos, ventana móvil — no atada a límites de mes calendario). Se usa `timedelta(days=60)` en vez de una librería de fechas relativas (`dateutil`) para no agregar una dependencia nueva solo para esto; 60 días es una aproximación aceptable para un umbral de mantenimiento, no necesita ser exacto al día calendario.
@@ -29,7 +31,11 @@ En vez de seguir peleando con las limitaciones de ClickUp, se decide **borrar de
 ```python
 FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 COD_EXCLUIDOS = {2, 10, 29, 159, 69}
-ESTADOS_PURGABLES = {"ejecutado", "no ejecutado"}  # ClickUp normaliza el nombre a minusculas
+ESTADOS_PURGABLES = {"no ejecutado"}  # ClickUp normaliza el nombre a minusculas. Solo NO EJECUTADO
+                                       # -- EJECUTADO se excluye a proposito: instance_to_dict no
+                                       # captura adjuntos/imagenes, y las tareas EJECUTADO suelen
+                                       # tenerlos cargados por el auditor (NO EJECUTADO no, porque
+                                       # nunca se ejecuto). Ver decision de alcance en "Contexto".
 UMBRAL_DIAS = 60
 ```
 
@@ -132,7 +138,8 @@ Las vivas ganan en caso de conflicto por la misma clave natural — no debería 
 
 ## Riesgos y fuera de alcance
 
-- **Primera corrida con backlog acumulado:** el umbral de 60 días probablemente encuentra de entrada meses de tareas `EJECUTADO`/`NO EJECUTADO` ya vencidas hace tiempo, sobre todo en empresas con historial largo. Correr primero con `--dry-run` para dimensionar el volumen antes de habilitar el cron mensual, mismo criterio que se usó para `archivar_no_ejecutadas.py`.
+- **Primera corrida con backlog acumulado:** el umbral de 60 días probablemente encuentra de entrada meses de tareas `NO EJECUTADO` ya vencidas hace tiempo, sobre todo en empresas con historial largo. Correr primero con `--dry-run` para dimensionar el volumen antes de habilitar el cron mensual, mismo criterio que se usó para `archivar_no_ejecutadas.py`.
+- **`EJECUTADO` sigue acumulándose sin límite en ClickUp** — el riesgo de volumen/desorden que motivó este diseño (ver "Contexto") queda sin mitigar para ese status. Aceptado a propósito por el riesgo de pérdida de adjuntos/imágenes; revisar si en el futuro se justifica capturar adjuntos en `instance_to_dict` para poder incluirlo.
 - **`COD_EXCLUIDOS` es global, no por empresa** — mismo riesgo aceptado ya documentado para la etapa 1: si dos empresas reusaran alguno de estos códigos para tareas de naturaleza distinta, se excluiría de más en la que no corresponde. No se implementa por empresa por YAGNI.
 - **`panel:instancias_archivadas` crece indefinidamente, sin compactar** — mismo criterio ya aceptado para `panel:historico_no_ejecutadas` y `panel:snapshot`: aceptable al volumen esperado, revisar si se vuelve pesado a largo plazo.
 - **Umbral aproximado (60 días, no 2 meses calendario exactos)** — aceptado a propósito para no agregar una dependencia nueva (`dateutil`) solo para este cálculo.
