@@ -822,3 +822,21 @@ def test_cargar_instancias_archivadas_devuelve_lista_vacia_si_no_hay_clave():
     with patch("generar_snapshot_panel._upstash_get", return_value=None):
         resultado = generar_snapshot_panel.cargar_instancias_archivadas(2026, "https://x.upstash.io", "tok123")
     assert resultado == []
+
+
+def test_merge_instancias_combina_vivas_y_archivadas_sin_solapar():
+    vivas = [{"empresa": "A", "sucursal": "CDE", "cod": 1, "periodo": "2026-07-15"}]
+    archivadas = [{"empresa": "A", "sucursal": "CDE", "cod": 2, "periodo": "2026-05-01"}]
+    resultado = generar_snapshot_panel.merge_instancias(vivas, archivadas)
+    assert resultado == vivas + archivadas
+
+
+def test_merge_instancias_prefiere_la_viva_si_hay_conflicto_de_clave():
+    viva = {"empresa": "A", "sucursal": "CDE", "cod": 1, "periodo": "2026-07-15", "status": "ejecutado"}
+    archivada_duplicada = {"empresa": "A", "sucursal": "CDE", "cod": 1, "periodo": "2026-07-15", "status": "obsoleto"}
+    resultado = generar_snapshot_panel.merge_instancias([viva], [archivada_duplicada])
+    assert resultado == [viva]
+
+
+def test_merge_instancias_con_listas_vacias():
+    assert generar_snapshot_panel.merge_instancias([], []) == []

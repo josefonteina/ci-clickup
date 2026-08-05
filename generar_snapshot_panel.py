@@ -73,6 +73,20 @@ def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str
     return [a for a in archivadas if _año_de_instancia(a) == año]
 
 
+def merge_instancias(vivas: list, archivadas: list) -> list:
+    """Combina instancias vivas (siguen en ClickUp) con archivadas (ya
+    borradas de ClickUp, solo en Upstash), deduplicando por clave natural
+    (empresa, sucursal, cod, periodo). La viva gana en caso de conflicto --
+    no deberia pasar en la practica (una vez borrada de ClickUp una tarea no
+    puede reaparecer en fetch_instances), pero es una guarda barata contra
+    cualquier inconsistencia de timing entre corridas."""
+    vistas = {(i["empresa"], i["sucursal"], i["cod"], i["periodo"]) for i in vivas}
+    return vivas + [
+        a for a in archivadas
+        if (a["empresa"], a["sucursal"], a["cod"], a["periodo"]) not in vistas
+    ]
+
+
 def _evidencia_a_numero(evidencia: str | None):
     """Convierte el string ya normalizado por parse_checklist_item (coma como
     separador decimal, ej. "27,52") a int si es un entero, o float si tiene
