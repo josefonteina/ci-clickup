@@ -56,6 +56,23 @@ def _is_current_year(task: dict, año: int) -> bool:
     return dt.year == año
 
 
+def _año_de_instancia(registro: dict) -> int | None:
+    """Extrae el año de start_date (ISO string) de un registro ya archivado
+    -- a diferencia de _is_current_year, que lee start_date epoch-ms de la
+    respuesta cruda de ClickUp, un registro archivado ya no tiene ese objeto
+    crudo disponible."""
+    start = registro.get("start_date")
+    if not start:
+        return None
+    return datetime.fromisoformat(start).year
+
+
+def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str) -> list:
+    raw = _upstash_get("panel:instancias_archivadas", upstash_url, upstash_token)
+    archivadas = json.loads(raw) if raw else []
+    return [a for a in archivadas if _año_de_instancia(a) == año]
+
+
 def _evidencia_a_numero(evidencia: str | None):
     """Convierte el string ya normalizado por parse_checklist_item (coma como
     separador decimal, ej. "27,52") a int si es un entero, o float si tiene
