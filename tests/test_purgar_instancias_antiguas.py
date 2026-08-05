@@ -236,3 +236,51 @@ def test_procesar_lista_continua_tras_error_en_get_task_detail(capsys):
     assert len(candidatas) == 1
     assert candidatas[0]["registro"]["periodo"] == "2026-07-16"
     assert "[ERROR]" in capsys.readouterr().out
+
+
+import json
+from unittest.mock import patch
+from purgar_instancias_antiguas import _leer_archivo, _escribir_archivo
+
+
+def test_leer_archivo_devuelve_lista_vacia_si_no_hay_clave_previa(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {"result": None}
+        mock_get.return_value.raise_for_status = lambda: None
+        resultado = _leer_archivo()
+    assert resultado == []
+
+
+def test_leer_archivo_devuelve_lista_existente(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {"result": json.dumps([{"cod": 61}])}
+        mock_get.return_value.raise_for_status = lambda: None
+        resultado = _leer_archivo()
+    assert resultado == [{"cod": 61}]
+
+
+def test_leer_archivo_usa_la_clave_instancias_archivadas(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {"result": None}
+        mock_get.return_value.raise_for_status = lambda: None
+        _leer_archivo()
+    url = mock_get.call_args.args[0]
+    assert "panel:instancias_archivadas" in url
+
+
+def test_escribir_archivo_hace_post_con_la_lista_completa(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.post") as mock_post:
+        mock_post.return_value.raise_for_status = lambda: None
+        _escribir_archivo([{"cod": 61}, {"cod": 62}])
+    body = json.loads(mock_post.call_args.kwargs["data"])
+    assert body == [{"cod": 61}, {"cod": 62}]
+    url = mock_post.call_args.args[0]
+    assert "panel:instancias_archivadas" in url

@@ -13,6 +13,9 @@ Uso:
   python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 """
 
+import os
+import json
+import requests
 from datetime import datetime, timezone, timedelta
 
 from exportar_tareas import parse_task_name, resolve_excel_def, build_excel_lookup
@@ -100,3 +103,25 @@ def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_look
         candidatas.append({"task_id": task_ref["id"], "registro": registro})
 
     return candidatas
+
+
+def _leer_archivo() -> list:
+    upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
+    upstash_token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
+    headers = {"Authorization": f"Bearer {upstash_token}"}
+    r = requests.get(f"{upstash_url}/get/panel:instancias_archivadas", headers=headers)
+    r.raise_for_status()
+    raw = r.json().get("result")
+    return json.loads(raw) if raw else []
+
+
+def _escribir_archivo(archivo: list) -> None:
+    upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
+    upstash_token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
+    headers = {"Authorization": f"Bearer {upstash_token}"}
+    r = requests.post(
+        f"{upstash_url}/set/panel:instancias_archivadas",
+        headers=headers,
+        data=json.dumps(archivo).encode("utf-8"),
+    )
+    r.raise_for_status()
