@@ -15,10 +15,12 @@ exportar_tareas.py                     → exporta a CSV todas las tareas de tod
 reasignar_auditor.py                   → sincroniza el auditor responsable de tareas abiertas contra ci_clickup.xlsx
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
 archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
+purgar_instancias_antiguas.py          → purga mensual de tareas NO EJECUTADO con 60+ días, persistiendo su detalle en Upstash antes de borrarlas
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
 .github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py todos los días a las 3:13 AM Paraguay
 .github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 3 horas (6am-8pm Paraguay)
 .github/workflows/archivar_no_ejecutadas.yml → GitHub Actions: corre archivar_no_ejecutadas.py el día 5 de cada mes
+.github/workflows/purgar_instancias_antiguas.yml → GitHub Actions: corre purgar_instancias_antiguas.py el día 5 de cada mes
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
 ```
@@ -72,6 +74,13 @@ python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA" --s
 python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --dry-run
 python archivar_no_ejecutadas.py --excel ci_clickup.xlsx
 python archivar_no_ejecutadas.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
+
+# Purgar (borrar de ClickUp) tareas NO EJECUTADO con 60+ días desde su período,
+# persistiendo antes su detalle completo en Upstash -- correr siempre --dry-run
+# primero para dimensionar el volumen antes de habilitar el cron
+python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --dry-run
+python purgar_instancias_antiguas.py --excel ci_clickup.xlsx
+python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 
 # Tests
 python -m pytest tests/ -v
@@ -369,7 +378,7 @@ Spec completo: `docs/superpowers/specs/2026-08-03-neomarket-box-matriz-lj-matriz
 | `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
 
-`panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba. `archivar_no_ejecutadas.yml` también reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y necesita esos mismos dos secrets de Upstash (escribe el histórico en `panel:historico_no_ejecutadas`, ver sección "Archivado de tareas no ejecutadas" abajo).
+`panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba. `archivar_no_ejecutadas.yml` y `purgar_instancias_antiguas.yml` también reusan `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y necesitan esos mismos dos secrets de Upstash (el primero escribe el histórico en `panel:historico_no_ejecutadas`, ver sección "Archivado de tareas no ejecutadas" abajo; el segundo escribe el detalle archivado en `panel:instancias_archivadas`, ver sección "Purga de instancias antiguas" arriba).
 
 ### Task Scheduler local (respaldo, no es el principal)
 

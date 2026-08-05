@@ -852,6 +852,42 @@ def test_merge_instancias_con_listas_vacias():
     assert generar_snapshot_panel.merge_instancias([], []) == []
 
 
+def test_registro_de_instance_to_dict_sobrevive_el_lado_lector_completo():
+    """Seam test (Fix 4): prueba que el shape que instance_to_dict() produce --
+    el mismo que purgar_instancias_antiguas.py's procesar_lista() persiste en
+    panel:instancias_archivadas -- efectivamente sobrevive intacto al pasar por
+    el lado lector completo: cargar_instancias_archivadas() (via _año_de_instancia,
+    que hace datetime.fromisoformat sobre el start_date que produce
+    _epoch_ms_to_iso) y merge_instancias(). No depende de purgar_instancias_antiguas.py."""
+    tarea_cruda = {
+        "id": "86e23vp5v",
+        "name": "Tarea 61: Verificacion cierres - 2026-05-01",
+        "status": {"status": "no ejecutado", "type": "done"},
+        "start_date": "1777593600000",   # 2026-05-01T00:00:00+00:00
+        "due_date": "1777680000000",     # 2026-05-02T00:00:00+00:00
+        "date_closed": None,
+        "custom_fields": [],
+        "checklists": [],
+    }
+    excel_lookup = {("APOLO IMPORT SA", 61, "CDE", ""): {"frecuencia": "Diario"}}
+    registro = instance_to_dict(tarea_cruda, "APOLO IMPORT SA", "CDE", "", excel_lookup)
+    registro["archivado_en"] = "2026-08-05T00:00:00+00:00"
+    registro["schema"] = generar_snapshot_panel.CACHE_SCHEMA
+
+    with patch("generar_snapshot_panel._upstash_get", return_value=json.dumps([registro])):
+        archivadas_2026 = generar_snapshot_panel.cargar_instancias_archivadas(
+            2026, "https://x.upstash.io", "tok123")
+    assert archivadas_2026 == [registro]
+
+    with patch("generar_snapshot_panel._upstash_get", return_value=json.dumps([registro])):
+        archivadas_2025 = generar_snapshot_panel.cargar_instancias_archivadas(
+            2025, "https://x.upstash.io", "tok123")
+    assert archivadas_2025 == []
+
+    merged = generar_snapshot_panel.merge_instancias([], archivadas_2026)
+    assert merged == [registro]
+
+
 def test_generate_mezcla_instancias_archivadas_con_las_vivas(monkeypatch):
     monkeypatch.setenv("CLICKUP_API_KEY", "key")
     monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")

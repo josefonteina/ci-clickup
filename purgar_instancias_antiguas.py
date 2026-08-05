@@ -18,12 +18,13 @@ import os
 import json
 import requests
 import sys
+import time
 import argparse
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 
 from exportar_tareas import parse_task_name, resolve_excel_def, build_excel_lookup
-from generar_snapshot_panel import instance_to_dict
+from generar_snapshot_panel import instance_to_dict, CACHE_SCHEMA, INSTANCIAS_ARCHIVADAS_KEY
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import CLICKUP_SPACE_NAME
@@ -39,6 +40,7 @@ FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 COD_EXCLUIDOS = {2, 10, 29, 159, 69}
 ESTADOS_PURGABLES = {"no ejecutado"}
 UMBRAL_DIAS = 60
+UPSTASH_TIMEOUT = 30
 
 
 def cutoff_actual(ahora: datetime = None) -> datetime:
@@ -95,6 +97,7 @@ def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_look
 
         if dry_run:
             print(f"  [DRY-RUN] Purgaria: {empresa} / {sucursal} / Tarea {cod}: {nombre} - {periodo}")
+            candidatas.append({"task_id": task_ref["id"], "registro": None})
             continue
 
         clave = clave_natural(empresa, sucursal, cod, periodo)
@@ -106,6 +109,7 @@ def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_look
             detail = client.get_task_detail(task_ref["id"])
             registro = instance_to_dict(detail, empresa, sucursal, container_name, excel_lookup)
             registro["archivado_en"] = datetime.now(timezone.utc).isoformat()
+            registro["schema"] = CACHE_SCHEMA
         except Exception as e:
             print(f"    [ERROR] {empresa} / {sucursal} / Tarea {cod}: {nombre} - {periodo}: {e}")
             continue
@@ -118,7 +122,17 @@ def _leer_archivo() -> list:
     upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
     upstash_token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
     headers = {"Authorization": f"Bearer {upstash_token}"}
-    r = requests.get(f"{upstash_url}/get/panel:instancias_archivadas", headers=headers)
+    for attempt in range(3):
+        try:
+            r = requests.get(
+                f"{upstash_url}/get/{INSTANCIAS_ARCHIVADAS_KEY}",
+                headers=headers, timeout=UPSTASH_TIMEOUT,
+            )
+            break
+        except requests.exceptions.Timeout:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
     r.raise_for_status()
     raw = r.json().get("result")
     return json.loads(raw) if raw else []
@@ -128,17 +142,25 @@ def _escribir_archivo(archivo: list) -> None:
     upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
     upstash_token = os.environ["UPSTASH_REDIS_REST_TOKEN"]
     headers = {"Authorization": f"Bearer {upstash_token}"}
-    r = requests.post(
-        f"{upstash_url}/set/panel:instancias_archivadas",
-        headers=headers,
-        data=json.dumps(archivo).encode("utf-8"),
-    )
+    for attempt in range(3):
+        try:
+            r = requests.post(
+                f"{upstash_url}/set/{INSTANCIAS_ARCHIVADAS_KEY}",
+                headers=headers,
+                data=json.dumps(archivo).encode("utf-8"),
+                timeout=UPSTASH_TIMEOUT,
+            )
+            break
+        except requests.exceptions.Timeout:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
     r.raise_for_status()
 
 
 def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) -> None:
     """Recorre todas las empresas/sucursales del Space Control Interno,
-    purga las instancias resueltas vencidas hace 60+ dias (persistiendo su
+    purga las instancias NO EJECUTADO vencidas hace 60+ dias (persistiendo su
     detalle completo en Upstash antes de borrarlas de ClickUp) y termina con
     sys.exit(1) si alguna sucursal falló, tras procesar todo lo que pudo."""
     api_key = os.environ["CLICKUP_API_KEY"]
@@ -183,7 +205,10 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
                 sucursales_fallidas.append(f"{empresa} / {sucursal}")
                 continue
 
-            if dry_run or not candidatas:
+            if not candidatas:
+                continue
+            if dry_run:
+                total_purgadas += len(candidatas)
                 continue
 
             nuevos = [c for c in candidatas if c["registro"] is not None]
@@ -207,7 +232,10 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
                 except Exception as e:
                     print(f"    [ERROR] No se pudo borrar la tarea {c['task_id']} de {empresa} / {sucursal}: {e}")
 
-    print(f"\nListo. {total_purgadas} tarea(s) purgada(s) en total.")
+    if dry_run:
+        print(f"\nListo. {total_purgadas} tarea(s) se purgarían en total (dry-run, no se aplicó nada).")
+    else:
+        print(f"\nListo. {total_purgadas} tarea(s) purgada(s) en total.")
     if sucursales_fallidas:
         print(f"[WARN] {len(sucursales_fallidas)} sucursal(es) fallaron: {', '.join(sucursales_fallidas)}")
         sys.exit(1)
@@ -215,7 +243,7 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Purgar instancias antiguas resueltas")
+    parser = argparse.ArgumentParser(description="Purgar instancias antiguas NO EJECUTADO")
     parser.add_argument("--excel", required=True)
     parser.add_argument("--empresa", nargs="+", default=None)
     parser.add_argument("--dry-run", action="store_true", dest="dry_run")

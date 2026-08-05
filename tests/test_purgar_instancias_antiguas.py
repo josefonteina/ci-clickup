@@ -1,4 +1,6 @@
 from datetime import datetime, timezone, timedelta
+import pytest
+import requests
 import purgar_instancias_antiguas
 from purgar_instancias_antiguas import (
     cutoff_actual, es_purgable, clave_natural,
@@ -130,6 +132,7 @@ def test_procesar_lista_detecta_candidata_nueva_y_arma_registro_completo():
     assert registro["cod"] == 61
     assert registro["periodo"] == "2026-07-15"
     assert "archivado_en" in registro
+    assert registro["schema"] == purgar_instancias_antiguas.CACHE_SCHEMA
     client.get_task_detail.assert_called_once_with("sub_1")
 
 
@@ -148,7 +151,7 @@ def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
     client.get_task_detail.assert_not_called()
 
 
-def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidatas(capsys):
+def test_procesar_lista_dry_run_no_llama_get_task_detail_pero_devuelve_candidatas_para_contar(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
          "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
@@ -156,7 +159,8 @@ def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidata
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
                                  claves_archivadas=set(), dry_run=True)
-    assert candidatas == []
+    assert len(candidatas) == 1
+    assert candidatas[0]["registro"] is None
     client.get_task_detail.assert_not_called()
     salida = capsys.readouterr().out
     assert "[DRY-RUN]" in salida
@@ -290,6 +294,81 @@ def test_escribir_archivo_hace_post_con_la_lista_completa(monkeypatch):
     assert "panel:instancias_archivadas" in url
 
 
+def test_leer_archivo_pasa_timeout_a_requests_get(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {"result": None}
+        mock_get.return_value.raise_for_status = lambda: None
+        _leer_archivo()
+    assert mock_get.call_args.kwargs["timeout"] == purgar_instancias_antiguas.UPSTASH_TIMEOUT
+
+
+def test_escribir_archivo_pasa_timeout_a_requests_post(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.post") as mock_post:
+        mock_post.return_value.raise_for_status = lambda: None
+        _escribir_archivo([{"cod": 61}])
+    assert mock_post.call_args.kwargs["timeout"] == purgar_instancias_antiguas.UPSTASH_TIMEOUT
+
+
+def test_leer_archivo_reintenta_en_timeout_y_tiene_exito(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    monkeypatch.setattr("purgar_instancias_antiguas.time.sleep", lambda s: None)
+    exito = MagicMock()
+    exito.json.return_value = {"result": json.dumps([{"cod": 61}])}
+    exito.raise_for_status = lambda: None
+    with patch("purgar_instancias_antiguas.requests.get",
+               side_effect=[requests.exceptions.Timeout("Read timed out."), exito]) as mock_get:
+        resultado = _leer_archivo()
+    assert resultado == [{"cod": 61}]
+    assert mock_get.call_count == 2
+
+
+def test_leer_archivo_relanza_timeout_tras_agotar_reintentos(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    monkeypatch.setattr("purgar_instancias_antiguas.time.sleep", lambda s: None)
+    with patch("purgar_instancias_antiguas.requests.get",
+               side_effect=requests.exceptions.Timeout("Read timed out.")) as mock_get:
+        with pytest.raises(requests.exceptions.Timeout):
+            _leer_archivo()
+    assert mock_get.call_count == 3
+
+
+def test_escribir_archivo_reintenta_en_timeout_y_tiene_exito(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    monkeypatch.setattr("purgar_instancias_antiguas.time.sleep", lambda s: None)
+    exito = MagicMock()
+    exito.raise_for_status = lambda: None
+    with patch("purgar_instancias_antiguas.requests.post",
+               side_effect=[requests.exceptions.Timeout("Read timed out."), exito]) as mock_post:
+        _escribir_archivo([{"cod": 61}])
+    assert mock_post.call_count == 2
+
+
+def test_escribir_archivo_relanza_timeout_tras_agotar_reintentos(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    monkeypatch.setattr("purgar_instancias_antiguas.time.sleep", lambda s: None)
+    with patch("purgar_instancias_antiguas.requests.post",
+               side_effect=requests.exceptions.Timeout("Read timed out.")) as mock_post:
+        with pytest.raises(requests.exceptions.Timeout):
+            _escribir_archivo([{"cod": 61}])
+    assert mock_post.call_count == 3
+
+
+def test_instancias_archivadas_key_es_compartida_entre_ambos_scripts():
+    """Fix 4: la clave Upstash se importa desde generar_snapshot_panel, no se
+    redefine como un literal separado -- un typo en un solo lugar quedaria
+    detectado por esta identidad, no dos strings iguales por casualidad."""
+    import generar_snapshot_panel
+    assert purgar_instancias_antiguas.INSTANCIAS_ARCHIVADAS_KEY is generar_snapshot_panel.INSTANCIAS_ARCHIVADAS_KEY
+
+
 from purgar_instancias_antiguas import run
 
 
@@ -408,6 +487,23 @@ def test_run_dry_run_no_llama_upstash_ni_delete_task(monkeypatch):
     mock_leer.assert_not_called()
     mock_escribir.assert_not_called()
     mock_client.delete_task.assert_not_called()
+
+
+def test_run_dry_run_reporta_el_conteo_real_de_candidatas(monkeypatch, capsys):
+    """Fix 1: dry-run ya no reporta siempre 0 -- cuenta las candidatas detectadas
+    por procesar_lista (sin persistir ni borrar nada)."""
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo") as mock_leer, \
+         patch("purgar_instancias_antiguas._escribir_archivo") as mock_escribir:
+        run("dummy.xlsx", dry_run=True)
+    salida = capsys.readouterr().out
+    assert "se purgarían" in salida
+    assert "0 tarea(s) se purgarían" not in salida
 
 
 def test_run_filtra_por_empresa(monkeypatch):

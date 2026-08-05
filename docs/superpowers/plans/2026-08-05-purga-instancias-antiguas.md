@@ -4,7 +4,7 @@
 
 **Goal:** Borrar de ClickUp las tareas `NO EJECUTADO` con más de 60 días desde su período, guardando antes el detalle completo en Upstash, para que el Panel de Control siga mostrando exactamente los mismos datos sin depender de que la tarea siga existiendo en ClickUp. `EJECUTADO` queda fuera de esta purga (riesgo de perder adjuntos/imágenes que `instance_to_dict` no captura).
 
-**Architecture:** Un script nuevo (`purgar_instancias_antiguas.py`) recorre el Space de ClickUp igual que `archivar_no_ejecutadas.py`, detecta subtareas resueltas y vencidas hace 60+ días, persiste su detalle completo (reusando `instance_to_dict` de `generar_snapshot_panel.py`) en una clave nueva de Upstash **antes** de borrarlas de ClickUp, y agrupa la persistencia por sucursal para acotar el riesgo de una escritura fallida. `generar_snapshot_panel.py` se modifica para mezclar esas instancias archivadas con las que siguen vivas en ClickUp antes de calcular el snapshot — `metrics.js`/`render.js` no cambian porque el shape es idéntico.
+**Architecture:** Un script nuevo (`purgar_instancias_antiguas.py`) recorre el Space de ClickUp igual que `archivar_no_ejecutadas.py`, detecta subtareas NO EJECUTADO y vencidas hace 60+ días, persiste su detalle completo (reusando `instance_to_dict` de `generar_snapshot_panel.py`) en una clave nueva de Upstash **antes** de borrarlas de ClickUp, y agrupa la persistencia por sucursal para acotar el riesgo de una escritura fallida. `generar_snapshot_panel.py` se modifica para mezclar esas instancias archivadas con las que siguen vivas en ClickUp antes de calcular el snapshot — `metrics.js`/`render.js` no cambian porque el shape es idéntico.
 
 **Tech Stack:** Python 3.11, `requests` (Upstash REST API), `pytest` + `unittest.mock`, GitHub Actions.
 
@@ -791,7 +791,7 @@ Y las funciones:
 ```python
 def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) -> None:
     """Recorre todas las empresas/sucursales del Space Control Interno,
-    purga las instancias resueltas vencidas hace 60+ dias (persistiendo su
+    purga las instancias NO EJECUTADO vencidas hace 60+ dias (persistiendo su
     detalle completo en Upstash antes de borrarlas de ClickUp) y termina con
     sys.exit(1) si alguna sucursal falló, tras procesar todo lo que pudo."""
     api_key = os.environ["CLICKUP_API_KEY"]
@@ -868,7 +868,7 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Purgar instancias antiguas resueltas")
+    parser = argparse.ArgumentParser(description="Purgar instancias antiguas NO EJECUTADO")
     parser.add_argument("--excel", required=True)
     parser.add_argument("--empresa", nargs="+", default=None)
     parser.add_argument("--dry-run", action="store_true", dest="dry_run")

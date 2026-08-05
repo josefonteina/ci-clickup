@@ -36,7 +36,19 @@ FAILURE_THRESHOLD = 0.5
 # cerrada sin cambios en ClickUp seguiria sirviendo indefinidamente el dict
 # viejo desde el cache, sin el campo nuevo, hasta que alguien edite esa tarea
 # puntual en ClickUp.
+# purgar_instancias_antiguas.py tambien estampa este mismo CACHE_SCHEMA en
+# cada registro que persiste en panel:instancias_archivadas -- a diferencia
+# del cache, un registro archivado nunca se puede refetchear ni re-derivar
+# (la tarea de ClickUp que lo origino ya fue borrada), asi que un desajuste
+# de schema ahi no se resuelve solo en la proxima corrida: requeriria una
+# migracion manual del dato ya persistido.
 CACHE_SCHEMA = 1
+
+# Clave Upstash donde purgar_instancias_antiguas.py persiste el detalle
+# completo de las instancias NO EJECUTADO ya borradas de ClickUp. Compartida
+# entre ambos scripts via import (no un literal repetido) para que un typo
+# en uno de los dos no divida en silencio quien escribe de quien lee.
+INSTANCIAS_ARCHIVADAS_KEY = "panel:instancias_archivadas"
 
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
@@ -68,7 +80,7 @@ def _año_de_instancia(registro: dict) -> int | None:
 
 
 def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str) -> list:
-    raw = _upstash_get("panel:instancias_archivadas", upstash_url, upstash_token)
+    raw = _upstash_get(INSTANCIAS_ARCHIVADAS_KEY, upstash_url, upstash_token)
     archivadas = json.loads(raw) if raw else []
     return [a for a in archivadas if _año_de_instancia(a) == año]
 
