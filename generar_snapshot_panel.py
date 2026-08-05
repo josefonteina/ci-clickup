@@ -319,7 +319,9 @@ def generate(excel_path: str, año: int = None) -> dict:
         # un shape antiguo para siempre en tareas cerradas sin cambios.
         cache = {}
 
-    instances = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache)
+    instances_vivas = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache)
+    instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
+    instances = merge_instancias(instances_vivas, instances_archivadas)
 
     historico_raw = _upstash_get("panel:historico_no_ejecutadas", upstash_url, upstash_token)
     historico = json.loads(historico_raw) if historico_raw else []

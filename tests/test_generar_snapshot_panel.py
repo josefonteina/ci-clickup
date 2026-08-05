@@ -689,9 +689,16 @@ def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch):
          "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
     ]
 
+    # Nota (Task 8): un cache real siempre viene de instance_to_dict(), que
+    # incluye empresa/sucursal/periodo -- se agregan aca para que la clave
+    # natural que usa merge_instancias() pueda resolverse sin KeyError,
+    # igual que con cualquier instancia real reusada del cache.
     cache_previo = {
         "schema": generar_snapshot_panel.CACHE_SCHEMA,
-        "entries": {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}},
+        "entries": {"sub_2026": {"date_updated": "1784090000000", "instance": {
+            "empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 12,
+            "periodo": "2026-07-15", "marca": "desde_cache",
+        }}},
     }
 
     def fake_upstash_get(key, url, token):
@@ -707,7 +714,10 @@ def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch):
         snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
     mock_client.get_task_detail.assert_not_called()
-    assert snapshot["instances"] == [{"cod": 12, "marca": "desde_cache"}]
+    assert snapshot["instances"] == [{
+        "empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 12,
+        "periodo": "2026-07-15", "marca": "desde_cache",
+    }]
 
 
 def test_generate_ignora_cache_con_schema_desactualizado(monkeypatch):
@@ -840,3 +850,33 @@ def test_merge_instancias_prefiere_la_viva_si_hay_conflicto_de_clave():
 
 def test_merge_instancias_con_listas_vacias():
     assert generar_snapshot_panel.merge_instancias([], []) == []
+
+
+def test_generate_mezcla_instancias_archivadas_con_las_vivas(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE",
+                     "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = []
+
+    archivada = {"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 61,
+                 "periodo": "2026-05-01", "start_date": "2026-05-01T03:00:00+00:00"}
+
+    def fake_upstash_get(key, url, token):
+        if key == "panel:instancias_archivadas":
+            return json.dumps([archivada])
+        return None
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
+         patch("generar_snapshot_panel._upstash_set"), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+
+    assert archivada in snapshot["instances"]
