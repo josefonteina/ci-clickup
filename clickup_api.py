@@ -33,13 +33,15 @@ class ClickUpClient:
         })
 
     def _request(self, method: str, path: str, json: dict = None) -> requests.Response:
-        """Reintenta con backoff ante 429 (respetando Retry-After si viene) o ante
-        un timeout de red/servidor — para cualquier verbo HTTP, no solo GET. Un
-        429 en un POST/PUT/DELETE es tan posible como en un GET bajo la misma
-        ráfaga de requests y antes crasheaba la corrida entera sin reintentar
-        (incidente 2026-07-29). Un timeout (sin status code, la conexión nunca
-        respondió) es el mismo tipo de falla transitoria y merece el mismo
-        reintento con backoff."""
+        """Reintenta con backoff ante 429 (respetando Retry-After si viene), ante
+        un 5xx (falla transitoria del lado del servidor de ClickUp, ej. el 500
+        real del 2026-08-05 en create_custom_field durante la corrida de
+        NEOMARKET SA) o ante un timeout de red/servidor — para cualquier verbo
+        HTTP, no solo GET. Cualquiera de estas fallas es tan posible en un
+        POST/PUT/DELETE como en un GET bajo la misma ráfaga de requests y antes
+        crasheaba la corrida entera sin reintentar (incidente 2026-07-29 para
+        429/timeout). Un 4xx que no sea 429 es un error real (dato/permiso
+        incorrecto), no transitorio, y debe propagarse sin reintento."""
         max_attempts = 6
         for attempt in range(max_attempts):
             try:
@@ -50,7 +52,7 @@ class ClickUpClient:
                     time.sleep(2 ** attempt)
                     continue
                 raise
-            if r.status_code == 429 and attempt < max_attempts - 1:
+            if (r.status_code == 429 or r.status_code >= 500) and attempt < max_attempts - 1:
                 retry_after = r.headers.get("Retry-After")
                 wait = float(retry_after) if retry_after else 2 ** attempt
                 time.sleep(wait)

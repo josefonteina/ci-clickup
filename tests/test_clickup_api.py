@@ -300,6 +300,65 @@ def test_delete_list_retries_on_429_then_succeeds(client, monkeypatch):
     assert len(mock_req.call_args_list) == 2
 
 
+def test_get_retries_on_500_then_succeeds(client, monkeypatch):
+    """Incidente real 2026-08-05: create_custom_field devolvio 500 Internal
+    Server Error (falla transitoria del lado de ClickUp) durante la corrida
+    de NEOMARKET SA (sucursal CD LUQUE) y no se reintento porque _request
+    solo cubria 429 y timeout, no 5xx generico."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    server_error = MagicMock()
+    server_error.status_code = 500
+    server_error.headers = {}
+    server_error.raise_for_status.side_effect = requests.exceptions.HTTPError("500")
+    success = mock_response({"folders": []})
+    with patch('requests.Session.request', side_effect=[server_error, success]) as mock_req:
+        result = client.get_folders("space_1")
+    assert result == []
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_get_raises_after_exhausting_retries_on_500(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    always_500 = MagicMock()
+    always_500.status_code = 500
+    always_500.headers = {}
+    always_500.raise_for_status.side_effect = requests.exceptions.HTTPError("500")
+    with patch('requests.Session.request', return_value=always_500) as mock_req:
+        with pytest.raises(requests.exceptions.HTTPError):
+            client.get_folders("space_1")
+    assert len(mock_req.call_args_list) == 6
+
+
+def test_post_retries_on_503_then_succeeds(client, monkeypatch):
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    unavailable = MagicMock()
+    unavailable.status_code = 503
+    unavailable.headers = {}
+    unavailable.raise_for_status.side_effect = requests.exceptions.HTTPError("503")
+    success = mock_response({"id": "task_123"})
+    with patch('requests.Session.request', side_effect=[unavailable, success]) as mock_req:
+        task_id = client.create_task(
+            list_id="list_xyz", name="X", assignee_ids=[],
+            start_ms=1767225600000, due_ms=None, private=True, custom_fields=[],
+        )
+    assert task_id == "task_123"
+    assert len(mock_req.call_args_list) == 2
+
+
+def test_get_does_not_retry_on_404(client, monkeypatch):
+    """4xx que no sea 429 sigue siendo un error real (no transitorio) y debe
+    propagarse en el primer intento, sin retry."""
+    monkeypatch.setattr('clickup_api.time.sleep', lambda s: None)
+    not_found = MagicMock()
+    not_found.status_code = 404
+    not_found.headers = {}
+    not_found.raise_for_status.side_effect = requests.exceptions.HTTPError("404")
+    with patch('requests.Session.request', return_value=not_found) as mock_req:
+        with pytest.raises(requests.exceptions.HTTPError):
+            client.get_folders("space_1")
+    assert len(mock_req.call_args_list) == 1
+
+
 def test_request_passes_timeout_to_session(client):
     with patch('requests.Session.request', return_value=mock_response({"folders": []})) as mock_req:
         client.get_folders("space_1")

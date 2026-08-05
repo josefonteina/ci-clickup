@@ -209,6 +209,12 @@ Durante la prueba de carga multiempresa (`create_tasks.py --todas`) aparecieron 
 
 **Fix:** `_request` ahora pasa `timeout=REQUEST_TIMEOUT` (30s) a `session.request(...)` y atrapa `requests.exceptions.Timeout` con el mismo backoff exponencial que ya usaba el 429 (hasta 6 intentos). Reintentar es seguro porque todos los pasos de creación (`get_or_create_folder`, `create_list`, `create_custom_field`, `create_dropdown_field`) ya son get-or-create por nombre — un reintento nunca duplica lo que ya se llegó a crear antes del timeout.
 
+### Cuarta vez (2026-08-05): `500 Internal Server Error` genérico, tampoco cubierto
+
+La corrida diaria de NEOMARKET SA falló en la sucursal `CD LUQUE` con `500 Server Error: Internal Server Error` al crear un custom field (`POST /list/{id}/field`) — un error transitorio del lado de los servidores de ClickUp, no de nuestros datos. Mismo patrón que los dos incidentes anteriores: `_request` solo reintentaba ante `429` y ante `Timeout`; un `5xx` genérico caía directo a `r.raise_for_status()` en el primer intento, sin ningún retry.
+
+**Fix:** la condición de retry en `_request` pasó de `r.status_code == 429` a `r.status_code == 429 or r.status_code >= 500` — mismo backoff (`Retry-After` si viene, si no exponencial), mismos 6 intentos. Un `4xx` que no sea `429` sigue sin reintentarse (es un error real de datos/permisos, no transitorio). Seguro por la misma razón que el fix de timeout: todas las creaciones son get-or-create por nombre.
+
 ## Reporte gerencial (`exportar_tareas.py`)
 
 Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → Tarea) y genera un único CSV (`reporte_ci_{fecha}.csv`, `utf-8-sig`) con una fila por tarea/período de todas las empresas juntas (columna `Empresa` para distinguir). Es de solo lectura — no modifica nada en ClickUp.
