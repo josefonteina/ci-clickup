@@ -8,7 +8,7 @@ from purgar_instancias_antiguas import (
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
 
-def _task(status="ejecutado", due_date="1780000000000"):
+def _task(status="no ejecutado", due_date="1780000000000"):
     return {"status": {"status": status}, "due_date": due_date}
 
 
@@ -20,8 +20,8 @@ def test_cod_excluidos_incluye_los_cinco_codigos():
     assert COD_EXCLUIDOS == {2, 10, 29, 159, 69}
 
 
-def test_estados_purgables_incluye_ejecutado_y_no_ejecutado():
-    assert ESTADOS_PURGABLES == {"ejecutado", "no ejecutado"}
+def test_estados_purgables_incluye_solo_no_ejecutado():
+    assert ESTADOS_PURGABLES == {"no ejecutado"}
 
 
 def test_umbral_dias_es_60():
@@ -39,12 +39,16 @@ def test_cutoff_actual_usa_ahora_real_si_no_se_pasa_argumento():
     assert resultado.tzinfo is not None
 
 
-def test_es_purgable_true_para_status_ejecutado_frecuencia_purgable_y_vencida():
-    assert es_purgable(_task(status="ejecutado"), "Diario", cod=61, cutoff=CUTOFF) is True
-
-
-def test_es_purgable_true_para_status_no_ejecutado():
+def test_es_purgable_true_para_status_no_ejecutado_frecuencia_purgable_y_vencida():
     assert es_purgable(_task(status="no ejecutado"), "Mensual", cod=61, cutoff=CUTOFF) is True
+
+
+def test_es_purgable_false_para_status_ejecutado():
+    """EJECUTADO se excluye a proposito (2026-08-05): instance_to_dict no
+    captura adjuntos/imagenes, y las tareas EJECUTADO suelen tenerlos
+    cargados por el auditor -- borrarlas de ClickUp los perderia para
+    siempre. NO EJECUTADO no arriesga esto porque nunca se ejecuto."""
+    assert es_purgable(_task(status="ejecutado"), "Diario", cod=61, cutoff=CUTOFF) is False
 
 
 def test_es_purgable_false_para_status_pendiente():
@@ -112,7 +116,7 @@ def _mock_client_con_tareas(tareas):
 def test_procesar_lista_detecta_candidata_nueva_y_arma_registro_completo():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -132,7 +136,7 @@ def test_procesar_lista_detecta_candidata_nueva_y_arma_registro_completo():
 def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     clave = ("APOLO IMPORT SA", "CDE", 61, "2026-07-15")
@@ -147,7 +151,7 @@ def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
 def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidatas(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -163,7 +167,7 @@ def test_procesar_lista_dry_run_no_llama_get_task_detail_y_no_devuelve_candidata
 def test_procesar_lista_omite_frecuencia_no_purgable():
     client = _mock_client_con_tareas([
         {"id": "sub_3", "name": "Tarea 80: Revision presupuesto - 2do Trimestre 2026",
-         "parent": "cont_3", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_3", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1750000000000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -174,7 +178,7 @@ def test_procesar_lista_omite_frecuencia_no_purgable():
 def test_procesar_lista_omite_cod_excluido():
     client = _mock_client_con_tareas([
         {"id": "sub_2", "name": "Tarea 2: Conciliacion Banco - Junio 2026",
-         "parent": "cont_2", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_2", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1750000000000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -196,7 +200,7 @@ def test_procesar_lista_omite_status_pendiente():
 def test_procesar_lista_omite_due_date_posterior_al_corte():
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-08-16",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1786838400000"},
     ])
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -207,7 +211,7 @@ def test_procesar_lista_omite_due_date_posterior_al_corte():
 def test_procesar_lista_omite_tarea_con_nombre_no_conforme(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_manual",
-         "status": {"status": "ejecutado", "type": "closed"}, "due_date": "1750000000000"},
+         "status": {"status": "no ejecutado", "type": "done"}, "due_date": "1750000000000"},
     ])
     client.get_all_tasks.return_value.append({"id": "cont_manual", "name": "Finanzas", "parent": None})
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -219,16 +223,16 @@ def test_procesar_lista_omite_tarea_con_nombre_no_conforme(capsys):
 def test_procesar_lista_continua_tras_error_en_get_task_detail(capsys):
     client = _mock_client_con_tareas([
         {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
         {"id": "sub_1b", "name": "Tarea 61: Verificacion cierres - 2026-07-16",
-         "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+         "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784170800000"},
     ])
     client.get_task_detail.side_effect = [
         Exception("500 boom"),
         {"id": "sub_1b", "name": "Tarea 61: Verificacion cierres - 2026-07-16",
-         "status": {"status": "ejecutado", "type": "closed"}, "due_date": "1784170800000",
+         "status": {"status": "no ejecutado", "type": "done"}, "due_date": "1784170800000",
          "custom_fields": [], "assignees": [], "checklists": []},
     ]
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
@@ -307,7 +311,7 @@ def _mock_client_dos_empresas():
         [{"id": "l1", "name": "CDE"}] if folder_id == "f1" else [{"id": "l2", "name": "MATRIZ"}]
     )
     tarea_viva = {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
-                  "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+                  "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
                   "due_date": "1784084400000"}
     client.get_all_tasks.return_value = [
         {"id": "cont_1", "name": "Tarea 61: Verificacion cierres", "parent": None},

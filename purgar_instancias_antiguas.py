@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Purga de ClickUp las tareas ya resueltas (EJECUTADO o NO EJECUTADO) con mas
-de 60 dias desde su periodo, guardando antes el detalle completo en Upstash
-(panel:instancias_archivadas) para que el Panel de Control siga mostrando
-los mismos datos sin depender de que la tarea siga en ClickUp. Corre
-mensualmente el dia 5 via GitHub Actions (ver
+Purga de ClickUp las tareas NO EJECUTADO con mas de 60 dias desde su periodo,
+guardando antes el detalle completo en Upstash (panel:instancias_archivadas)
+para que el Panel de Control siga mostrando los mismos datos sin depender de
+que la tarea siga en ClickUp. EJECUTADO queda fuera a proposito: instance_to_dict
+no captura adjuntos/imagenes, y las tareas EJECUTADO suelen tenerlos cargados
+por el auditor. Corre mensualmente el dia 5 via GitHub Actions (ver
 .github/workflows/purgar_instancias_antiguas.yml).
 
 Uso:
@@ -36,7 +37,7 @@ FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 # legitimamente mucho despues de vencidas, nunca se purgan sin importar la
 # antiguedad. Agregar aca cualquier otro cod que necesite la misma excepcion.
 COD_EXCLUIDOS = {2, 10, 29, 159, 69}
-ESTADOS_PURGABLES = {"ejecutado", "no ejecutado"}
+ESTADOS_PURGABLES = {"no ejecutado"}
 UMBRAL_DIAS = 60
 
 
@@ -47,8 +48,8 @@ def cutoff_actual(ahora: datetime = None) -> datetime:
 
 def es_purgable(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool:
     """True si la tarea debe purgarse: frecuencia purgable, cod no
-    exceptuado, status resuelto (ejecutado o no ejecutado), y su due_date es
-    anterior al corte (60 dias atras)."""
+    exceptuado, status NO EJECUTADO (EJECUTADO se excluye a proposito, ver
+    docstring del modulo), y su due_date es anterior al corte (60 dias atras)."""
     if frecuencia not in FRECUENCIAS_PURGABLES:
         return False
     if cod in COD_EXCLUIDOS:
