@@ -284,3 +284,174 @@ def test_escribir_archivo_hace_post_con_la_lista_completa(monkeypatch):
     assert body == [{"cod": 61}, {"cod": 62}]
     url = mock_post.call_args.args[0]
     assert "panel:instancias_archivadas" in url
+
+
+from purgar_instancias_antiguas import run
+
+
+def _excel_tasks():
+    return [
+        {"empresa": "APOLO IMPORT SA", "cod": 61, "sucursal": "CDE", "frecuencia": "Diario"},
+        {"empresa": "NEOMARKET SA", "cod": 61, "sucursal": "MATRIZ", "frecuencia": "Diario"},
+    ]
+
+
+def _mock_client_dos_empresas():
+    client = MagicMock()
+    client.get_space_by_name.return_value = "space_1"
+    client.get_folders.return_value = [
+        {"id": "f1", "name": "APOLO IMPORT SA"},
+        {"id": "f2", "name": "NEOMARKET SA"},
+    ]
+    client.get_lists.side_effect = lambda folder_id: (
+        [{"id": "l1", "name": "CDE"}] if folder_id == "f1" else [{"id": "l2", "name": "MATRIZ"}]
+    )
+    tarea_viva = {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
+                  "parent": "cont_1", "status": {"status": "ejecutado", "type": "closed"},
+                  "due_date": "1784084400000"}
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 61: Verificacion cierres", "parent": None},
+        tarea_viva,
+    ]
+    client.get_task_detail.side_effect = lambda tid: {
+        **tarea_viva, "custom_fields": [], "assignees": [], "checklists": [],
+    }
+    return client
+
+
+def test_run_procesa_todas_las_empresas_del_excel_por_defecto(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo") as mock_escribir:
+        run("dummy.xlsx")
+    assert mock_client.get_lists.call_count == 2
+    assert mock_client.delete_task.call_count == 2
+    assert mock_escribir.call_count == 2
+
+
+def test_run_persiste_antes_de_borrar(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    llamadas = []
+    mock_client.delete_task.side_effect = lambda tid: llamadas.append("borrar")
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=[_excel_tasks()[0]]), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo",
+               side_effect=lambda a: llamadas.append("escribir")):
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+    assert llamadas == ["escribir", "borrar"]
+
+
+def test_run_no_borra_si_falla_la_persistencia(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=[_excel_tasks()[0]]), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo", side_effect=Exception("upstash caido")):
+        try:
+            run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+            assert False, "debia salir con sys.exit(1)"
+        except SystemExit as e:
+            assert e.code == 1
+    mock_client.delete_task.assert_not_called()
+
+
+def test_run_reintenta_borrado_de_candidata_ya_archivada_sin_volver_a_escribir(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    archivo_previo = [{"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 61, "periodo": "2026-07-15"}]
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=[_excel_tasks()[0]]), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=archivo_previo), \
+         patch("purgar_instancias_antiguas._escribir_archivo") as mock_escribir:
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+    mock_escribir.assert_not_called()
+    mock_client.delete_task.assert_called_once_with("sub_1")
+    mock_client.get_task_detail.assert_not_called()
+
+
+def test_run_dry_run_no_llama_upstash_ni_delete_task(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo") as mock_leer, \
+         patch("purgar_instancias_antiguas._escribir_archivo") as mock_escribir:
+        run("dummy.xlsx", dry_run=True)
+    mock_leer.assert_not_called()
+    mock_escribir.assert_not_called()
+    mock_client.delete_task.assert_not_called()
+
+
+def test_run_filtra_por_empresa(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo"):
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT SA"])
+    mock_client.get_lists.assert_called_once_with("f1")
+
+
+def test_run_avisa_si_empresa_filtro_no_existe_en_excel(monkeypatch, capsys):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo"):
+        run("dummy.xlsx", empresas_filtro=["APOLO IMPORT S.A."])
+    salida = capsys.readouterr().out
+    assert "[WARN]" in salida
+    mock_client.get_lists.assert_not_called()
+
+
+def test_run_continua_tras_error_en_una_sucursal_y_sale_con_codigo_1(monkeypatch):
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    mock_client = _mock_client_dos_empresas()
+    mock_client.get_all_tasks.side_effect = [Exception("429 boom"), mock_client.get_all_tasks.return_value]
+    with patch("purgar_instancias_antiguas.parse_excel", return_value=_excel_tasks()), \
+         patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
+         patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \
+         patch("purgar_instancias_antiguas._leer_archivo", return_value=[]), \
+         patch("purgar_instancias_antiguas._escribir_archivo"):
+        try:
+            run("dummy.xlsx")
+            assert False, "debia salir con sys.exit(1)"
+        except SystemExit as e:
+            assert e.code == 1

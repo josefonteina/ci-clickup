@@ -16,10 +16,18 @@ Uso:
 import os
 import json
 import requests
+import sys
+import argparse
 from datetime import datetime, timezone, timedelta
+from dotenv import load_dotenv
 
 from exportar_tareas import parse_task_name, resolve_excel_def, build_excel_lookup
 from generar_snapshot_panel import instance_to_dict
+from excel_parser import parse_excel
+from clickup_api import ClickUpClient
+from renovar_tareas import CLICKUP_SPACE_NAME
+
+load_dotenv()
 
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
@@ -125,3 +133,94 @@ def _escribir_archivo(archivo: list) -> None:
         data=json.dumps(archivo).encode("utf-8"),
     )
     r.raise_for_status()
+
+
+def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) -> None:
+    """Recorre todas las empresas/sucursales del Space Control Interno,
+    purga las instancias resueltas vencidas hace 60+ dias (persistiendo su
+    detalle completo en Upstash antes de borrarlas de ClickUp) y termina con
+    sys.exit(1) si alguna sucursal falló, tras procesar todo lo que pudo."""
+    api_key = os.environ["CLICKUP_API_KEY"]
+    team_id = os.environ["CLICKUP_TEAM_ID"]
+    client = ClickUpClient(api_key)
+
+    all_tasks = parse_excel(excel_path)
+    excel_lookup = build_excel_lookup(all_tasks)
+    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
+    if empresas_filtro:
+        desconocidas = set(empresas_filtro) - empresas
+        if desconocidas:
+            print(f"[WARN] Empresa(s) no encontrada(s) en el Excel: {', '.join(sorted(desconocidas))}")
+        empresas = empresas & set(empresas_filtro)
+
+    cutoff = cutoff_actual()
+    print(f"\nPurgando instancias antiguas (corte: {cutoff.date()})...")
+    space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+
+    archivo = [] if dry_run else _leer_archivo()
+    claves_archivadas = {clave_natural(r["empresa"], r["sucursal"], r["cod"], r["periodo"]) for r in archivo}
+
+    total_purgadas = 0
+    sucursales_fallidas = []
+    for folder in client.get_folders(space_id):
+        if folder["name"] not in empresas:
+            continue
+        empresa = folder["name"]
+        try:
+            lists = client.get_lists(folder["id"])
+        except Exception as e:
+            print(f"  [ERROR] {empresa}: no se pudieron obtener las listas ({e}), se continúa con las demás empresas")
+            sucursales_fallidas.append(f"{empresa} (todas las sucursales)")
+            continue
+        for lst in lists:
+            sucursal = lst["name"]
+            try:
+                candidatas = procesar_lista(client, lst["id"], empresa, sucursal, excel_lookup,
+                                             cutoff, claves_archivadas, dry_run)
+            except Exception as e:
+                print(f"  [ERROR] {empresa} / {sucursal} falló, se continúa con las demás: {e}")
+                sucursales_fallidas.append(f"{empresa} / {sucursal}")
+                continue
+
+            if dry_run or not candidatas:
+                continue
+
+            nuevos = [c for c in candidatas if c["registro"] is not None]
+            if nuevos:
+                archivo_actualizado = archivo + [c["registro"] for c in nuevos]
+                try:
+                    _escribir_archivo(archivo_actualizado)
+                except Exception as e:
+                    print(f"  [ERROR] {empresa} / {sucursal}: no se pudo persistir el archivo, no se borra nada de esta sucursal: {e}")
+                    sucursales_fallidas.append(f"{empresa} / {sucursal}")
+                    continue
+                archivo = archivo_actualizado
+                for c in nuevos:
+                    r = c["registro"]
+                    claves_archivadas.add(clave_natural(r["empresa"], r["sucursal"], r["cod"], r["periodo"]))
+
+            for c in candidatas:
+                try:
+                    client.delete_task(c["task_id"])
+                    total_purgadas += 1
+                except Exception as e:
+                    print(f"    [ERROR] No se pudo borrar la tarea {c['task_id']} de {empresa} / {sucursal}: {e}")
+
+    print(f"\nListo. {total_purgadas} tarea(s) purgada(s) en total.")
+    if sucursales_fallidas:
+        print(f"[WARN] {len(sucursales_fallidas)} sucursal(es) fallaron: {', '.join(sucursales_fallidas)}")
+        sys.exit(1)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Purgar instancias antiguas resueltas")
+    parser.add_argument("--excel", required=True)
+    parser.add_argument("--empresa", nargs="+", default=None)
+    parser.add_argument("--dry-run", action="store_true", dest="dry_run")
+    args = parser.parse_args()
+    run(args.excel, empresas_filtro=args.empresa, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    main()
