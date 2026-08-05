@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Frecuencias incluidas: `Diario`, `Semanal`, `Quincenal`, `Mensual` (mismas que `archivar_no_ejecutadas.py`).
-- Códigos excluidos siempre: `{2, 10, 159, 69}` — pueden cerrarse legítimamente mucho después de vencidos.
+- Códigos excluidos siempre: `{2, 10, 29, 159, 69}` — pueden cerrarse legítimamente mucho después de vencidos.
 - Umbral de antigüedad: 60 días corridos desde `due_date` (aproximación de "2 meses", sin agregar la dependencia `dateutil`).
 - Nunca se tocan tareas contenedoras (`parent is None`).
 - Persistir en Upstash **siempre antes** de llamar `delete_task` — nunca al revés.
@@ -31,7 +31,7 @@
 - Produces:
   - `PARAGUAY_TZ: timezone` — `timezone(timedelta(hours=-3))`
   - `FRECUENCIAS_PURGABLES: set[str]` — `{"Diario", "Semanal", "Quincenal", "Mensual"}`
-  - `COD_EXCLUIDOS: set[int]` — `{2, 10, 159, 69}`
+  - `COD_EXCLUIDOS: set[int]` — `{2, 10, 29, 159, 69}`
   - `ESTADOS_PURGABLES: set[str]` — `{"ejecutado", "no ejecutado"}`
   - `UMBRAL_DIAS: int` — `60`
   - `cutoff_actual(ahora: datetime = None) -> datetime`
@@ -61,8 +61,8 @@ def test_frecuencias_purgables_no_incluye_baja_frecuencia_ni_bajo_demanda():
     assert FRECUENCIAS_PURGABLES == {"Diario", "Semanal", "Quincenal", "Mensual"}
 
 
-def test_cod_excluidos_incluye_los_cuatro_codigos():
-    assert COD_EXCLUIDOS == {2, 10, 159, 69}
+def test_cod_excluidos_incluye_los_cinco_codigos():
+    assert COD_EXCLUIDOS == {2, 10, 29, 159, 69}
 
 
 def test_estados_purgables_incluye_ejecutado_y_no_ejecutado():
@@ -109,7 +109,7 @@ def test_es_purgable_false_para_frecuencia_bajo_demanda():
 
 
 def test_es_purgable_false_para_cod_excluido():
-    for cod in (2, 10, 159, 69):
+    for cod in (2, 10, 29, 159, 69):
         assert es_purgable(_task(), "Mensual", cod=cod, cutoff=CUTOFF) is False
 
 
@@ -159,7 +159,7 @@ FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 # Mismo motivo que la Tarea 2 en archivar_no_ejecutadas.py: pueden cerrarse
 # legitimamente mucho despues de vencidas, nunca se purgan sin importar la
 # antiguedad. Agregar aca cualquier otro cod que necesite la misma excepcion.
-COD_EXCLUIDOS = {2, 10, 159, 69}
+COD_EXCLUIDOS = {2, 10, 29, 159, 69}
 ESTADOS_PURGABLES = {"ejecutado", "no ejecutado"}
 UMBRAL_DIAS = 60
 
@@ -1200,7 +1200,7 @@ Agregar una sección nueva `## Purga de instancias antiguas`, después de la sec
 
 Además de la etapa anterior (vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp), `purgar_instancias_antiguas.py` corre mensualmente (día 5, `.github/workflows/purgar_instancias_antiguas.yml`) y **borra de ClickUp** cualquier subtarea ya resuelta (`EJECUTADO` o `NO EJECUTADO`) cuyo `due_date` tenga más de 60 días — guardando antes el detalle completo (mismo shape que `instance_to_dict`) en la clave Upstash `panel:instancias_archivadas`.
 
-- **Alcance:** mismas 4 frecuencias que la etapa anterior (Diario/Semanal/Quincenal/Mensual). `COD_EXCLUIDOS = {2, 10, 159, 69}` — pueden cerrarse legítimamente mucho después de vencidas, nunca se purgan.
+- **Alcance:** mismas 4 frecuencias que la etapa anterior (Diario/Semanal/Quincenal/Mensual). `COD_EXCLUIDOS = {2, 10, 29, 159, 69}` — pueden cerrarse legítimamente mucho después de vencidas, nunca se purgan.
 - **Umbral:** 60 días corridos desde `due_date` (aproximación de "2 meses", sin agregar la dependencia `dateutil` solo para este cálculo).
 - **Persistir antes de borrar, por sucursal:** a diferencia de `archivar_no_ejecutadas.py` (que persiste al final de toda la corrida, aceptable porque cambiar de status no es destructivo), acá `delete_task` es irreversible — el registro completo tiene que estar confirmado en Upstash antes de borrar. Si la escritura a Upstash falla para una sucursal, no se borra nada de esa sucursal.
 - **Deduplicación por clave natural** `(empresa, sucursal, cod, periodo)`: si una corrida anterior ya persistió el registro pero falló al borrar la tarea de ClickUp, la siguiente corrida no lo vuelve a persistir, solo reintenta el borrado.

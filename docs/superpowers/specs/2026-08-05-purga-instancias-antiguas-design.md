@@ -16,7 +16,7 @@ En vez de seguir peleando con las limitaciones de ClickUp, se decide **borrar de
 
 - **Dos etapas de vida independientes.** `archivar_no_ejecutadas.py` no cambia (etapa 1: tarea vencida sin cerrar → `NO EJECUTADO`, sigue viva en ClickUp). Este diseño agrega la etapa 2, un script nuevo que borra de ClickUp cualquier tarea ya resuelta (`EJECUTADO` o `NO EJECUTADO`) una vez pasado el umbral de antigüedad.
 - **Alcance de frecuencias:** las mismas 4 que ya archiva la etapa 1 — Diario, Semanal, Quincenal, Mensual.
-- **Exclusión por código:** `COD_EXCLUIDOS = {2, 10, 159, 69}` — las cuatro pueden cerrarse legítimamente mucho después de vencidas (mismo motivo que ya documenta la Tarea 2 en la etapa 1), así que nunca se purgan sin importar la antigüedad.
+- **Exclusión por código:** `COD_EXCLUIDOS = {2, 10, 29, 159, 69}` — las cinco pueden cerrarse legítimamente mucho después de vencidas (mismo motivo que ya documenta la Tarea 2 en la etapa 1), así que nunca se purgan sin importar la antigüedad.
 - **Umbral de antigüedad:** `due_date` de la instancia con más de ~2 meses (60 días corridos, ventana móvil — no atada a límites de mes calendario). Se usa `timedelta(days=60)` en vez de una librería de fechas relativas (`dateutil`) para no agregar una dependencia nueva solo para esto; 60 días es una aproximación aceptable para un umbral de mantenimiento, no necesita ser exacto al día calendario.
 - **Persistir antes de borrar, por sucursal.** A diferencia de `archivar_no_ejecutadas.py` (que persiste el histórico una sola vez al final de toda la corrida, aceptable porque cambiar de status no es destructivo), acá `delete_task` es irreversible — el registro completo tiene que estar confirmado en Upstash antes de borrar la tarea de ClickUp. Se agrupa por sucursal (no tarea por tarea, para no generar cientos de escrituras a Upstash; no al final de toda la corrida, para no arriesgar borrados ya hechos si la escritura final fallara).
 - **Deduplicación por clave natural** `(empresa, sucursal, cod, periodo)` — si una corrida anterior ya persistió el registro pero falló al borrar la tarea de ClickUp (ej. un 500 que agotó los reintentos), la siguiente corrida no vuelve a duplicar el registro archivado, solo reintenta el borrado.
@@ -28,7 +28,7 @@ En vez de seguir peleando con las limitaciones de ClickUp, se decide **borrar de
 
 ```python
 FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
-COD_EXCLUIDOS = {2, 10, 159, 69}
+COD_EXCLUIDOS = {2, 10, 29, 159, 69}
 ESTADOS_PURGABLES = {"ejecutado", "no ejecutado"}  # ClickUp normaliza el nombre a minusculas
 UMBRAL_DIAS = 60
 ```
