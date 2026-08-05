@@ -287,7 +287,7 @@ class ClickUpClient:
         (Resultado, Criterio, Evidencia) must be enabled manually via ClickUp UI.
         """
         grouping = {"field": "status", "dir": 1, "collapsed": [], "ignore": False}
-        filters  = {"op": "AND", "fields": [], "show_closed": True}
+        default_filters = {"op": "AND", "fields": [], "show_closed": True}
         columns = {
             "fields": [
                 {"field": "priority",     "hidden": True},
@@ -302,6 +302,13 @@ class ClickUpClient:
         views = self._get(f"/list/{list_id}/view").get("views", [])
         for v in views:
             if v["name"] == "Vista CI":
+                # Preserva los filtros actuales de la vista (ej. un filtro de
+                # status agregado a mano en la UI de ClickUp para ocultar
+                # EJECUTADO/NO EJECUTADO de la vista de pendientes) en vez de
+                # pisarlos con el default en cada corrida diaria del cron —
+                # sin esto, cualquier filtro manual se perdía sin aviso la
+                # próxima vez que create_list_view tocaba esta lista.
+                filters = v.get("filters") or default_filters
                 self._put(f"/view/{v['id']}", {
                     "name": "Vista CI", "type": "list",
                     "columns": columns, "grouping": grouping, "filters": filters,
@@ -309,7 +316,7 @@ class ClickUpClient:
                 return v["id"]
         return self._post(f"/list/{list_id}/view", {
             "name": "Vista CI", "type": "list",
-            "columns": columns, "grouping": grouping, "filters": filters,
+            "columns": columns, "grouping": grouping, "filters": default_filters,
         })["view"]["id"]
 
     def create_doc(self, workspace_id: str, folder_id: str, name: str) -> str:

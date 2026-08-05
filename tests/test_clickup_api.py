@@ -160,6 +160,28 @@ def test_create_list_view_updates_existing_instead_of_skipping(client):
     assert put_payload["columns"]["fields"]  # no se resetean a vacio al actualizar
 
 
+def test_create_list_view_preserves_manual_filters_on_existing_view(client):
+    """El usuario agrega a mano en la UI de ClickUp un filtro "Status is not
+    EJECUTADO / NO EJECUTADO" en la Vista CI para no ver tareas archivadas
+    entre las pendientes. Antes de este fix, create_list_view sobreescribia
+    filters con el default hardcodeado ({"fields": []}) en cada corrida diaria
+    del cron, borrando ese filtro manual sin que el usuario se diera cuenta."""
+    filtro_manual = {
+        "op": "AND",
+        "fields": [{"field": "status", "op": "NOT ANY", "values": ["ejecutado", "no ejecutado"]}],
+        "show_closed": True,
+    }
+    existing_views = {"views": [{"id": "view_abc", "name": "Vista CI", "filters": filtro_manual}]}
+    put_response = {"id": "view_abc"}
+    with patch('requests.Session.request', side_effect=[
+        mock_response(existing_views),
+        mock_response(put_response),
+    ]) as mock_req:
+        client.create_list_view("list_xyz")
+    put_payload = mock_req.call_args_list[1][1]["json"]
+    assert put_payload["filters"] == filtro_manual
+
+
 def test_create_list_view_only_contains_builtin_cols(client):
     # ClickUp API v2 rejects custom field IDs in columns payload — only built-in fields accepted
     no_views = {"views": []}
