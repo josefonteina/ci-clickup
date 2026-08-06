@@ -349,3 +349,107 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
     scroll-behavior: auto !important;
   }
 }
+
+.chat-burbuja {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-acento);
+  color: var(--color-acento-texto);
+  border: none;
+  box-shadow: var(--sombra-flotante);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+.chat-burbuja:hover { background: var(--color-acento-hover); }
+
+.chat-panel {
+  position: fixed;
+  right: 24px;
+  bottom: 92px;
+  width: min(360px, calc(100vw - 48px));
+  height: min(480px, calc(100vh - 140px));
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-borde);
+  border-radius: 12px;
+  box-shadow: var(--sombra-flotante);
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+}
+.chat-panel[hidden] { display: none; }
+
+.chat-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-borde);
+  font-weight: 600;
+  color: var(--color-texto);
+}
+.chat-cerrar {
+  background: none;
+  border: none;
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.chat-mensajes {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-mensaje {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.chat-mensaje--usuario {
+  align-self: flex-end;
+  background: var(--color-acento);
+  color: var(--color-acento-texto);
+}
+.chat-mensaje--asistente, .chat-mensaje--cargando {
+  align-self: flex-start;
+  background: var(--color-bg);
+  color: var(--color-texto);
+  border: 1px solid var(--color-borde);
+}
+.chat-mensaje--cargando { color: var(--color-texto-secundario); font-style: italic; }
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-borde);
+}
+.chat-form input {
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-texto);
+}
+.chat-form button {
+  background: var(--color-acento);
+  color: var(--color-acento-texto);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+}

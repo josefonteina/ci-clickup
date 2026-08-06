@@ -3,6 +3,7 @@ import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, render
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
+import { initChat } from "./chat.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -396,6 +397,7 @@ async function iniciarDashboard() {
     wireAlturaHeader();
     wireFiltrosMobile();
     window.addEventListener("resize", posicionarIndicadorTab);
+    initChat(() => state.snapshot.instances);
     dashboardInitialized = true;
   }
   document.getElementById("filtro-mes").value = `${state.anio}-${String(state.mes).padStart(2, "0")}`;

@@ -71,6 +71,23 @@
         <section id="tab-historico" class="tab-panel" hidden></section>
       </div>
     </main>
+
+    <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" aria-expanded="false">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 4h16v12H8l-4 4V4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/>
+      </svg>
+    </button>
+    <div id="chat-panel" class="chat-panel" hidden>
+      <div class="chat-panel-header">
+        <span>Asistente del panel</span>
+        <button id="chat-cerrar" class="chat-cerrar" aria-label="Cerrar chat">✕</button>
+      </div>
+      <div id="chat-mensajes" class="chat-mensajes" role="log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" placeholder="Preguntá algo sobre los datos…" autocomplete="off">
+        <button type="submit">Enviar</button>
+      </form>
+    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>
