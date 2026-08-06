@@ -158,7 +158,11 @@ class handler(BaseHTTPRequestHandler):
                 f"[chat.py] error llamando a Gemini: {type(e).__name__} status={status} reason={reason} body={body_text[:500]}",
                 file=sys.stderr,
             )
-            self._send_json(200, {"parts": [{"text": "No pude responder, proba de nuevo en un momento."}]})
+            if status == 429:
+                mensaje = "Se alcanzó el límite de uso gratis de Gemini por ahora — esperá un minuto y volvé a preguntar."
+            else:
+                mensaje = "No pude responder, proba de nuevo en un momento."
+            self._send_json(200, {"parts": [{"text": mensaje}]})
             return
 
         self._send_json(200, {"parts": parts})
