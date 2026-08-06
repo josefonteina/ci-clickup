@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -565,4 +565,39 @@ test("sucursalesDeEmpresa: una empresa puntual solo devuelve sus propias sucursa
 test("sucursalesDeEmpresa: empresa sin instancias devuelve lista vacia", () => {
   const instances = [{ empresa: "APOLO IMPORT SA", sucursal: "CDE" }];
   assert.deepEqual(sucursalesDeEmpresa(instances, "NEOMARKET SA"), []);
+});
+
+test("tendenciaMensualComparativa: agrupa por el campo indicado, cada grupo trae 12 meses", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", status_type: "closed", date_closed: "2026-01-10T00:00:00Z", due_date: "2026-01-10T23:59:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { empresa: "NEOMARKET SA", status_type: "open", date_closed: null, due_date: "2026-02-01T00:00:00Z", start_date: "2026-02-01T00:00:00Z" },
+  ];
+  const result = tendenciaMensualComparativa(instances, "empresa", NOW);
+  assert.equal(result.length, 2);
+  const apolo = result.find((r) => r.empresa === "APOLO IMPORT SA");
+  assert.equal(apolo.meses.length, 12);
+  assert.deepEqual(apolo.meses[0], { mes: 1, esperadas: 1, cumplidas: 1, porcentaje: 100 });
+  assert.equal(apolo.porcentaje, 100);
+});
+
+test("tendenciaMensualComparativa: ordena descendente por porcentaje general; los grupos sin ninguna instancia resuelta quedan al final con porcentaje null", () => {
+  const instances = [
+    { empresa: "A", status_type: "closed", date_closed: "2026-01-10T00:00:00Z", due_date: "2026-01-10T23:59:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { empresa: "B", status_type: "open", date_closed: null, due_date: "2020-01-01T00:00:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { empresa: "C", status_type: "open", date_closed: null, due_date: "2099-01-01T00:00:00Z", start_date: "2026-01-05T00:00:00Z" },
+  ];
+  const result = tendenciaMensualComparativa(instances, "empresa", NOW);
+  assert.deepEqual(result.map((r) => r.empresa), ["A", "B", "C"]);
+  assert.equal(result[0].porcentaje, 100);
+  assert.equal(result[1].porcentaje, 0);
+  assert.equal(result[2].porcentaje, null);
+});
+
+test("tendenciaMensualComparativa: agrupa por sucursal cuando ese es el campo pedido", () => {
+  const instances = [
+    { sucursal: "CDE", status_type: "closed", date_closed: "2026-03-10T00:00:00Z", due_date: "2026-03-10T23:59:00Z", start_date: "2026-03-05T00:00:00Z" },
+    { sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-03-10T00:00:00Z", due_date: "2026-03-10T23:59:00Z", start_date: "2026-03-05T00:00:00Z" },
+  ];
+  const result = tendenciaMensualComparativa(instances, "sucursal", NOW);
+  assert.deepEqual(result.map((r) => r.sucursal).sort(), ["CDE", "MATRIZ"]);
 });

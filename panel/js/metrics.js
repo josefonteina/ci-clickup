@@ -213,6 +213,22 @@ export function tendenciaMensual(instances, now = new Date()) {
   });
 }
 
+export function tendenciaMensualComparativa(instances, campo, now = new Date()) {
+  const grupos = new Map();
+  for (const inst of instances) {
+    const key = inst[campo];
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(inst);
+  }
+  return Array.from(grupos.entries())
+    .map(([key, group]) => ({
+      [campo]: key,
+      meses: tendenciaMensual(group, now),
+      ...calcularCumplimiento(group, now),
+    }))
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+}
+
 export function sucursalesDeEmpresa(instances, empresa) {
   const relevantes = empresa === "todas" ? instances : instances.filter((i) => i.empresa === empresa);
   return [...new Set(relevantes.map((i) => i.sucursal))].sort();
