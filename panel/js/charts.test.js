@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, DONUT_CIRCUNFERENCIA,
+  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab,
 } from "./charts.js";
 
@@ -251,4 +251,26 @@ test("estiloIndicadorTab: genera transform y ancho a partir de la posicion del b
 
 test("estiloIndicadorTab: redondea valores no enteros", () => {
   assert.equal(estiloIndicadorTab({ left: 24.6, width: 79.2 }), "transform: translateX(25px); width: 79px;");
+});
+
+test("celdaMatrizHTML: muestra el porcentaje dentro de un chip con la clase de color", () => {
+  const html = celdaMatrizHTML({ porcentaje: 83, color: "alto" });
+  assert.match(html, />83%</);
+  assert.match(html, /celda-valor celda-alto/);
+});
+
+test("celdaMatrizHTML: sin datos muestra un guion sin chip de color", () => {
+  const html = celdaMatrizHTML({ porcentaje: null, color: "sin_datos" });
+  assert.match(html, /celda-sindatos">—</);
+  assert.doesNotMatch(html, /celda-valor/);
+});
+
+test("celdaMatrizHTML: con tooltip agrega data-tooltip escapado", () => {
+  const html = celdaMatrizHTML({ porcentaje: 50, color: "medio", tooltip: '4 de 8 "cumplidas"' });
+  assert.match(html, /data-tooltip="4 de 8 &quot;cumplidas&quot;"/);
+});
+
+test("celdaMatrizHTML: sin tooltip no agrega data-tooltip", () => {
+  const html = celdaMatrizHTML({ porcentaje: 50, color: "medio" });
+  assert.doesNotMatch(html, /data-tooltip/);
 });

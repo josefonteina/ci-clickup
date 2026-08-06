@@ -111,3 +111,11 @@ export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idP
     indice: idx,
   })).join("");
 }
+
+export function celdaMatrizHTML({ porcentaje, color, tooltip }) {
+  const atributoTooltip = tooltip ? ` data-tooltip="${escapeHtml(tooltip)}"` : "";
+  if (porcentaje === null) {
+    return `<td class="celda-mes"${atributoTooltip}><span class="celda-sindatos">—</span></td>`;
+  }
+  return `<td class="celda-mes"${atributoTooltip}><span class="celda-valor celda-${color}">${porcentaje}%</span></td>`;
+}
