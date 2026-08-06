@@ -150,7 +150,9 @@ class handler(BaseHTTPRequestHandler):
             )
             resp.raise_for_status()
             parts = resp.json()["candidates"][0]["content"]["parts"]
-        except Exception:
+        except Exception as e:
+            body = getattr(getattr(e, "response", None), "text", "")
+            print(f"[chat.py] error llamando a Gemini: {e!r} body={body[:500]}", file=sys.stderr)
             self._send_json(200, {"parts": [{"text": "No pude responder, proba de nuevo en un momento."}]})
             return
 
