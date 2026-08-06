@@ -140,7 +140,7 @@ class handler(BaseHTTPRequestHandler):
         try:
             resp = requests.post(
                 GEMINI_URL,
-                params={"key": os.environ["GEMINI_API_KEY"]},
+                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
                 json={
                     "contents": contents,
                     "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
@@ -151,8 +151,13 @@ class handler(BaseHTTPRequestHandler):
             resp.raise_for_status()
             parts = resp.json()["candidates"][0]["content"]["parts"]
         except Exception as e:
-            body = getattr(getattr(e, "response", None), "text", "")
-            print(f"[chat.py] error llamando a Gemini: {e!r} body={body[:500]}", file=sys.stderr)
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            reason = getattr(getattr(e, "response", None), "reason", "")
+            body_text = getattr(getattr(e, "response", None), "text", "")
+            print(
+                f"[chat.py] error llamando a Gemini: {type(e).__name__} status={status} reason={reason} body={body_text[:500]}",
+                file=sys.stderr,
+            )
             self._send_json(200, {"parts": [{"text": "No pude responder, proba de nuevo en un momento."}]})
             return
 
