@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
@@ -47,6 +47,8 @@ const state = {
   filtro: null,
   anomaliasFiltros: [],
   agruparPor: "area",
+  evolucionModo: "empresa",
+  evolucionBusqueda: "",
   desgloseOrden: null,
   desgloseBusqueda: "",
   desgloseExpandido: new Set(),
@@ -171,6 +173,9 @@ function rerender() {
     desgloseExpandido: state.desgloseExpandido,
     periodosExpandido: state.periodosExpandido,
   });
+  renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
+    empresa: state.empresa, anio: state.anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
+  });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
     filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
@@ -236,7 +241,7 @@ function wireFiltros() {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
   document.getElementById("btn-descargar-csv").addEventListener("click", descargarReporteCsv);
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda" };
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
@@ -280,6 +285,25 @@ function wireFiltros() {
       } else {
         state.filtro = null;
       }
+      rerender();
+      return;
+    }
+
+    const evolucionModoEl = e.target.closest("[data-evolucion-modo]");
+    if (evolucionModoEl) {
+      state.evolucionModo = evolucionModoEl.dataset.evolucionModo;
+      rerender();
+      return;
+    }
+
+    const evolucionDrillEl = e.target.closest("[data-evolucion-drill]");
+    if (evolucionDrillEl) {
+      state.empresa = evolucionDrillEl.dataset.valor;
+      poblarSucursales(state.snapshot.instances, state.empresa);
+      document.getElementById("filtro-empresa").value = state.empresa;
+      state.sucursal = "todas";
+      document.getElementById("filtro-sucursal").value = "todas";
+      state.evolucionModo = "sucursal";
       rerender();
       return;
     }
