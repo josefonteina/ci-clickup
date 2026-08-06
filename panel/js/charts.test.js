@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
+  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab,
 } from "./charts.js";
 
@@ -170,36 +170,6 @@ test("barraHorizontalHTML: con indice agrega --i inline para el stagger de entra
 test("barraHorizontalHTML: sin indice no agrega --i", () => {
   const html = barraHorizontalHTML({ id: "b1", label: "X", porcentaje: 50, color: "alto" });
   assert.doesNotMatch(html, /--i:/);
-});
-
-test("barraVerticalHTML: alto proporcional al porcentaje y clase de color", () => {
-  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio" });
-  assert.match(html, /height: 61%/);
-  assert.match(html, /barra-medio/);
-  assert.match(html, />Ene</);
-  assert.match(html, />61%</);
-});
-
-test("barraVerticalHTML: sin datos muestra guion", () => {
-  const html = barraVerticalHTML({ id: "mes-3", label: "Mar", porcentaje: null, color: "sin_datos" });
-  assert.match(html, /height: 0%/);
-  assert.match(html, />—</);
-});
-
-test("barraVerticalHTML: escapa HTML en el label", () => {
-  const html = barraVerticalHTML({ id: "mes-1", label: "<b>Ene</b>", porcentaje: 50, color: "alto" });
-  assert.doesNotMatch(html, /<b>Ene<\/b>/);
-  assert.match(html, /&lt;b&gt;/);
-});
-
-test("barraVerticalHTML: con indice agrega --i inline", () => {
-  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio", indice: 5 });
-  assert.match(html, /style="--i: 5"/);
-});
-
-test("barraVerticalHTML: con tooltip agrega data-tooltip escapado", () => {
-  const html = barraVerticalHTML({ id: "mes-1", label: "Ene", porcentaje: 61, color: "medio", tooltip: "9 de 10" });
-  assert.match(html, /data-tooltip="9 de 10"/);
 });
 
 test("animarNumero: con reducirMovimiento salta directo al valor final", () => {

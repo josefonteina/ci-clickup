@@ -1,9 +1,9 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
-  atrasoAgregadoPorEstado, tendenciaMensual, tendenciaMensualComparativa, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
+  atrasoAgregadoPorEstado, tendenciaMensualComparativa, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -230,8 +230,6 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
     });
   }
 
-  const tendencia = ventana === "anio" ? tendenciaMensual(filtradas) : null;
-
   container.innerHTML = `
     <div class="toggle" id="toggle-agrupar" role="group" aria-label="Agrupar por">
       <button type="button" class="toggle-btn${agruparPor === "area" ? " toggle-activo" : ""}" data-agrupar-por="area">Área de Control</button>
@@ -254,15 +252,6 @@ export function renderDesglose(container, instances, { ventana, anio, mes, agrup
           indice: idx,
         })).join("")}
     </div>
-    ${tendencia ? `
-      <h3>Evolución mensual</h3>
-      <div class="tendencia-mensual">
-        ${tendencia.map((t, idx) => barraVerticalHTML({
-          id: `mes-${t.mes}`, label: NOMBRES_MES[idx], porcentaje: t.porcentaje, color: clasificar(t.porcentaje),
-          tooltip: t.porcentaje === null ? "Sin datos aún" : `${t.cumplidas} de ${t.esperadas} instancias cumplidas`,
-          indice: idx,
-        })).join("")}
-      </div>` : ""}
     <h3>Por Código de Tarea</h3>
     <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
     ${porCodigo.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `

@@ -82,20 +82,6 @@ export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, 
   </div>`;
 }
 
-export function barraVerticalHTML({ id, label, porcentaje, color, tooltip, indice }) {
-  const alto = anchoBarraPct(porcentaje);
-  const texto = porcentaje === null ? "—" : `${porcentaje}%`;
-  const escapedId = escapeHtml(id);
-  const escapedLabel = escapeHtml(label);
-  const atributoTooltip = tooltip ? ` data-tooltip="${escapeHtml(tooltip)}"` : "";
-  const atributoIndice = indice != null ? ` style="--i: ${Number(indice)}"` : "";
-  return `<div class="barra-vertical-col" id="${escapedId}"${atributoTooltip}${atributoIndice} aria-label="${escapedLabel}: ${texto}">
-    <div class="barra-vertical-track"><div class="barra-vertical-relleno barra-${color}" style="height: ${alto}%"></div></div>
-    <span class="barra-vertical-valor">${texto}</span>
-    <span class="barra-vertical-label">${escapedLabel}</span>
-  </div>`;
-}
-
 export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo, valorActivo }) {
   if (ranking.length === 0) return "";
   const max = Math.max(...ranking.map((r) => r.count));
