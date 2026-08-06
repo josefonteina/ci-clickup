@@ -319,6 +319,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .leyenda-item { display: inline-flex; align-items: center; }
 .punto-estado.punto-sin_datos { background: var(--color-sin-datos); }
 
+.evolucion-alcance { color: var(--color-texto-secundario); font-size: 0.85rem; margin: 0 0 12px; }
+
 .tabla-matriz th, .tabla-matriz td { text-align: center; font-variant-numeric: tabular-nums; }
 .tabla-matriz .celda-entidad {
   text-align: left; position: sticky; left: 0; z-index: 1;

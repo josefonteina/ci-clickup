@@ -436,6 +436,14 @@ export function renderEvolucion(container, instances, { empresa, anio, modo, bus
     filas = filas.filter((f) => String(f[campo]).toLowerCase().includes(q));
   }
 
+  const alcance = modo === "empresa"
+    ? "todas las empresas (no aplica el filtro de empresa/sucursal)"
+    : `sucursales de ${escapeHtml(empresa)} (no aplica el filtro de sucursal)`;
+
+  const mensajeVacio = busqueda
+    ? `Ningún resultado para "${escapeHtml(busqueda)}".`
+    : "No hay tareas para esta selección.";
+
   container.innerHTML = `
     ${toggleEvolucionModoHTML(modo)}
     <div class="leyenda-clasificacion">
@@ -445,11 +453,12 @@ export function renderEvolucion(container, instances, { empresa, anio, modo, bus
       <span class="leyenda-item"><span class="punto-estado punto-sin_datos"></span>Sin datos</span>
     </div>
     <input type="search" id="evolucion-buscador" placeholder="Buscar por ${modo === "empresa" ? "empresa" : "sucursal"}" value="${escapeHtml(busqueda ?? "")}" />
-    ${filas.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
+    <p class="evolucion-alcance">Año ${anio} · ${alcance}</p>
+    ${filas.length === 0 ? `<p class="estado-vacio">${mensajeVacio}</p>` : `
       <div class="tabla-scroll"><table class="tabla-matriz"><thead><tr>
         <th class="celda-entidad" scope="col">${NOMBRE_COLUMNA_MATRIZ[campo]}</th>
         ${NOMBRES_MES.map((m) => `<th scope="col">${m}</th>`).join("")}
-        <th scope="col">Promedio</th>
+        <th scope="col">Año</th>
       </tr></thead><tbody>
         ${filas.map((f) => filaMatrizHTML(f, campo, modo)).join("")}
       </tbody></table></div>`}

@@ -43,6 +43,19 @@ test("renderDesglose: si el filtro agrupa por el mismo campo que agruparPor, no 
   assert.match(container.innerHTML, /id="grupo-B"/);
 });
 
+test("renderDesglose: no incluye la vieja seccion 'Evolución mensual' ni graficos de barra vertical (removidos al agregar la pestaña Evolución)", () => {
+  const instances = [
+    instanciaBase({ cod: 1, sucursal: "A", status_type: "closed", date_closed: "2020-01-02" }),
+  ];
+  const container = {};
+  renderDesglose(container, instances, {
+    ventana: "mes", anio: 2026, mes: 7, agruparPor: "area",
+    filtro: null, orden: null, busqueda: "", desgloseExpandido: new Set(), periodosExpandido: new Set(),
+  });
+  assert.doesNotMatch(container.innerHTML, /Evolución mensual/);
+  assert.doesNotMatch(container.innerHTML, /barra-vertical/);
+});
+
 test("renderResumen: una tarea con sucursales en estados distintos aparece en ambas columnas del kanban", () => {
   const instances = [
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
@@ -179,6 +192,22 @@ test("renderEvolucion: la busqueda filtra filas por nombre", () => {
   renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "neo" });
   assert.doesNotMatch(container.innerHTML, /APOLO IMPORT SA/);
   assert.match(container.innerHTML, /NEOMARKET SA/);
+});
+
+test("renderEvolucion: busqueda sin resultados muestra el mensaje 'Ningún resultado para...', no el mensaje generico de selección vacía", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "zzz-inexistente" });
+  assert.match(container.innerHTML, /Ningún resultado para "zzz-inexistente"/);
+  assert.doesNotMatch(container.innerHTML, /No hay tareas para esta selección\./);
+});
+
+test("renderEvolucion: sin busqueda y sin filas muestra el mensaje generico de selección vacía", () => {
+  const container = {};
+  renderEvolucion(container, [], { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  assert.match(container.innerHTML, /No hay tareas para esta selección\./);
 });
 
 test("renderEvolucion: una instancia sin ninguna resuelta en el anio muestra celda sin datos (guion) en su mes", () => {

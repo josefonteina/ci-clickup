@@ -173,6 +173,10 @@ function rerender() {
     desgloseExpandido: state.desgloseExpandido,
     periodosExpandido: state.periodosExpandido,
   });
+  // Usa state.snapshot.instances (todo el dataset), no `filtradas`, a proposito: el modo "Por
+  // Empresa" tiene que mostrar siempre todas las empresas sin importar los filtros globales, y
+  // el modo "Por Sucursal" filtra internamente solo por empresa (no por sucursal) -- pasar
+  // `filtradas` aca rompería los dos modos en silencio (ver renderEvolucion en render.js).
   renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
     empresa: state.empresa, anio: state.anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
   });
@@ -292,6 +296,7 @@ function wireFiltros() {
     const evolucionModoEl = e.target.closest("[data-evolucion-modo]");
     if (evolucionModoEl) {
       state.evolucionModo = evolucionModoEl.dataset.evolucionModo;
+      state.evolucionBusqueda = ""; // el termino buscado en el modo anterior filtra un conjunto de nombres distinto (empresas vs. sucursales) y casi nunca matchea en el otro modo
       rerender();
       return;
     }
@@ -304,6 +309,7 @@ function wireFiltros() {
       state.sucursal = "todas";
       document.getElementById("filtro-sucursal").value = "todas";
       state.evolucionModo = "sucursal";
+      state.evolucionBusqueda = ""; // idem: venimos de buscar nombres de empresa, el modo sucursal filtra nombres de sucursal
       rerender();
       return;
     }
