@@ -206,11 +206,16 @@ export function desglosePorSucursal(instances, cod, now = new Date()) {
 }
 
 export function tendenciaMensual(instances, now = new Date()) {
-  const meses = Array.from({ length: 12 }, (_, i) => i + 1);
-  return meses.map((mes) => {
-    const delMes = instances.filter((inst) => inst.start_date && new Date(inst.start_date).getUTCMonth() + 1 === mes);
-    return { mes, ...calcularCumplimiento(delMes, now) };
-  });
+  // Bucketing en una sola pasada (en vez de 12 filtros sobre el array completo, cada uno
+  // con su propio new Date() por instancia) -- renderEvolucion llama esto sobre el dataset
+  // completo en cada rerender(), que dispara con cualquier tecla en cualquier buscador del panel.
+  const porMes = Array.from({ length: 12 }, () => []);
+  for (const inst of instances) {
+    if (!inst.start_date) continue;
+    const mes = new Date(inst.start_date).getUTCMonth();
+    porMes[mes].push(inst);
+  }
+  return porMes.map((delMes, idx) => ({ mes: idx + 1, ...calcularCumplimiento(delMes, now) }));
 }
 
 export function tendenciaMensualComparativa(instances, campo, now = new Date()) {
