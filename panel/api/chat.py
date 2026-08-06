@@ -17,6 +17,26 @@ GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_M
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
+PESTANAS_PANEL = (
+    "Las pestanas del panel son EXACTAMENTE estas 5, en este orden -- nunca "
+    "describas una inventando contenido, usa solo esto:\n"
+    "- Resumen: KPI general de % de cumplimiento, mas un kanban de tareas de baja "
+    "frecuencia (Trimestral/Cuatrimestral/Semestral/Anual).\n"
+    "- Desglose: % de cumplimiento agrupado por area de control, frecuencia o "
+    "codigo de tarea, en graficos de barras.\n"
+    "- Evolucion: tabla-heatmap del % de cumplimiento mes a mes. Tiene dos modos: "
+    "'Por Empresa' (compara todas las empresas entre si, ignora los filtros de "
+    "empresa/sucursal) y 'Por Sucursal' (lista las sucursales de la empresa "
+    "filtrada). Click en una empresa hace drill-down a sus sucursales.\n"
+    "- Anomalias: listado de criterios del checklist de auditoria marcados con "
+    "evidencia (tildados por el auditor porque encontro una anomalia).\n"
+    "- Historico: tabla de tareas que se archivaron por no haberse ejecutado "
+    "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
+    "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
+    "un grafico de cumplimiento -- no la confundas con Evolucion."
+)
+
+
 def _system_instruction() -> str:
     hoy = datetime.now(PARAGUAY_TZ).strftime("%Y-%m-%d")
     return (
@@ -27,10 +47,11 @@ def _system_instruction() -> str:
         "usa las tools disponibles, nunca inventes numeros ni nombres de empresa/"
         "sucursal/area; si no estas seguro de que un nombre exista tal cual, llama "
         "primero a listar_valores. (2) preguntas sobre como usar el panel (que "
-        "significa una frecuencia, como filtrar, que pestanas hay) -- respondelas "
-        "directo, sin necesitar ninguna tool. Si una tool devuelve un error, pedile "
-        "al usuario que aclare en vez de adivinar. Respondes siempre en espanol, de "
-        "forma breve y concreta."
+        "significa una frecuencia, como filtrar, que pestanas hay y que muestra "
+        "cada una) -- respondelas directo, sin necesitar ninguna tool, basandote "
+        f"UNICAMENTE en esta descripcion real de las pestanas:\n{PESTANAS_PANEL}\n"
+        "Si una tool devuelve un error, pedile al usuario que aclare en vez de "
+        "adivinar. Respondes siempre en espanol, de forma breve y concreta."
     )
 
 TOOLS = [
@@ -53,7 +74,10 @@ TOOLS = [
                             "description": "mes = solo Diario/Semanal/Quincenal/Mensual; anio = incluye tambien Trimestral/Cuatrimestral/Semestral/Anual",
                         },
                         "anio": {"type": "integer"},
-                        "mes": {"type": "integer", "description": "1-12, solo aplica si ventana=mes"},
+                        "mes": {
+                            "type": "integer",
+                            "description": "1-12, solo aplica si ventana=mes. Si se omite (ej. el usuario pide el anio completo), se asume ventana=anio automaticamente.",
+                        },
                     },
                     "required": ["anio"],
                 },
@@ -69,7 +93,10 @@ TOOLS = [
                         "sucursal": {"type": "string"},
                         "ventana": {"type": "string", "enum": ["mes", "anio"]},
                         "anio": {"type": "integer"},
-                        "mes": {"type": "integer"},
+                        "mes": {
+                            "type": "integer",
+                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                        },
                     },
                     "required": ["campo", "anio"],
                 },
@@ -88,7 +115,10 @@ TOOLS = [
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
                         "anio": {"type": "integer"},
-                        "mes": {"type": "integer"},
+                        "mes": {
+                            "type": "integer",
+                            "description": "1-12. Si se omite, trae anomalias de todo el anio, no de un mes en particular.",
+                        },
                     },
                     "required": ["anio"],
                 },
@@ -106,13 +136,17 @@ TOOLS = [
                 "name": "listar_valores",
                 "description": (
                     "Devuelve la lista de valores reales para un campo (empresa, "
-                    "sucursal o area). Usar SIEMPRE antes de filtrar por un "
-                    "nombre si no estas seguro de que exista exactamente como "
-                    "lo escribio el usuario."
+                    "sucursal, area, frecuencia o codigo de tarea). Usar SIEMPRE "
+                    "antes de filtrar por un nombre si no estas seguro de que "
+                    "exista exactamente como lo escribio el usuario -- incluidas "
+                    "las frecuencias (ej. confirmar si existe 'S/necesidad' antes "
+                    "de listarlas de memoria)."
                 ),
                 "parameters": {
                     "type": "object",
-                    "properties": {"campo": {"type": "string", "enum": ["empresa", "sucursal", "area"]}},
+                    "properties": {
+                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "area", "frecuencia", "cod"]},
+                    },
                     "required": ["campo"],
                 },
             },

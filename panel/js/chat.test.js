@@ -84,3 +84,28 @@ test("ejecutarTool: tool desconocida devuelve un error legible, no lanza excepci
   const resultado = ejecutarTool(INSTANCES, "tool_inexistente", {});
   assert.match(resultado.error, /tool_inexistente/);
 });
+
+test("ejecutarTool: get_anomalias sin 'mes' trae anomalias de todo el anio (antes daba 0 en silencio)", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_anomalias", { anio: 2026 });
+  assert.equal(resultado.total, 1);
+  assert.equal(resultado.anomalias[0].criterio, "Faltante de stock");
+});
+
+test("ejecutarTool: get_cumplimiento sin 'ventana' ni 'mes' asume el anio completo, no un mes vacio", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026 });
+  assert.equal(resultado.esperadas, 3);
+});
+
+test("instanciasFiltradas: empresa/sucursal/area son insensibles a mayusculas y tildes", () => {
+  const resultado = instanciasFiltradas(INSTANCES, { anio: 2026, mes: 7, empresa: "neomarket sa" });
+  assert.equal(resultado.length, 2);
+
+  const porArea = instanciasFiltradas(INSTANCES, { anio: 2026, mes: 8, area: "FINANZAS" });
+  assert.equal(porArea.length, 1);
+  assert.equal(porArea[0].area, "Finanzas");
+});
+
+test("ejecutarTool: listar_valores admite frecuencia y cod", () => {
+  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "frecuencia" }), ["Mensual"]);
+  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "cod" }), [2, 55]);
+});

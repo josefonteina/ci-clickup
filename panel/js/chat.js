@@ -8,16 +8,27 @@ import {
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
 
+const DIACRITICOS = new RegExp(`[${String.fromCharCode(0x0300)}-${String.fromCharCode(0x036f)}]`, "g");
+
+function normalizar(str) {
+  return String(str ?? "").trim().toLowerCase().normalize("NFD").replace(DIACRITICOS, "");
+}
+
 export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstanciasParaVentana) {
+  // Si no viene "mes", asumimos ventana "anio" (no "mes") -- filtrarInstanciasPorFecha compara
+  // start.getUTCMonth()+1 !== mes cuando ventana es "mes", y esa comparacion es siempre true si
+  // mes es undefined, así que "mes" por default sin mes filtraba TODO el dataset a cero en silencio
+  // (ej. get_anomalias, que ni siquiera declara "ventana" en su tool schema).
+  const ventana = args.ventana ?? (args.mes != null ? "mes" : "anio");
   const base = fnFiltro(instances, {
-    ventana: args.ventana ?? "mes",
+    ventana,
     anio: args.anio,
     mes: args.mes,
   });
   return base.filter((i) => {
-    if (args.empresa && i.empresa !== args.empresa) return false;
-    if (args.sucursal && i.sucursal !== args.sucursal) return false;
-    if (args.area && i.area !== args.area) return false;
+    if (args.empresa && normalizar(i.empresa) !== normalizar(args.empresa)) return false;
+    if (args.sucursal && normalizar(i.sucursal) !== normalizar(args.sucursal)) return false;
+    if (args.area && normalizar(i.area) !== normalizar(args.area)) return false;
     return true;
   });
 }
