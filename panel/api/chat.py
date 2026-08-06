@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
 
@@ -13,17 +14,24 @@ from _auth import is_valid_session_cookie
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
-SYSTEM_INSTRUCTION = (
-    "Sos un asistente del Panel de Control de auditoria interna. Ayudas con dos "
-    "tipos de pregunta: (1) preguntas sobre los datos de auditoria ya cargados -- "
-    "usa las tools disponibles, nunca inventes numeros ni nombres de empresa/"
-    "sucursal/area; si no estas seguro de que un nombre exista tal cual, llama "
-    "primero a listar_valores. (2) preguntas sobre como usar el panel (que "
-    "significa una frecuencia, como filtrar, que pestanas hay) -- respondelas "
-    "directo, sin necesitar ninguna tool. Si una tool devuelve un error, pedile "
-    "al usuario que aclare en vez de adivinar. Respondes siempre en espanol, de "
-    "forma breve y concreta."
-)
+PARAGUAY_TZ = timezone(timedelta(hours=-3))
+
+
+def _system_instruction() -> str:
+    hoy = datetime.now(PARAGUAY_TZ).strftime("%Y-%m-%d")
+    return (
+        f"Hoy es {hoy} (hora Paraguay). Usa siempre esta fecha como 'ahora' -- "
+        "nunca asumas el anio/mes actual por tu cuenta de entrenamiento. "
+        "Sos un asistente del Panel de Control de auditoria interna. Ayudas con dos "
+        "tipos de pregunta: (1) preguntas sobre los datos de auditoria ya cargados -- "
+        "usa las tools disponibles, nunca inventes numeros ni nombres de empresa/"
+        "sucursal/area; si no estas seguro de que un nombre exista tal cual, llama "
+        "primero a listar_valores. (2) preguntas sobre como usar el panel (que "
+        "significa una frecuencia, como filtrar, que pestanas hay) -- respondelas "
+        "directo, sin necesitar ninguna tool. Si una tool devuelve un error, pedile "
+        "al usuario que aclare en vez de adivinar. Respondes siempre en espanol, de "
+        "forma breve y concreta."
+    )
 
 TOOLS = [
     {
@@ -143,7 +151,7 @@ class handler(BaseHTTPRequestHandler):
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
                 json={
                     "contents": contents,
-                    "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+                    "systemInstruction": {"parts": [{"text": _system_instruction()}]},
                     "tools": TOOLS,
                 },
                 timeout=30,
