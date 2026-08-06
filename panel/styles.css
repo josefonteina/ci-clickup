@@ -260,21 +260,6 @@ main { padding: 16px; }
   box-shadow: var(--sombra-flotante); pointer-events: none;
 }
 
-.tendencia-mensual { display: flex; align-items: flex-end; gap: 8px; margin: 16px 0; }
-.barra-vertical-col { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
-.barra-vertical-track {
-  width: 100%; max-width: 32px; height: 120px; background: var(--color-borde);
-  border-radius: 4px 4px 0 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
-}
-.barra-vertical-relleno {
-  width: 100%; border-radius: 4px 4px 0 0; transition: height var(--dur-media) var(--ease-entra);
-  animation: barra-vertical-entrar var(--dur-media) var(--ease-entra) both;
-  animation-delay: calc(var(--i, 0) * 30ms);
-}
-@keyframes barra-vertical-entrar { from { height: 0 !important; } }
-.barra-vertical-valor { font-size: 0.75rem; font-weight: 600; }
-.barra-vertical-label { font-size: 0.75rem; color: var(--color-texto-secundario); }
-
 .chip-filtro-activo {
   display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px;
   padding: 4px 10px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-borde);
@@ -311,7 +296,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .comentario-celda.comentario-expandido { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }
 
-#desglose-buscador, #anomalias-buscador, #historico-buscador {
+#desglose-buscador, #anomalias-buscador, #historico-buscador, #evolucion-buscador {
   padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
   background: var(--color-bg); color: var(--color-texto); margin: 8px 0; width: 100%; max-width: 320px;
 }
@@ -328,9 +313,29 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .barra-fila { grid-template-columns: 90px 1fr 50px; }
   .barra-label { font-size: 0.8rem; }
   .rankings { grid-template-columns: 1fr; }
-  .tendencia-mensual { gap: 4px; }
-  .barra-vertical-track { max-width: 20px; }
 }
+
+.leyenda-clasificacion { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 16px; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.leyenda-item { display: inline-flex; align-items: center; }
+.punto-estado.punto-sin_datos { background: var(--color-sin-datos); }
+
+.tabla-matriz th, .tabla-matriz td { text-align: center; font-variant-numeric: tabular-nums; }
+.tabla-matriz .celda-entidad {
+  text-align: left; position: sticky; left: 0; z-index: 1;
+  background: var(--color-bg-card);
+}
+.tabla-matriz thead th.celda-entidad { z-index: 3; }
+.tabla-matriz .celda-entidad[data-evolucion-drill] { cursor: pointer; }
+.tabla-matriz .celda-entidad[data-evolucion-drill]:hover { color: var(--color-acento); }
+
+.celda-valor {
+  display: inline-block; min-width: 42px; padding: 2px 6px; border-radius: 4px;
+  font-weight: 600; color: var(--color-acento-texto);
+}
+.celda-valor.celda-alto { background: var(--color-alto); }
+.celda-valor.celda-medio { background: var(--color-medio); }
+.celda-valor.celda-bajo { background: var(--color-bajo); }
+.celda-sindatos { color: var(--color-texto-secundario); }
 
 [role="button"]:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
 
