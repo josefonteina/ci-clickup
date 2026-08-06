@@ -1,9 +1,9 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
-  atrasoAgregadoPorEstado, tendenciaMensual, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
+  atrasoAgregadoPorEstado, tendenciaMensual, tendenciaMensualComparativa, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, escapeHtml, formatEvidencia } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, barraVerticalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -396,6 +396,73 @@ export function renderHistorico(container, historico, { orden, busqueda }) {
             <td>${h.cod}</td><td>${escapeHtml(h.nombre)}</td><td>${escapeHtml(h.periodo)}</td>
             <td>${formatFechaVencimiento(h.due_date)}</td><td>${formatFechaVencimiento(h.archivado_en)}</td>
           </tr>`).join("")}
+      </tbody></table></div>`}
+  `;
+}
+
+const NOMBRE_COLUMNA_MATRIZ = { empresa: "Empresa", sucursal: "Sucursal" };
+
+function filaMatrizHTML(fila, campo, modo) {
+  const nombre = fila[campo];
+  const encabezado = modo === "empresa"
+    ? `<th class="celda-entidad" scope="row" data-evolucion-drill data-valor="${escapeHtml(nombre)}" role="button" tabindex="0">${escapeHtml(nombre)}</th>`
+    : `<th class="celda-entidad" scope="row">${escapeHtml(nombre)}</th>`;
+  const celdasMes = fila.meses.map((m) => celdaMatrizHTML({
+    porcentaje: m.porcentaje,
+    color: clasificar(m.porcentaje),
+    tooltip: m.porcentaje === null ? null : `${m.cumplidas} de ${m.esperadas} instancias cumplidas`,
+  })).join("");
+  const celdaPromedio = celdaMatrizHTML({
+    porcentaje: fila.porcentaje,
+    color: clasificar(fila.porcentaje),
+    tooltip: fila.porcentaje === null ? null : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
+  });
+  return `<tr>${encabezado}${celdasMes}${celdaPromedio}</tr>`;
+}
+
+function toggleEvolucionModoHTML(modo) {
+  return `
+    <div class="toggle" id="toggle-evolucion-modo" role="group" aria-label="Comparar por">
+      <button type="button" class="toggle-btn${modo === "empresa" ? " toggle-activo" : ""}" data-evolucion-modo="empresa">Por Empresa</button>
+      <button type="button" class="toggle-btn${modo === "sucursal" ? " toggle-activo" : ""}" data-evolucion-modo="sucursal">Por Sucursal</button>
+    </div>`;
+}
+
+export function renderEvolucion(container, instances, { empresa, anio, modo, busqueda }) {
+  if (modo === "sucursal" && empresa === "todas") {
+    container.innerHTML = `
+      ${toggleEvolucionModoHTML(modo)}
+      <p class="estado-vacio">Elegí una empresa en el filtro para comparar sus sucursales.</p>
+    `;
+    return;
+  }
+
+  const campo = modo === "sucursal" ? "sucursal" : "empresa";
+  const base = modo === "sucursal" ? instances.filter((i) => i.empresa === empresa) : instances;
+  const filtradas = filtrarInstanciasParaVentana(base, { ventana: "anio", anio });
+  let filas = tendenciaMensualComparativa(filtradas, campo);
+
+  if (busqueda) {
+    const q = busqueda.toLowerCase();
+    filas = filas.filter((f) => String(f[campo]).toLowerCase().includes(q));
+  }
+
+  container.innerHTML = `
+    ${toggleEvolucionModoHTML(modo)}
+    <div class="leyenda-clasificacion">
+      <span class="leyenda-item"><span class="punto-estado punto-alto"></span>Alto (≥80%)</span>
+      <span class="leyenda-item"><span class="punto-estado punto-medio"></span>Medio (50–79%)</span>
+      <span class="leyenda-item"><span class="punto-estado punto-bajo"></span>Bajo (&lt;50%)</span>
+      <span class="leyenda-item"><span class="punto-estado punto-sin_datos"></span>Sin datos</span>
+    </div>
+    <input type="search" id="evolucion-buscador" placeholder="Buscar por ${modo === "empresa" ? "empresa" : "sucursal"}" value="${escapeHtml(busqueda ?? "")}" />
+    ${filas.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
+      <div class="tabla-scroll"><table class="tabla-matriz"><thead><tr>
+        <th class="celda-entidad" scope="col">${NOMBRE_COLUMNA_MATRIZ[campo]}</th>
+        ${NOMBRES_MES.map((m) => `<th scope="col">${m}</th>`).join("")}
+        <th scope="col">Promedio</th>
+      </tr></thead><tbody>
+        ${filas.map((f) => filaMatrizHTML(f, campo, modo)).join("")}
       </tbody></table></div>`}
   `;
 }

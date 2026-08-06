@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose, renderHistorico } from "./render.js";
+import { renderResumen, renderDesglose, renderHistorico, renderEvolucion } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -123,4 +123,69 @@ test("renderHistorico: ordena por columna", () => {
   const posicionA = container.innerHTML.indexOf("A tarea");
   const posicionB = container.innerHTML.indexOf("B tarea");
   assert.ok(posicionA < posicionB && posicionA !== -1);
+});
+
+test("renderEvolucion: modo sucursal sin empresa seleccionada muestra estado vacio y el toggle sigue disponible", () => {
+  const container = {};
+  renderEvolucion(container, [], { empresa: "todas", anio: 2026, modo: "sucursal", busqueda: "" });
+  assert.match(container.innerHTML, /Elegí una empresa en el filtro/);
+  assert.match(container.innerHTML, /data-evolucion-modo="empresa"/);
+});
+
+test("renderEvolucion: modo empresa muestra una fila por empresa con 12 celdas de mes mas la de promedio", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "NEOMARKET SA", start_date: "2026-02-05", status_type: "open", date_closed: null, due_date: "2020-01-01" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  assert.match(container.innerHTML, />APOLO IMPORT SA</);
+  assert.match(container.innerHTML, />NEOMARKET SA</);
+  const filaApolo = container.innerHTML.split(">APOLO IMPORT SA<")[1].split("</tr>")[0];
+  const celdas = filaApolo.match(/class="celda-mes"/g) || [];
+  assert.equal(celdas.length, 13);
+});
+
+test("renderEvolucion: en modo empresa el nombre de fila es clickeable para drill-down; en modo sucursal no", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const contEmpresa = {};
+  renderEvolucion(contEmpresa, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  assert.match(contEmpresa.innerHTML, /data-evolucion-drill data-valor="APOLO IMPORT SA"/);
+
+  const contSucursal = {};
+  renderEvolucion(contSucursal, instances, { empresa: "APOLO IMPORT SA", anio: 2026, modo: "sucursal", busqueda: "" });
+  assert.doesNotMatch(contSucursal.innerHTML, /data-evolucion-drill/);
+});
+
+test("renderEvolucion: modo sucursal solo incluye instancias de la empresa activa", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "NEOMARKET SA", sucursal: "MATRIZ", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "APOLO IMPORT SA", anio: 2026, modo: "sucursal", busqueda: "" });
+  assert.match(container.innerHTML, />CDE</);
+  assert.doesNotMatch(container.innerHTML, /MATRIZ/);
+});
+
+test("renderEvolucion: la busqueda filtra filas por nombre", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "NEOMARKET SA", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "neo" });
+  assert.doesNotMatch(container.innerHTML, /APOLO IMPORT SA/);
+  assert.match(container.innerHTML, /NEOMARKET SA/);
+});
+
+test("renderEvolucion: una instancia sin ninguna resuelta en el anio muestra celda sin datos (guion) en su mes", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-03-05", status_type: "open", date_closed: null, due_date: "2099-01-01" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  assert.match(container.innerHTML, /celda-sindatos">—</);
 });
