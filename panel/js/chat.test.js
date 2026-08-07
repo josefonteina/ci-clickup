@@ -7,8 +7,18 @@ const INSTANCES = [
     empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", cod: 55, nombre: "Tarea 55", area: "Sala Venta",
     frecuencia: "Mensual", periodo: "Julio 2026", start_date: "2026-07-05T00:00:00Z",
     due_date: "2026-07-31T23:59:00Z", date_closed: "2026-07-28T00:00:00Z",
-    status: "ejecutado", status_type: "closed",
+    status: "ejecutado", status_type: "closed", responsable: "Jose Fonteina",
     criterios: [{ criterio: "Faltante de stock", resuelto: true, evidencia: "3" }],
+    comentario: "revisar proveedor",
+  },
+  {
+    // due_date bien en el pasado a proposito (mismo criterio que el item de mas abajo con
+    // "2020-01-01") para que isResuelta() de true sin importar la fecha real de la maquina.
+    empresa: "NEOMARKET SA", sucursal: "CD LUQUE", cod: 1, nombre: "Tarea 1", area: "Sala Venta",
+    frecuencia: "Diario", periodo: "2020-06-15", start_date: "2020-06-15T00:00:00Z",
+    due_date: "2020-06-15T23:59:00Z", date_closed: null,
+    status: "pendiente", status_type: "open", responsable: "Maria Lopez",
+    criterios: [],
   },
   {
     empresa: "NEOMARKET SA", sucursal: "CDE", cod: 55, nombre: "Tarea 55", area: "Sala Venta",
@@ -16,14 +26,14 @@ const INSTANCES = [
     due_date: "2020-01-01T00:00:00Z", date_closed: null, // vencida hace mucho, sin cerrar --
     // fecha bien en el pasado a propósito, para que isResuelta() de true sin importar la fecha
     // real de la maquina donde corra el test (calcularCumplimiento usa `now = new Date()` real)
-    status: "pendiente", status_type: "open",
+    status: "pendiente", status_type: "open", responsable: "Jose Fonteina",
     criterios: [],
   },
   {
     empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", cod: 2, nombre: "Conciliación Banco", area: "Finanzas",
     frecuencia: "Mensual", periodo: "Agosto 2026", start_date: "2026-08-01T00:00:00Z",
     due_date: "2026-08-31T23:59:00Z", date_closed: "2026-08-05T00:00:00Z",
-    status: "ejecutado", status_type: "closed",
+    status: "ejecutado", status_type: "closed", responsable: "Carlos Ruiz",
     criterios: [{ criterio: "Sin anomalías", resuelto: true }],
   },
 ];
@@ -77,7 +87,7 @@ test("ejecutarTool: get_evolucion delega en tendenciaMensualComparativa", () => 
 });
 
 test("ejecutarTool: listar_valores delega en valoresUnicos", () => {
-  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal" }), ["BOX MATRIZ", "CDE", "MATRIZ"]);
+  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal" }), ["BOX MATRIZ", "CD LUQUE", "CDE", "MATRIZ"]);
 });
 
 test("ejecutarTool: tool desconocida devuelve un error legible, no lanza excepcion", () => {
@@ -105,7 +115,236 @@ test("instanciasFiltradas: empresa/sucursal/area son insensibles a mayusculas y 
   assert.equal(porArea[0].area, "Finanzas");
 });
 
+test("instanciasFiltradas: 'fecha' tiene prioridad sobre ventana/anio/mes y filtra por due_date del dia", () => {
+  const resultado = instanciasFiltradas(INSTANCES, { fecha: "2020-06-15", anio: 2026 });
+  assert.deepEqual(resultado.map((i) => i.cod), [1]);
+});
+
+test("ejecutarTool: get_cumplimiento con 'fecha' responde el dia puntual, no el acumulado del anio", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, fecha: "2020-06-15" });
+  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 0, porcentaje: 0 });
+});
+
+test("instanciasFiltradas: ventana 'semana' prioriza sobre mes/anio y filtra por rango ISO lunes-domingo", () => {
+  const instances = [
+    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" }, // lunes, semana A
+    { cod: 6, empresa: "NEOMARKET SA", due_date: "2020-06-18T12:00:00Z" }, // jueves, misma semana A
+    { cod: 7, empresa: "NEOMARKET SA", due_date: "2020-06-10T12:00:00Z" }, // semana anterior
+  ];
+  const resultado = instanciasFiltradas(instances, { ventana: "semana", fecha: "2020-06-15", anio: 2020 });
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 6]);
+});
+
+test("instanciasFiltradas: ventana 'quincena' filtra por rango dia 1-15 / 16-fin de mes", () => {
+  const instances = [
+    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" }, // quincena 1 (1-15)
+    { cod: 6, empresa: "NEOMARKET SA", due_date: "2020-06-18T12:00:00Z" }, // quincena 2 (16-30)
+    { cod: 7, empresa: "NEOMARKET SA", due_date: "2020-06-10T12:00:00Z" }, // quincena 1
+  ];
+  const resultado = instanciasFiltradas(instances, { ventana: "quincena", fecha: "2020-06-15", anio: 2020 });
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 7]);
+});
+
+test("instanciasFiltradas: ventana 'semana' tambien filtra por empresa/sucursal/area", () => {
+  const instances = [
+    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" },
+    { cod: 2, empresa: "APOLO IMPORT SA", due_date: "2020-06-16T23:59:00Z" },
+  ];
+  const resultado = instanciasFiltradas(instances, { ventana: "semana", fecha: "2020-06-15", empresa: "NEOMARKET SA", anio: 2020 });
+  assert.deepEqual(resultado.map((i) => i.cod), [1]);
+});
+
+test("ejecutarTool: get_cumplimiento con ventana 'semana' calcula sobre esa semana, no sobre el mes/anio completo", () => {
+  const instances = [
+    { due_date: "2020-06-15T23:59:00Z", status_type: "closed", date_closed: "2020-06-15T00:00:00Z" }, // en la semana, cumplida
+    { due_date: "2020-06-18T23:59:00Z", status_type: "open", date_closed: null }, // en la semana, sin cumplir
+    { due_date: "2020-06-10T23:59:00Z", status_type: "closed", date_closed: "2020-06-10T00:00:00Z" }, // fuera de la semana
+  ];
+  const resultado = ejecutarTool(instances, "get_cumplimiento", { ventana: "semana", fecha: "2020-06-15", anio: 2020 });
+  assert.deepEqual(resultado, { esperadas: 2, cumplidas: 1, porcentaje: 50 });
+});
+
+test("ejecutarTool: ventana 'semana' sin 'fecha' es un error explicito, no un resultado vacio en silencio", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { ventana: "semana", anio: 2026 });
+  assert.match(resultado.error, /fecha/);
+});
+
+test("ejecutarTool: ventana 'quincena' con 'fecha' malformada es un error explicito", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { ventana: "quincena", fecha: "hoy", anio: 2026 });
+  assert.match(resultado.error, /fecha/);
+});
+
+test("ejecutarTool: 'fecha' malformada (no YYYY-MM-DD) para un dia puntual es un error explicito", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { fecha: "07/08/2026", anio: 2026 });
+  assert.match(resultado.error, /fecha/);
+});
+
+test("ejecutarTool: sucursal con nombre compartido por varias empresas sin especificar empresa es un error explicito", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", status_type: "closed" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", status_type: "open" },
+  ];
+  const resultado = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, mes: 8, ventana: "mes", sucursal: "MATRIZ" });
+  assert.match(resultado.error, /APOLO IMPORT SA/);
+  assert.match(resultado.error, /BETANZOS SA/);
+});
+
+test("ejecutarTool: sucursal compartida SI se resuelve si se especifica tambien la empresa", () => {
+  // due_date/date_closed en el pasado a proposito (mismo criterio que el resto del archivo)
+  // para que isResuelta() de true sin depender de la fecha real de la maquina.
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", date_closed: "2020-08-05T00:00:00Z", status_type: "closed" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
+  ];
+  const resultado = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, mes: 8, ventana: "mes", sucursal: "MATRIZ", empresa: "APOLO IMPORT SA" });
+  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 1, porcentaje: 100 });
+});
+
+test("ejecutarTool: sucursal sin ambiguedad real (una sola empresa la tiene) no requiere especificar empresa", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", sucursal: "CDE" });
+  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 0, porcentaje: 0 });
+});
+
+test("ejecutarTool: get_evolucion campo='sucursal' sin 'empresa' es un error explicito, no mezcla empresas distintas", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", start_date: "2026-08-01T00:00:00Z" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", start_date: "2026-08-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_evolucion", { campo: "sucursal" });
+  assert.match(resultado.error, /empresa/);
+});
+
+test("ejecutarTool: get_evolucion campo='sucursal' con 'empresa' solo agrupa las sucursales de esa empresa", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", start_date: "2026-08-01T00:00:00Z" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", start_date: "2026-08-01T00:00:00Z" },
+    { empresa: "APOLO IMPORT SA", sucursal: "CDE", start_date: "2026-08-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_evolucion", { campo: "sucursal", empresa: "APOLO IMPORT SA" });
+  assert.deepEqual(resultado.map((r) => r.sucursal).sort(), ["CDE", "MATRIZ"]);
+});
+
 test("ejecutarTool: listar_valores admite frecuencia y cod", () => {
-  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "frecuencia" }), ["Mensual"]);
-  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "cod" }), [2, 55]);
+  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "frecuencia" }), ["Diario", "Mensual"]);
+  assert.deepEqual(ejecutarTool(INSTANCES, "listar_valores", { campo: "cod" }), [1, 2, 55]);
+});
+
+test("ejecutarTool: get_evolucion campo='sucursal' sin ambiguedad real (una sola empresa en el dataset) no requiere 'empresa'", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", start_date: "2026-08-01T00:00:00Z" },
+    { empresa: "APOLO IMPORT SA", sucursal: "CDE", start_date: "2026-08-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_evolucion", { campo: "sucursal" });
+  assert.deepEqual(resultado.map((r) => r.sucursal).sort(), ["CDE", "MATRIZ"]);
+});
+
+test("instanciasFiltradas: filtra tambien por 'responsable'", () => {
+  const resultado = instanciasFiltradas(INSTANCES, { anio: 2026, mes: 7, responsable: "Jose Fonteina" });
+  assert.deepEqual(resultado.map((i) => i.cod), [55, 55]);
+});
+
+test("ejecutarTool: get_desglose admite campo='responsable'", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_desglose", { campo: "responsable", anio: 2026, mes: 7, ventana: "mes" });
+  const nombres = resultado.map((r) => r.responsable).sort();
+  assert.deepEqual(nombres, ["Jose Fonteina"]);
+});
+
+test("ejecutarTool: get_desglose campo='sucursal' con sucursal ambigua entre empresas sin 'empresa' es un error explicito", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2020-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "closed" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2020-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
+  ];
+  const resultado = ejecutarTool(instances, "get_desglose", { campo: "sucursal", anio: 2020 });
+  assert.match(resultado.error, /MATRIZ/);
+});
+
+test("ejecutarTool: get_desglose campo='sucursal' con 'empresa' se resuelve sin ambiguedad", () => {
+  const instances = [
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2020-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "closed" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2020-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
+  ];
+  const resultado = ejecutarTool(instances, "get_desglose", { campo: "sucursal", anio: 2020, empresa: "APOLO IMPORT SA" });
+  assert.deepEqual(resultado, [{ sucursal: "MATRIZ", esperadas: 1, cumplidas: 1, porcentaje: 100 }]);
+});
+
+test("ejecutarTool: get_atraso agrupa dias de atraso por el campo pedido", () => {
+  const instances = [
+    // vencida hace mucho, sin cerrar
+    { area: "Finanzas", frecuencia: "Mensual", start_date: "2020-06-01T00:00:00Z", status_type: "open", date_closed: null, due_date: "2020-06-01T00:00:00Z" },
+    // cumplida tarde
+    { area: "Finanzas", frecuencia: "Mensual", start_date: "2020-06-01T00:00:00Z", status_type: "closed", date_closed: "2020-06-10T00:00:00Z", due_date: "2020-06-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_atraso", { campo: "area", anio: 2020 });
+  assert.equal(resultado.length, 1);
+  assert.equal(resultado[0].area, "Finanzas");
+  assert.equal(resultado[0].cantidad, 2);
+});
+
+test("ejecutarTool: get_ranking_anomalias cuenta sobre el TOTAL real, no solo las primeras 30", () => {
+  const instances = Array.from({ length: 35 }, (_, idx) => ({
+    empresa: "NEOMARKET SA", sucursal: idx % 2 === 0 ? "BOX MATRIZ" : "CDE",
+    start_date: "2026-07-05T00:00:00Z",
+    criterios: [{ criterio: "Faltante de stock", resuelto: true, evidencia: "1" }],
+  }));
+  const anomaliasCrudas = ejecutarTool(instances, "get_anomalias", { anio: 2026, mes: 7 });
+  assert.equal(anomaliasCrudas.total, 35);
+  assert.equal(anomaliasCrudas.anomalias.length, 30);
+
+  const ranking = ejecutarTool(instances, "get_ranking_anomalias", { campo: "sucursal", anio: 2026, mes: 7 });
+  const total = ranking.reduce((acc, r) => acc + r.count, 0);
+  assert.equal(total, 35);
+});
+
+test("ejecutarTool: get_anomalias incluye comentario y responsable en cada fila", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_anomalias", { anio: 2026, mes: 7 });
+  assert.equal(resultado.anomalias[0].comentario, "revisar proveedor");
+  assert.equal(resultado.anomalias[0].responsable, "Jose Fonteina");
+});
+
+test("ejecutarTool: listar_instancias devuelve tareas puntuales con estado y dias de atraso", () => {
+  const resultado = ejecutarTool(INSTANCES, "listar_instancias", { anio: 2026, mes: 7 });
+  assert.equal(resultado.total, 2);
+  const cde = resultado.tareas.find((t) => t.sucursal === "CDE");
+  assert.equal(cde.estado, "vencida_abierta");
+  assert.ok(cde.diasAtraso > 0);
+  const boxMatriz = resultado.tareas.find((t) => t.sucursal === "BOX MATRIZ");
+  assert.equal(boxMatriz.estado, "cumplida_a_tiempo");
+});
+
+test("ejecutarTool: listar_instancias filtra por 'estado'", () => {
+  const resultado = ejecutarTool(INSTANCES, "listar_instancias", { anio: 2026, mes: 7, estado: "vencida_abierta" });
+  assert.equal(resultado.total, 1);
+  assert.equal(resultado.tareas[0].sucursal, "CDE");
+});
+
+test("ejecutarTool: get_historico filtra por anio/mes de archivado_en y por empresa/sucursal", () => {
+  const historico = [
+    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", cod: 20, nombre: "Tarea 20", periodo: "2026-06-02", due_date: "2026-06-02T23:59:00Z", archivado_en: "2026-08-05T10:00:00Z" },
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", cod: 30, nombre: "Tarea 30", periodo: "2026-06-03", due_date: "2026-06-03T23:59:00Z", archivado_en: "2026-07-06T10:00:00Z" },
+  ];
+  const resultado = ejecutarTool([], "get_historico", { anio: 2026, mes: 7 }, historico);
+  assert.equal(resultado.total, 2);
+
+  const porEmpresa = ejecutarTool([], "get_historico", { anio: 2026, mes: 7, empresa: "NEOMARKET SA" }, historico);
+  assert.equal(porEmpresa.total, 1);
+  assert.equal(porEmpresa.registros[0].sucursal, "CDE");
+});
+
+test("ejecutarTool: get_historico sin filtros usa el historico recibido, no el array de instancias", () => {
+  const historico = [
+    { empresa: "X", sucursal: "Y", archivado_en: "2026-01-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(INSTANCES, "get_historico", {}, historico);
+  assert.equal(resultado.total, 1);
+});
+
+test("ejecutarTool: listar_valores(campo='sucursal', empresa=X) solo trae sucursales de esa empresa", () => {
+  const resultado = ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal", empresa: "NEOMARKET SA" });
+  assert.deepEqual(resultado, ["BOX MATRIZ", "CD LUQUE", "CDE"]);
+});
+
+test("ejecutarTool: listar_valores(campo='sucursal') sin empresa sigue devolviendo todas mezcladas (compatibilidad)", () => {
+  const resultado = ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal" });
+  assert.deepEqual(resultado, ["BOX MATRIZ", "CD LUQUE", "CDE", "MATRIZ"]);
 });

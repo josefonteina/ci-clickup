@@ -64,6 +64,55 @@ export function filtrarInstanciasParaVentana(instances, { ventana, anio, mes }) 
     .filter((inst) => frecuencias.has(inst.frecuencia));
 }
 
+// Filtra por un dia puntual (ej. "hoy") en vez de mes/anio -- usa due_date, no start_date,
+// porque el resto del panel (isResuelta/isCumplida) ya trata due_date como el limite de "cuenta
+// hoy": para Diario due_date == start_date, y para las demas frecuencias esto captura las que
+// justo vencen ese dia, que es la lectura natural de "como van las tareas de hoy".
+function isoDate(d) {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function filtrarInstanciasPorDia(instances, fecha) {
+  return instances.filter((inst) => inst.due_date && isoDate(new Date(inst.due_date)) === fecha);
+}
+
+// Filtra por un rango de dias inclusive [desde, hasta] (YYYY-MM-DD), tambien por due_date --
+// usado por "semana"/"quincena", que son un rango de dias, no un dia puntual ni un mes/anio.
+export function filtrarInstanciasPorRango(instances, desde, hasta) {
+  return instances.filter((inst) => {
+    if (!inst.due_date) return false;
+    const fecha = isoDate(new Date(inst.due_date));
+    return fecha >= desde && fecha <= hasta;
+  });
+}
+
+// Semana ISO (lunes a domingo) que contiene "fecha" -- mismo criterio que period_label()
+// en renovar_tareas.py (isocalendar()[1]), asi el rango coincide con como ClickUp ya agrupa
+// las tareas Semanales en su periodo "Semana N AAAA".
+export function rangoSemana(fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const dow = d.getUTCDay() || 7; // lunes=1 ... domingo=7
+  const inicio = new Date(d);
+  inicio.setUTCDate(d.getUTCDate() - (dow - 1));
+  const fin = new Date(inicio);
+  fin.setUTCDate(inicio.getUTCDate() + 6);
+  return { desde: isoDate(inicio), hasta: isoDate(fin) };
+}
+
+// Quincena (dia 1-15 o 16-fin de mes) que contiene "fecha" -- mismo criterio que
+// period_label()/generate_periods() en renovar_tareas.py.
+export function rangoQuincena(fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const anio = d.getUTCFullYear();
+  const mes = d.getUTCMonth();
+  const ultimoDiaMes = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  const [desdeDia, hastaDia] = d.getUTCDate() <= 15 ? [1, 15] : [16, ultimoDiaMes];
+  return {
+    desde: isoDate(new Date(Date.UTC(anio, mes, desdeDia))),
+    hasta: isoDate(new Date(Date.UTC(anio, mes, hastaDia))),
+  };
+}
+
 export function estadoBajaFrecuencia(instance, now = new Date()) {
   if (instance.status_type === "closed") return "cumplida";
   if (instance.due_date && new Date(instance.due_date) <= now) return "vencida";
@@ -257,4 +306,17 @@ export function periodosDeSucursal(instances, cod, sucursal, sector, now = new D
       estado: estadoPeriodo(i, now),
       diasAtraso: diasAtraso(i, now),
     }));
+}
+
+// Filtra el historico de archivado (distinto de "instances" -- son los registros livianos que
+// escribe archivar_no_ejecutadas.py, con fecha de archivado, no de vencimiento) por anio/mes de
+// archivado_en.
+export function filtrarHistoricoPorFecha(historico, { anio, mes } = {}) {
+  return historico.filter((h) => {
+    if (!h.archivado_en) return false;
+    const d = new Date(h.archivado_en);
+    if (anio != null && d.getUTCFullYear() !== anio) return false;
+    if (mes != null && d.getUTCMonth() + 1 !== mes) return false;
+    return true;
+  });
 }

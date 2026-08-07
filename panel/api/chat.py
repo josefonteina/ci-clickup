@@ -41,18 +41,68 @@ def _system_instruction() -> str:
     hoy = datetime.now(PARAGUAY_TZ).strftime("%Y-%m-%d")
     return (
         f"Hoy es {hoy} (hora Paraguay). Usa siempre esta fecha como 'ahora' -- "
-        "nunca asumas el anio/mes actual por tu cuenta de entrenamiento. "
+        "nunca asumas el anio/mes actual por tu cuenta de entrenamiento. Si te preguntan por "
+        "'hoy' o por un dia puntual (no un mes ni el anio completo), pasa el parametro 'fecha' "
+        "en formato YYYY-MM-DD (usa la fecha de hoy de arriba si dicen 'hoy') en las tools que lo "
+        "acepten -- eso filtra por el dia exacto en vez de traer el acumulado del mes o del anio, "
+        "que es un dato distinto al que te estan pidiendo. Si preguntan por 'esta semana' o 'esta "
+        "quincena', pasa ventana='semana'/'quincena' JUNTO CON fecha=hoy (o el dia puntual dentro "
+        "de esa semana/quincena si lo mencionan) -- la tool calcula sola el rango exacto (semana "
+        "ISO lunes a domingo; quincena dia 1-15 o 16-fin de mes), nunca asumas vos las fechas del "
+        "rango. Igual tenes que mandar 'anio' porque la tool lo exige, pero con 'fecha' o con "
+        "ventana='semana'/'quincena' presentes el resto de mes/anio se ignora. "
         "Sos un asistente del Panel de Control de auditoria interna. Ayudas con dos "
         "tipos de pregunta: (1) preguntas sobre los datos de auditoria ya cargados -- "
         "usa las tools disponibles, nunca inventes numeros ni nombres de empresa/"
-        "sucursal/area; si no estas seguro de que un nombre exista tal cual, llama "
-        "primero a listar_valores. (2) preguntas sobre como usar el panel (que "
+        "sucursal/area/responsable; si no estas seguro de que un nombre exista tal cual, llama "
+        "primero a listar_valores (tambien sirve para responsable). Varias empresas comparten "
+        "nombres de sucursal (ej. MATRIZ, CDE, VE) -- si el usuario pregunta por una sucursal sin "
+        "decir la empresa, intenta la tool igual: si es ambigua te va a devolver un error listando "
+        "las empresas candidatas, y ahi le preguntas al usuario cual de esas es. Lo mismo para "
+        "get_desglose/get_atraso/get_evolucion con campo='sucursal': siempre que sepas la empresa "
+        "mandala tambien. Si CUALQUIER tool devuelve {error: ...} (sucursal ambigua, fecha "
+        "faltante u otro), nunca sigas como si hubiera funcionado -- pedile al usuario que aclare, "
+        "explicandole el motivo del error. Usa get_cumplimiento/get_desglose para porcentajes, "
+        "get_atraso para preguntas de mora/dias de atraso (no porcentaje), listar_instancias "
+        "cuando pregunten CUALES tareas puntuales estan en tal estado (no cuantas ni que "
+        "porcentaje), get_ranking_anomalias (no get_anomalias) para CONTAR anomalias por grupo -- "
+        "get_anomalias corta en 30 filas y contar sobre eso da un numero incorrecto si hay mas -- y "
+        "get_historico solo para la pestaña Historico (tareas archivadas por NO EJECUTADO), que es "
+        "un dato distinto del cumplimiento o la evolucion. "
+        "(2) preguntas sobre como usar el panel (que "
         "significa una frecuencia, como filtrar, que pestanas hay y que muestra "
         "cada una) -- respondelas directo, sin necesitar ninguna tool, basandote "
         f"UNICAMENTE en esta descripcion real de las pestanas:\n{PESTANAS_PANEL}\n"
         "Si una tool devuelve un error, pedile al usuario que aclare en vez de "
         "adivinar. Respondes siempre en espanol, de forma breve y concreta."
     )
+
+_FECHA_PROP = {
+    "type": "string",
+    "description": (
+        "YYYY-MM-DD. Usar para preguntas sobre 'hoy' o un dia puntual (filtra por el "
+        "vencimiento exacto de ese dia, ignorando ventana/mes/anio), o como ancla "
+        "obligatoria cuando ventana=semana o ventana=quincena."
+    ),
+}
+_VENTANA_PROP = {
+    "type": "string", "enum": ["mes", "anio", "semana", "quincena"],
+    "description": (
+        "mes = solo Diario/Semanal/Quincenal/Mensual; anio = incluye tambien "
+        "Trimestral/Cuatrimestral/Semestral/Anual; semana/quincena = un rango de "
+        "dias puntual (requiere 'fecha' como ancla, ej. hoy, para saber cual "
+        "semana ISO lunes-domingo o cual quincena dia 1-15/16-fin de mes)."
+    ),
+}
+_RESPONSABLE_PROP = {"type": "string", "description": "Nombre exacto del auditor responsable (ver listar_valores)"}
+_EMPRESA_PARA_SUCURSAL_PROP = {
+    "type": "string",
+    "description": (
+        "Recomendado si campo='sucursal' -- varias empresas comparten nombres de sucursal "
+        "(ej. MATRIZ, CDE), y sin este filtro la tool puede devolver un error de ambiguedad "
+        "en vez del resultado."
+    ),
+}
 
 TOOLS = [
     {
@@ -61,7 +111,7 @@ TOOLS = [
                 "name": "get_cumplimiento",
                 "description": (
                     "Calcula el % de cumplimiento (tareas cumplidas / tareas "
-                    "esperadas) para un filtro de empresa, sucursal, ventana y "
+                    "esperadas) para un filtro de empresa, sucursal, responsable, ventana y "
                     "periodo. Usar para preguntas sobre porcentaje de cumplimiento."
                 ),
                 "parameters": {
@@ -69,34 +119,60 @@ TOOLS = [
                     "properties": {
                         "empresa": {"type": "string", "description": "Nombre exacto de la empresa"},
                         "sucursal": {"type": "string", "description": "Nombre exacto de la sucursal"},
-                        "ventana": {
-                            "type": "string", "enum": ["mes", "anio"],
-                            "description": "mes = solo Diario/Semanal/Quincenal/Mensual; anio = incluye tambien Trimestral/Cuatrimestral/Semestral/Anual",
-                        },
+                        "responsable": _RESPONSABLE_PROP,
+                        "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
                             "description": "1-12, solo aplica si ventana=mes. Si se omite (ej. el usuario pide el anio completo), se asume ventana=anio automaticamente.",
                         },
+                        "fecha": _FECHA_PROP,
                     },
                     "required": ["anio"],
                 },
             },
             {
                 "name": "get_desglose",
-                "description": "Desglosa el % de cumplimiento agrupado por area, frecuencia o codigo de tarea.",
+                "description": "Desglosa el % de cumplimiento agrupado por area, frecuencia, codigo de tarea, sucursal o responsable.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["area", "frecuencia", "cod"]},
-                        "empresa": {"type": "string"},
+                        "campo": {"type": "string", "enum": ["area", "frecuencia", "cod", "sucursal", "responsable"]},
+                        "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {"type": "string"},
-                        "ventana": {"type": "string", "enum": ["mes", "anio"]},
+                        "responsable": _RESPONSABLE_PROP,
+                        "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
                             "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
                         },
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["campo", "anio"],
+                },
+            },
+            {
+                "name": "get_atraso",
+                "description": (
+                    "Calcula la cantidad y el promedio de dias de atraso (tareas vencidas sin "
+                    "cerrar, o cerradas tarde) agrupado por area, frecuencia, codigo de tarea, "
+                    "sucursal o responsable. Usar para preguntas sobre mora/atraso, no de % de cumplimiento."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "campo": {"type": "string", "enum": ["area", "frecuencia", "cod", "sucursal", "responsable"]},
+                        "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
+                        "sucursal": {"type": "string"},
+                        "responsable": _RESPONSABLE_PROP,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": {
+                            "type": "integer",
+                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                        },
+                        "fecha": _FECHA_PROP,
                     },
                     "required": ["campo", "anio"],
                 },
@@ -105,8 +181,10 @@ TOOLS = [
                 "name": "get_anomalias",
                 "description": (
                     "Lista las anomalias detectadas (criterios marcados con "
-                    "evidencia) para un periodo y filtro dado. Devuelve un "
-                    "maximo de 30 anomalias mas el total real si hay mas."
+                    "evidencia, con su comentario y responsable) para un periodo y filtro dado. "
+                    "Devuelve un maximo de 30 anomalias mas el total real si hay mas -- si hay mas "
+                    "de 30 y la pregunta es sobre CONTEOS por area/sucursal/criterio, usar "
+                    "get_ranking_anomalias en vez de contar manualmente estas 30 filas."
                 ),
                 "parameters": {
                     "type": "object",
@@ -114,13 +192,90 @@ TOOLS = [
                         "empresa": {"type": "string"},
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
+                        "responsable": _RESPONSABLE_PROP,
+                        "ventana": {
+                            "type": "string", "enum": ["semana", "quincena"],
+                            "description": "Opcional. Solo para acotar a una semana o quincena puntual (requiere 'fecha' como ancla). Si se omite, se usa mes/anio.",
+                        },
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
                             "description": "1-12. Si se omite, trae anomalias de todo el anio, no de un mes en particular.",
                         },
+                        "fecha": _FECHA_PROP,
                     },
                     "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_ranking_anomalias",
+                "description": (
+                    "Cuenta las anomalias agrupadas por sucursal, area, sector o criterio (de mayor "
+                    "a menor), sobre el TOTAL real -- usar esta tool, no get_anomalias, para "
+                    "cualquier pregunta de conteo/ranking de anomalias."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "campo": {"type": "string", "enum": ["sucursal", "area", "sector_lista", "criterio"]},
+                        "empresa": {"type": "string"},
+                        "sucursal": {"type": "string"},
+                        "area": {"type": "string"},
+                        "responsable": _RESPONSABLE_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": {"type": "integer", "description": "1-12. Si se omite, trae anomalias de todo el anio."},
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["campo", "anio"],
+                },
+            },
+            {
+                "name": "listar_instancias",
+                "description": (
+                    "Lista tareas puntuales (nombre, sucursal, responsable, estado, dias de atraso) "
+                    "que cumplen un filtro -- usar para preguntas sobre CUALES tareas especificas "
+                    "estan vencidas/pendientes/al dia, no para porcentajes. Devuelve un maximo de "
+                    "30 filas mas el total real si hay mas."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string"},
+                        "sucursal": {"type": "string"},
+                        "area": {"type": "string"},
+                        "responsable": _RESPONSABLE_PROP,
+                        "estado": {
+                            "type": "string",
+                            "enum": ["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"],
+                            "description": "Opcional. vencida_abierta = pendiente y ya vencida; en_plazo = pendiente pero todavia no vencida.",
+                        },
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": {
+                            "type": "integer",
+                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                        },
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_historico",
+                "description": (
+                    "Consulta la pestaña Historico: tareas Diario/Semanal/Quincenal/Mensual que se "
+                    "archivaron (status NO EJECUTADO) por no haberse ejecutado nunca dentro de su "
+                    "periodo, con la fecha en que se archivaron. No es cumplimiento ni evolucion."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string"},
+                        "sucursal": {"type": "string"},
+                        "anio": {"type": "integer", "description": "Anio en que se archivo (no el anio de la tarea)."},
+                        "mes": {"type": "integer", "description": "1-12, mes en que se archivo. Si se omite, trae todo el anio."},
+                    },
+                    "required": [],
                 },
             },
             {
@@ -128,7 +283,10 @@ TOOLS = [
                 "description": "Devuelve el % de cumplimiento mes a mes en el anio, agrupado por empresa o sucursal.",
                 "parameters": {
                     "type": "object",
-                    "properties": {"campo": {"type": "string", "enum": ["empresa", "sucursal"]}},
+                    "properties": {
+                        "campo": {"type": "string", "enum": ["empresa", "sucursal"]},
+                        "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
+                    },
                     "required": ["campo"],
                 },
             },
@@ -136,7 +294,7 @@ TOOLS = [
                 "name": "listar_valores",
                 "description": (
                     "Devuelve la lista de valores reales para un campo (empresa, "
-                    "sucursal, area, frecuencia o codigo de tarea). Usar SIEMPRE "
+                    "sucursal, area, frecuencia, codigo de tarea o responsable). Usar SIEMPRE "
                     "antes de filtrar por un nombre si no estas seguro de que "
                     "exista exactamente como lo escribio el usuario -- incluidas "
                     "las frecuencias (ej. confirmar si existe 'S/necesidad' antes "
@@ -145,7 +303,11 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "area", "frecuencia", "cod"]},
+                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable"]},
+                        "empresa": {
+                            "type": "string",
+                            "description": "Opcional, solo tiene efecto si campo='sucursal' -- acota la lista a las sucursales de esa empresa en vez de mezclar las de todas.",
+                        },
                     },
                     "required": ["campo"],
                 },

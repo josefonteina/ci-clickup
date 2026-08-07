@@ -1,10 +1,20 @@
 import {
   filtrarInstanciasParaVentana,
   filtrarInstanciasPorFecha,
+  filtrarInstanciasPorDia,
+  filtrarInstanciasPorRango,
+  filtrarHistoricoPorFecha,
+  rangoSemana,
+  rangoQuincena,
   calcularCumplimiento,
   agruparYCalcular,
+  agruparYCalcularAtraso,
   anomaliasDe,
+  rankingAnomalias,
   tendenciaMensualComparativa,
+  estadoPeriodo,
+  diasAtraso,
+  sucursalesDeEmpresa,
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
 
@@ -14,7 +24,76 @@ function normalizar(str) {
   return String(str ?? "").trim().toLowerCase().normalize("NFD").replace(DIACRITICOS, "");
 }
 
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function requerirFecha(fecha, motivo) {
+  if (!fecha || !FECHA_RE.test(fecha)) {
+    throw new Error(`Se necesita el parametro 'fecha' en formato YYYY-MM-DD para ${motivo} (recibido: ${JSON.stringify(fecha ?? null)}).`);
+  }
+}
+
+// Varias empresas comparten nombre de sucursal (ej. "MATRIZ" lo tienen 14 empresas distintas,
+// "CDE" y "VE" varias mas -- confirmado contra ci_clickup.xlsx). Filtrar solo por sucursal sin
+// empresa mezclaria en silencio los datos de esas empresas bajo un mismo nombre, dando un
+// numero que no corresponde a ninguna empresa real. Se detecta contra los datos reales (no una
+// lista hardcodeada) para no quedar desactualizado si el Excel cambia.
+function empresasConEsaSucursal(instances, sucursal) {
+  return new Set(
+    instances.filter((i) => normalizar(i.sucursal) === normalizar(sucursal)).map((i) => i.empresa)
+  );
+}
+
+// Mismo riesgo que arriba pero para agrupar TODAS las sucursales de una sola vez (get_desglose/
+// get_evolucion con campo="sucursal") -- agrupa por el valor crudo del campo (igual que
+// agruparYCalcular/tendenciaMensualComparativa) y devuelve los valores que aparecen en mas de
+// una empresa.
+function clavesConVariasEmpresas(instances, campo) {
+  const mapa = new Map();
+  for (const i of instances) {
+    if (!mapa.has(i[campo])) mapa.set(i[campo], new Set());
+    mapa.get(i[campo]).add(i.empresa);
+  }
+  return [...mapa.entries()].filter(([, empresas]) => empresas.size > 1).map(([clave]) => clave);
+}
+
+function porEmpresaSucursalArea(instances, args) {
+  if (args.sucursal && !args.empresa) {
+    const empresas = empresasConEsaSucursal(instances, args.sucursal);
+    if (empresas.size > 1) {
+      throw new Error(
+        `Hay ${empresas.size} empresas con una sucursal llamada "${args.sucursal}" (${[...empresas].join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
+      );
+    }
+  }
+  return instances.filter((i) => {
+    if (args.empresa && normalizar(i.empresa) !== normalizar(args.empresa)) return false;
+    if (args.sucursal && normalizar(i.sucursal) !== normalizar(args.sucursal)) return false;
+    if (args.area && normalizar(i.area) !== normalizar(args.area)) return false;
+    if (args.responsable && normalizar(i.responsable) !== normalizar(args.responsable)) return false;
+    return true;
+  });
+}
+
+const RANGO_POR_VENTANA = { semana: rangoSemana, quincena: rangoQuincena };
+
 export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstanciasParaVentana) {
+  // "semana"/"quincena" tiene prioridad sobre mes/anio -- sin esto, una pregunta por "esta
+  // semana"/"esta quincena" no tenia ningun parametro que la representara y caia en "mes" (lo
+  // mas angosto disponible), mezclando todo un mes en la respuesta. Usa "fecha" como ancla del
+  // dia dentro de esa semana/quincena (el propio dia si se pregunta por un dia puntual, o "hoy"
+  // segun instruye el system prompt) para saber cual semana/quincena calcular.
+  if (args.ventana === "semana" || args.ventana === "quincena") {
+    requerirFecha(args.fecha, `ventana='${args.ventana}'`);
+    const { desde, hasta } = RANGO_POR_VENTANA[args.ventana](args.fecha);
+    return porEmpresaSucursalArea(filtrarInstanciasPorRango(instances, desde, hasta), args);
+  }
+  // "fecha" (dia puntual, ej. "hoy") tiene prioridad sobre anio/mes -- sin esto, una
+  // pregunta por "hoy" no tenia ningun parametro que la representara y caia siempre en el
+  // default de ventana "anio" (ver mas abajo), devolviendo el acumulado del año en vez del dia.
+  if (args.fecha) {
+    requerirFecha(args.fecha, "filtrar por un dia puntual");
+    return porEmpresaSucursalArea(filtrarInstanciasPorDia(instances, args.fecha), args);
+  }
   // Si no viene "mes", asumimos ventana "anio" (no "mes") -- filtrarInstanciasPorFecha compara
   // start.getUTCMonth()+1 !== mes cuando ventana es "mes", y esa comparacion es siempre true si
   // mes es undefined, así que "mes" por default sin mes filtraba TODO el dataset a cero en silencio
@@ -25,38 +104,105 @@ export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstancia
     anio: args.anio,
     mes: args.mes,
   });
-  return base.filter((i) => {
-    if (args.empresa && normalizar(i.empresa) !== normalizar(args.empresa)) return false;
-    if (args.sucursal && normalizar(i.sucursal) !== normalizar(args.sucursal)) return false;
-    if (args.area && normalizar(i.area) !== normalizar(args.area)) return false;
-    return true;
-  });
+  return porEmpresaSucursalArea(base, args);
 }
 
 export function valoresUnicos(instances, campo) {
   return [...new Set(instances.map((i) => i[campo]).filter(Boolean))].sort();
 }
 
+// Grupos agregados (get_desglose/get_evolucion) por sucursal necesitan el mismo resguardo que
+// porEmpresaSucursalArea, pero contra TODAS las sucursales del subconjunto filtrado a la vez
+// (no una sola pedida por nombre) -- lanza si alguna clave del agrupamiento resultante mezclaria
+// mas de una empresa.
+function requerirSucursalSinAmbiguedad(instances, empresa) {
+  if (empresa) return instances.filter((i) => normalizar(i.empresa) === normalizar(empresa));
+  const ambiguas = clavesConVariasEmpresas(instances, "sucursal");
+  if (ambiguas.length > 0) {
+    throw new Error(
+      `Hay sucursales con el mismo nombre en mas de una empresa (${ambiguas.join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
+    );
+  }
+  return instances;
+}
+
+const ESTADOS_PERIODO = new Set(["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"]);
+
 const TOOL_DISPATCH = {
   get_cumplimiento: (instances, args) => calcularCumplimiento(instanciasFiltradas(instances, args)),
-  get_desglose: (instances, args) => agruparYCalcular(instanciasFiltradas(instances, args), args.campo),
+  get_desglose: (instances, args) => {
+    const filtradas = requerirSucursalSinAmbiguedad(
+      instanciasFiltradas(instances, args),
+      args.campo === "sucursal" ? args.empresa : undefined
+    );
+    return agruparYCalcular(filtradas, args.campo);
+  },
+  get_atraso: (instances, args) => {
+    const filtradas = requerirSucursalSinAmbiguedad(
+      instanciasFiltradas(instances, args),
+      args.campo === "sucursal" ? args.empresa : undefined
+    );
+    return agruparYCalcularAtraso(filtradas, args.campo);
+  },
   get_anomalias: (instances, args) => {
     const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarInstanciasPorFecha));
     const resumidas = anomalias.slice(0, 30).map(
-      ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia }) =>
-        ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia })
+      ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario }) =>
+        ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario })
     );
     return { total: anomalias.length, anomalias: resumidas };
   },
-  get_evolucion: (instances, args) => tendenciaMensualComparativa(instances, args.campo),
-  listar_valores: (instances, args) => valoresUnicos(instances, args.campo),
+  get_ranking_anomalias: (instances, args) => {
+    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarInstanciasPorFecha));
+    return rankingAnomalias(anomalias, args.campo);
+  },
+  get_evolucion: (instances, args) => {
+    // campo="sucursal" agrupa por nombre de sucursal crudo -- sin acotar antes a una empresa,
+    // mezclaria en una sola fila las sucursales de igual nombre de empresas distintas (mismo
+    // riesgo que en porEmpresaSucursalArea; ej. "MATRIZ" existe en 14 empresas). El modo "Por
+    // Sucursal" de la pestaña Evolucion tiene el mismo requisito: solo lista sucursales de la
+    // empresa ya seleccionada, nunca mezcla entre empresas.
+    const base = args.campo === "sucursal" ? requerirSucursalSinAmbiguedad(instances, args.empresa) : instances;
+    return tendenciaMensualComparativa(base, args.campo);
+  },
+  listar_instancias: (instances, args) => {
+    const filtradas = instanciasFiltradas(instances, args)
+      .map((i) => ({
+        empresa: i.empresa,
+        sucursal: i.sucursal,
+        sector: i.sector_lista,
+        cod: i.cod,
+        nombre: i.nombre,
+        periodo: i.periodo,
+        area: i.area,
+        frecuencia: i.frecuencia,
+        responsable: i.responsable,
+        comentario: i.comentario,
+        estado: estadoPeriodo(i),
+        diasAtraso: diasAtraso(i),
+      }))
+      .filter((i) => !args.estado || i.estado === args.estado);
+    return { total: filtradas.length, tareas: filtradas.slice(0, 30) };
+  },
+  get_historico: (instances, args, historico) => {
+    const filtrado = filtrarHistoricoPorFecha(historico, { anio: args.anio, mes: args.mes }).filter((h) => {
+      if (args.empresa && normalizar(h.empresa) !== normalizar(args.empresa)) return false;
+      if (args.sucursal && normalizar(h.sucursal) !== normalizar(args.sucursal)) return false;
+      return true;
+    });
+    return { total: filtrado.length, registros: filtrado.slice(0, 30) };
+  },
+  listar_valores: (instances, args) => {
+    if (args.campo === "sucursal" && args.empresa) return sucursalesDeEmpresa(instances, args.empresa);
+    return valoresUnicos(instances, args.campo);
+  },
 };
 
-export function ejecutarTool(instances, name, args) {
+export function ejecutarTool(instances, name, args, historico = []) {
   const fn = TOOL_DISPATCH[name];
   if (!fn) return { error: `Tool desconocida: ${name}` };
   try {
-    return fn(instances, args ?? {});
+    return fn(instances, args ?? {}, historico);
   } catch (e) {
     return { error: `No se pudo ejecutar ${name}: ${e.message}` };
   }
@@ -65,6 +211,7 @@ export function ejecutarTool(instances, name, args) {
 const MAX_VUELTAS = 6;
 let chatHistory = [];
 let getInstances = () => [];
+let getHistorico = () => [];
 
 function widgetEls() {
   return {
@@ -122,7 +269,7 @@ async function enviarPregunta(textoUsuario) {
       return;
     }
 
-    const resultado = ejecutarTool(getInstances(), functionCall.name, functionCall.args || {});
+    const resultado = ejecutarTool(getInstances(), functionCall.name, functionCall.args || {}, getHistorico());
     chatHistory.push({
       role: "user",
       parts: [{ functionResponse: { name: functionCall.name, response: { result: resultado } } }],
@@ -133,8 +280,9 @@ async function enviarPregunta(textoUsuario) {
   renderMensaje("asistente", "No pude completar la respuesta, proba reformular la pregunta.");
 }
 
-export function initChat(obtenerInstances) {
+export function initChat(obtenerInstances, obtenerHistorico = () => []) {
   getInstances = obtenerInstances;
+  getHistorico = obtenerHistorico;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {
     panel.hidden = !panel.hidden;

@@ -397,7 +397,7 @@ async function iniciarDashboard() {
     wireAlturaHeader();
     wireFiltrosMobile();
     window.addEventListener("resize", posicionarIndicadorTab);
-    initChat(() => state.snapshot.instances);
+    initChat(() => state.snapshot.instances, () => state.snapshot.historico || []);
     dashboardInitialized = true;
   }
   document.getElementById("filtro-mes").value = `${state.anio}-${String(state.mes).padStart(2, "0")}`;

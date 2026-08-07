@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -96,6 +96,66 @@ test("frecuenciasParaVentana: anio incluye Cuatrimestral", () => {
 
 test("frecuenciasParaVentana: mes excluye Cuatrimestral", () => {
   assert.ok(!frecuenciasParaVentana("mes").includes("Cuatrimestral"));
+});
+
+test("filtrarInstanciasPorDia: filtra por due_date exacto (dia puntual, no mes/anio)", () => {
+  const instances = [
+    { cod: 1, due_date: "2026-08-07T23:59:00Z" }, // vence hoy
+    { cod: 2, due_date: "2026-08-06T23:59:00Z" }, // vence ayer
+    { cod: 3, due_date: "2026-08-07T05:00:00Z" }, // mismo dia, otra hora -- igual cuenta
+  ];
+  const resultado = filtrarInstanciasPorDia(instances, "2026-08-07");
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 3]);
+});
+
+test("filtrarInstanciasPorDia: instancia sin due_date (ej. S/necesidad) se excluye", () => {
+  assert.deepEqual(filtrarInstanciasPorDia([{ cod: 1, due_date: null }], "2026-08-07"), []);
+});
+
+test("filtrarInstanciasPorRango: filtra por due_date dentro de [desde, hasta] inclusive", () => {
+  const instances = [
+    { cod: 1, due_date: "2026-08-02T23:59:00Z" }, // un dia antes del rango
+    { cod: 2, due_date: "2026-08-03T00:00:00Z" }, // borde desde
+    { cod: 3, due_date: "2026-08-06T12:00:00Z" }, // adentro
+    { cod: 4, due_date: "2026-08-09T23:59:00Z" }, // borde hasta
+    { cod: 5, due_date: "2026-08-10T00:00:00Z" }, // un dia despues del rango
+  ];
+  const resultado = filtrarInstanciasPorRango(instances, "2026-08-03", "2026-08-09");
+  assert.deepEqual(resultado.map((i) => i.cod), [2, 3, 4]);
+});
+
+test("rangoSemana: devuelve la semana ISO lunes-domingo que contiene la fecha", () => {
+  assert.deepEqual(rangoSemana("2026-08-07"), { desde: "2026-08-03", hasta: "2026-08-09" });
+});
+
+test("rangoQuincena: dia <= 15 da la primera quincena del mes", () => {
+  assert.deepEqual(rangoQuincena("2026-08-07"), { desde: "2026-08-01", hasta: "2026-08-15" });
+});
+
+test("rangoQuincena: dia > 15 da la segunda quincena hasta el ultimo dia del mes (incluye meses cortos)", () => {
+  assert.deepEqual(rangoQuincena("2026-08-20"), { desde: "2026-08-16", hasta: "2026-08-31" });
+  assert.deepEqual(rangoQuincena("2026-02-20"), { desde: "2026-02-16", hasta: "2026-02-28" });
+});
+
+test("filtrarHistoricoPorFecha: filtra por anio/mes de archivado_en, no de due_date", () => {
+  const historico = [
+    { cod: 1, due_date: "2026-01-01T00:00:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+    { cod: 2, due_date: "2026-07-05T00:00:00Z", archivado_en: "2026-08-05T10:00:00Z" },
+  ];
+  assert.deepEqual(filtrarHistoricoPorFecha(historico, { anio: 2026, mes: 7 }).map((h) => h.cod), [1]);
+});
+
+test("filtrarHistoricoPorFecha: sin 'mes' trae todo el anio", () => {
+  const historico = [
+    { cod: 1, archivado_en: "2026-01-05T10:00:00Z" },
+    { cod: 2, archivado_en: "2026-11-05T10:00:00Z" },
+    { cod: 3, archivado_en: "2025-11-05T10:00:00Z" },
+  ];
+  assert.deepEqual(filtrarHistoricoPorFecha(historico, { anio: 2026 }).map((h) => h.cod), [1, 2]);
+});
+
+test("filtrarHistoricoPorFecha: registro sin archivado_en se excluye", () => {
+  assert.deepEqual(filtrarHistoricoPorFecha([{ cod: 1, archivado_en: null }], { anio: 2026 }), []);
 });
 
 test("tareasBajaFrecuencia: Cuatrimestral se trata como baja frecuencia en ventana mes", () => {
