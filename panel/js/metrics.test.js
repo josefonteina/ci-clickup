@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -660,4 +660,40 @@ test("tendenciaMensualComparativa: agrupa por sucursal cuando ese es el campo pe
   ];
   const result = tendenciaMensualComparativa(instances, "sucursal", NOW);
   assert.deepEqual(result.map((r) => r.sucursal).sort(), ["CDE", "MATRIZ"]);
+});
+
+test("sectoresDeSucursal: solo devuelve sectores de la empresa+sucursal pedidas, ordenados y sin duplicados", () => {
+  const instances = [
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "SALA VENTA" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "DEPOSITO" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "SALA VENTA" },
+    { empresa: "NEOMARKET SA", sucursal: "CDE", sector_lista: "OTRO" },
+    { empresa: "APOLO IMPORT SA", sucursal: "BOX MATRIZ", sector_lista: "AJENO" },
+  ];
+  assert.deepEqual(sectoresDeSucursal(instances, "NEOMARKET SA", "BOX MATRIZ"), ["DEPOSITO", "SALA VENTA"]);
+});
+
+test("tendenciaMensualComparativaTarea: agrupa por cod, arrastra el nombre del grupo y trae 12 meses", () => {
+  const instances = [
+    { cod: 55, nombre: "Arqueo de caja", status_type: "closed", date_closed: "2026-01-10T00:00:00Z", due_date: "2026-01-10T23:59:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { cod: 65, nombre: "Conteo de stock", status_type: "open", date_closed: null, due_date: "2026-02-01T00:00:00Z", start_date: "2026-02-01T00:00:00Z" },
+  ];
+  const result = tendenciaMensualComparativaTarea(instances, NOW);
+  assert.equal(result.length, 2);
+  const arqueo = result.find((r) => r.cod === 55);
+  assert.equal(arqueo.nombre, "Arqueo de caja");
+  assert.equal(arqueo.meses.length, 12);
+  assert.deepEqual(arqueo.meses[0], { mes: 1, esperadas: 1, cumplidas: 1, porcentaje: 100 });
+  assert.equal(arqueo.porcentaje, 100);
+});
+
+test("tendenciaMensualComparativaTarea: ordena descendente por porcentaje general", () => {
+  const instances = [
+    { cod: 1, nombre: "A", status_type: "closed", date_closed: "2026-01-10T00:00:00Z", due_date: "2026-01-10T23:59:00Z", start_date: "2026-01-05T00:00:00Z" },
+    { cod: 2, nombre: "B", status_type: "open", date_closed: null, due_date: "2020-01-01T00:00:00Z", start_date: "2026-01-05T00:00:00Z" },
+  ];
+  const result = tendenciaMensualComparativaTarea(instances, NOW);
+  assert.deepEqual(result.map((r) => r.cod), [1, 2]);
+  assert.equal(result[0].porcentaje, 100);
+  assert.equal(result[1].porcentaje, 0);
 });

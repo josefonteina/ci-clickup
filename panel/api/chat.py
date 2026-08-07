@@ -24,10 +24,11 @@ PESTANAS_PANEL = (
     "frecuencia (Trimestral/Cuatrimestral/Semestral/Anual).\n"
     "- Desglose: % de cumplimiento agrupado por area de control, frecuencia o "
     "codigo de tarea, en graficos de barras.\n"
-    "- Evolucion: tabla-heatmap del % de cumplimiento mes a mes. Tiene dos modos: "
-    "'Por Empresa' (compara todas las empresas entre si, ignora los filtros de "
-    "empresa/sucursal) y 'Por Sucursal' (lista las sucursales de la empresa "
-    "filtrada). Click en una empresa hace drill-down a sus sucursales.\n"
+    "- Evolucion: tabla-heatmap del % de cumplimiento mes a mes. Tiene 4 niveles "
+    "encadenados, de clic en clic: 'Por Empresa' (compara todas las empresas entre "
+    "si, ignora los filtros de empresa/sucursal) -> 'Por Sucursal' (sucursales de "
+    "la empresa elegida) -> 'Por Sector' (sectores de la sucursal elegida) -> "
+    "'Por Tarea' (tareas de ese sector, nivel final sin mas drill-down).\n"
     "- Anomalias: listado de criterios del checklist de auditoria marcados con "
     "evidencia (tildados por el auditor porque encontro una anomalia).\n"
     "- Historico: tabla de tareas que se archivaron por no haberse ejecutado "
@@ -60,7 +61,9 @@ def _system_instruction() -> str:
         "decir la empresa, intenta la tool igual: si es ambigua te va a devolver un error listando "
         "las empresas candidatas, y ahi le preguntas al usuario cual de esas es. Lo mismo para "
         "get_desglose/get_atraso/get_evolucion con campo='sucursal': siempre que sepas la empresa "
-        "mandala tambien. Si CUALQUIER tool devuelve {error: ...} (sucursal ambigua, fecha "
+        "mandala tambien. Para get_evolucion con campo='sector_lista' son OBLIGATORIOS tanto "
+        "'empresa' como 'sucursal' (un sector solo tiene sentido comparado dentro de una sucursal "
+        "puntual, el mismo nombre de sector se repite en varias). Si CUALQUIER tool devuelve {error: ...} (sucursal ambigua, fecha "
         "faltante u otro), nunca sigas como si hubiera funcionado -- pedile al usuario que aclare, "
         "explicandole el motivo del error. Usa get_cumplimiento/get_desglose para porcentajes, "
         "get_atraso para preguntas de mora/dias de atraso (no porcentaje), listar_instancias "
@@ -280,12 +283,20 @@ TOOLS = [
             },
             {
                 "name": "get_evolucion",
-                "description": "Devuelve el % de cumplimiento mes a mes en el anio, agrupado por empresa o sucursal.",
+                "description": (
+                    "Devuelve el % de cumplimiento mes a mes en el anio, agrupado por empresa, "
+                    "sucursal, sector o codigo de tarea -- mismos 4 niveles que la pestaña "
+                    "Evolucion del panel (Empresa > Sucursal > Sector > Tarea)."
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["empresa", "sucursal"]},
+                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "sector_lista", "cod"]},
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
+                        "sucursal": {
+                            "type": "string",
+                            "description": "Obligatorio si campo='sector_lista' (junto con 'empresa') -- un sector solo tiene sentido comparado dentro de UNA sucursal, el mismo nombre de sector se repite en varias.",
+                        },
                     },
                     "required": ["campo"],
                 },

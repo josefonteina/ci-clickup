@@ -159,17 +159,58 @@ test("renderEvolucion: modo empresa muestra una fila por empresa con 12 celdas d
   assert.equal(celdas.length, 13);
 });
 
-test("renderEvolucion: en modo empresa el nombre de fila es clickeable para drill-down; en modo sucursal no", () => {
+test("renderEvolucion: en modo empresa/sucursal/sector el nombre de fila es clickeable para drill-down (con su nivel de origen); en modo tarea (nivel hoja) no", () => {
   const instances = [
-    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "SECTOR X", cod: 55, nombre: "Arqueo", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
   ];
   const contEmpresa = {};
   renderEvolucion(contEmpresa, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
-  assert.match(contEmpresa.innerHTML, /data-evolucion-drill data-valor="APOLO IMPORT SA"/);
+  assert.match(contEmpresa.innerHTML, /data-evolucion-drill data-evolucion-drill-nivel="empresa" data-valor="APOLO IMPORT SA"/);
 
   const contSucursal = {};
   renderEvolucion(contSucursal, instances, { empresa: "APOLO IMPORT SA", anio: 2026, modo: "sucursal", busqueda: "" });
-  assert.doesNotMatch(contSucursal.innerHTML, /data-evolucion-drill/);
+  assert.match(contSucursal.innerHTML, /data-evolucion-drill data-evolucion-drill-nivel="sucursal" data-valor="CDE"/);
+
+  const contSector = {};
+  renderEvolucion(contSector, instances, { empresa: "APOLO IMPORT SA", sucursal: "CDE", anio: 2026, modo: "sector", busqueda: "" });
+  assert.match(contSector.innerHTML, /data-evolucion-drill data-evolucion-drill-nivel="sector" data-valor="SECTOR X"/);
+
+  const contTarea = {};
+  renderEvolucion(contTarea, instances, { empresa: "APOLO IMPORT SA", sucursal: "CDE", sector: "SECTOR X", anio: 2026, modo: "tarea", busqueda: "" });
+  assert.doesNotMatch(contTarea.innerHTML, /data-evolucion-drill/);
+  assert.match(contTarea.innerHTML, />Tarea 55: Arqueo</);
+});
+
+test("renderEvolucion: modo sector sin sucursal elegida (o modo tarea sin sector) muestra estado vacio guiando al nivel anterior", () => {
+  const contSector = {};
+  renderEvolucion(contSector, [], { empresa: "APOLO IMPORT SA", sucursal: null, anio: 2026, modo: "sector", busqueda: "" });
+  assert.match(contSector.innerHTML, /hacé clic en una sucursal/i);
+
+  const contTarea = {};
+  renderEvolucion(contTarea, [], { empresa: "APOLO IMPORT SA", sucursal: "CDE", sector: null, anio: 2026, modo: "tarea", busqueda: "" });
+  assert.match(contTarea.innerHTML, /hacé clic en un sector/i);
+});
+
+test("renderEvolucion: modo sector solo incluye instancias de la empresa+sucursal activas, agrupadas por sector_lista", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "SECTOR X", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", sector_lista: "SECTOR Y", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "APOLO IMPORT SA", sucursal: "CDE", anio: 2026, modo: "sector", busqueda: "" });
+  assert.match(container.innerHTML, />SECTOR X</);
+  assert.doesNotMatch(container.innerHTML, /SECTOR Y/);
+});
+
+test("renderEvolucion: modo tarea solo incluye instancias del sector activo, mostrando 'Tarea {cod}: {nombre}'", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "SECTOR X", cod: 55, nombre: "Arqueo", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "SECTOR Y", cod: 99, nombre: "Otra", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "APOLO IMPORT SA", sucursal: "CDE", sector: "SECTOR X", anio: 2026, modo: "tarea", busqueda: "" });
+  assert.match(container.innerHTML, />Tarea 55: Arqueo</);
+  assert.doesNotMatch(container.innerHTML, /Otra/);
 });
 
 test("renderEvolucion: modo sucursal solo incluye instancias de la empresa activa", () => {

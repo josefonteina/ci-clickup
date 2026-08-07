@@ -283,9 +283,37 @@ export function tendenciaMensualComparativa(instances, campo, now = new Date()) 
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 }
 
+// Nivel "tarea" de la pestaña Evolución: a diferencia de empresa/sucursal/sector (un solo campo
+// de texto por instancia), una tarea se identifica por `cod` pero se muestra como "Tarea N: nombre"
+// -- por eso no reusa tendenciaMensualComparativa(campo) tal cual, agrupa por cod y arrastra el
+// nombre del primer elemento del grupo (mismo cod = mismo nombre siempre, es la definición del Excel).
+export function tendenciaMensualComparativaTarea(instances, now = new Date()) {
+  const grupos = new Map();
+  for (const inst of instances) {
+    const key = inst.cod;
+    if (!grupos.has(key)) grupos.set(key, []);
+    grupos.get(key).push(inst);
+  }
+  return Array.from(grupos.entries())
+    .map(([cod, group]) => ({
+      cod,
+      nombre: group[0].nombre,
+      meses: tendenciaMensual(group, now),
+      ...calcularCumplimiento(group, now),
+    }))
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+}
+
 export function sucursalesDeEmpresa(instances, empresa) {
   const relevantes = empresa === "todas" ? instances : instances.filter((i) => i.empresa === empresa);
   return [...new Set(relevantes.map((i) => i.sucursal))].sort();
+}
+
+// Sectores de una sucursal puntual -- usado por el nivel "sector" de Evolución para saber si hay
+// datos antes de renderizar la matriz (mismo criterio que sucursalesDeEmpresa arriba).
+export function sectoresDeSucursal(instances, empresa, sucursal) {
+  const relevantes = instances.filter((i) => i.empresa === empresa && i.sucursal === sucursal);
+  return [...new Set(relevantes.map((i) => i.sector_lista))].sort();
 }
 
 export function estadoPeriodo(instance, now = new Date()) {

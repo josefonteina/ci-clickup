@@ -1,7 +1,8 @@
 import {
   filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
-  atrasoAgregadoPorEstado, tendenciaMensualComparativa, desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
+  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
+  desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -389,13 +390,16 @@ export function renderHistorico(container, historico, { orden, busqueda }) {
   `;
 }
 
-const NOMBRE_COLUMNA_MATRIZ = { empresa: "Empresa", sucursal: "Sucursal" };
+const NIVELES_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
+const ETIQUETA_NIVEL = { empresa: "Empresa", sucursal: "Sucursal", sector: "Sector", tarea: "Tarea" };
+// Campo de instancia que agrupa cada nivel -- "tarea" no tiene entrada acá porque no es un solo
+// campo de texto (se identifica por cod, se muestra como "Tarea N: nombre", ver filaHTML abajo).
+const CAMPO_POR_MODO = { empresa: "empresa", sucursal: "sucursal", sector: "sector_lista" };
 
-function filaMatrizHTML(fila, campo, modo) {
-  const nombre = fila[campo];
-  const encabezado = modo === "empresa"
-    ? `<th class="celda-entidad" scope="row" data-evolucion-drill data-valor="${escapeHtml(nombre)}" role="button" tabindex="0">${escapeHtml(nombre)}</th>`
-    : `<th class="celda-entidad" scope="row">${escapeHtml(nombre)}</th>`;
+function filaMatrizHTML(fila, { nombreVisible, drillValor, drillNivel }) {
+  const encabezado = drillValor != null
+    ? `<th class="celda-entidad" scope="row" data-evolucion-drill data-evolucion-drill-nivel="${drillNivel}" data-valor="${escapeHtml(String(drillValor))}" role="button" tabindex="0">${escapeHtml(nombreVisible)}</th>`
+    : `<th class="celda-entidad" scope="row">${escapeHtml(nombreVisible)}</th>`;
   const celdasMes = fila.meses.map((m) => celdaMatrizHTML({
     porcentaje: m.porcentaje,
     color: clasificar(m.porcentaje),
@@ -412,12 +416,11 @@ function filaMatrizHTML(fila, campo, modo) {
 function toggleEvolucionModoHTML(modo) {
   return `
     <div class="toggle" id="toggle-evolucion-modo" role="group" aria-label="Comparar por">
-      <button type="button" class="toggle-btn${modo === "empresa" ? " toggle-activo" : ""}" data-evolucion-modo="empresa">Por Empresa</button>
-      <button type="button" class="toggle-btn${modo === "sucursal" ? " toggle-activo" : ""}" data-evolucion-modo="sucursal">Por Sucursal</button>
+      ${NIVELES_EVOLUCION.map((n) => `<button type="button" class="toggle-btn${modo === n ? " toggle-activo" : ""}" data-evolucion-modo="${n}">Por ${ETIQUETA_NIVEL[n]}</button>`).join("")}
     </div>`;
 }
 
-export function renderEvolucion(container, instances, { empresa, anio, modo, busqueda }) {
+export function renderEvolucion(container, instances, { empresa, sucursal, sector, anio, modo, busqueda }) {
   if (modo === "sucursal" && empresa === "todas") {
     container.innerHTML = `
       ${toggleEvolucionModoHTML(modo)}
@@ -425,24 +428,53 @@ export function renderEvolucion(container, instances, { empresa, anio, modo, bus
     `;
     return;
   }
+  if (modo === "sector" && (empresa === "todas" || !sucursal)) {
+    container.innerHTML = `
+      ${toggleEvolucionModoHTML(modo)}
+      <p class="estado-vacio">Elegí una empresa en el filtro y hacé clic en una sucursal (vista Por Sucursal) para comparar sus sectores.</p>
+    `;
+    return;
+  }
+  if (modo === "tarea" && (empresa === "todas" || !sucursal || !sector)) {
+    container.innerHTML = `
+      ${toggleEvolucionModoHTML(modo)}
+      <p class="estado-vacio">Hacé clic en un sector (vista Por Sector) para comparar sus tareas.</p>
+    `;
+    return;
+  }
 
-  const campo = modo === "sucursal" ? "sucursal" : "empresa";
-  const base = modo === "sucursal" ? instances.filter((i) => i.empresa === empresa) : instances;
+  let base = instances;
+  if (modo !== "empresa") base = base.filter((i) => i.empresa === empresa);
+  if (modo === "sector" || modo === "tarea") base = base.filter((i) => i.sucursal === sucursal);
+  if (modo === "tarea") base = base.filter((i) => i.sector_lista === sector);
   const filtradas = filtrarInstanciasParaVentana(base, { ventana: "anio", anio });
-  let filas = tendenciaMensualComparativa(filtradas, campo);
+
+  let filas = modo === "tarea" ? tendenciaMensualComparativaTarea(filtradas) : tendenciaMensualComparativa(filtradas, CAMPO_POR_MODO[modo]);
 
   if (busqueda) {
     const q = busqueda.toLowerCase();
-    filas = filas.filter((f) => String(f[campo]).toLowerCase().includes(q));
+    filas = modo === "tarea"
+      ? filas.filter((f) => `tarea ${f.cod}: ${f.nombre}`.toLowerCase().includes(q))
+      : filas.filter((f) => String(f[CAMPO_POR_MODO[modo]]).toLowerCase().includes(q));
   }
 
-  const alcance = modo === "empresa"
-    ? "todas las empresas (no aplica el filtro de empresa/sucursal)"
-    : `sucursales de ${escapeHtml(empresa)} (no aplica el filtro de sucursal)`;
+  const ALCANCE_POR_MODO = {
+    empresa: "todas las empresas (no aplica el filtro de empresa/sucursal)",
+    sucursal: `sucursales de ${escapeHtml(empresa)} (no aplica el filtro de sucursal)`,
+    sector: `sectores de ${escapeHtml(sucursal)} · ${escapeHtml(empresa)}`,
+    tarea: `tareas de ${escapeHtml(sector)} · ${escapeHtml(sucursal)} · ${escapeHtml(empresa)}`,
+  };
 
   const mensajeVacio = busqueda
     ? `Ningún resultado para "${escapeHtml(busqueda)}".`
     : "No hay tareas para esta selección.";
+
+  const puedeDrill = modo !== "tarea";
+  const filaHTML = (f) => filaMatrizHTML(f, {
+    nombreVisible: modo === "tarea" ? `Tarea ${f.cod}: ${f.nombre}` : String(f[CAMPO_POR_MODO[modo]]),
+    drillValor: puedeDrill ? f[CAMPO_POR_MODO[modo]] : null,
+    drillNivel: modo,
+  });
 
   container.innerHTML = `
     ${toggleEvolucionModoHTML(modo)}
@@ -452,15 +484,15 @@ export function renderEvolucion(container, instances, { empresa, anio, modo, bus
       <span class="leyenda-item"><span class="punto-estado punto-bajo"></span>Bajo (&lt;50%)</span>
       <span class="leyenda-item"><span class="punto-estado punto-sin_datos"></span>Sin datos</span>
     </div>
-    <input type="search" id="evolucion-buscador" placeholder="Buscar por ${modo === "empresa" ? "empresa" : "sucursal"}" value="${escapeHtml(busqueda ?? "")}" />
-    <p class="evolucion-alcance">Año ${anio} · ${alcance}</p>
+    <input type="search" id="evolucion-buscador" placeholder="Buscar por ${ETIQUETA_NIVEL[modo].toLowerCase()}" value="${escapeHtml(busqueda ?? "")}" />
+    <p class="evolucion-alcance">Año ${anio} · ${ALCANCE_POR_MODO[modo]}</p>
     ${filas.length === 0 ? `<p class="estado-vacio">${mensajeVacio}</p>` : `
       <div class="tabla-scroll"><table class="tabla-matriz"><thead><tr>
-        <th class="celda-entidad" scope="col">${NOMBRE_COLUMNA_MATRIZ[campo]}</th>
+        <th class="celda-entidad" scope="col">${ETIQUETA_NIVEL[modo]}</th>
         ${NOMBRES_MES.map((m) => `<th scope="col">${m}</th>`).join("")}
         <th scope="col">Año</th>
       </tr></thead><tbody>
-        ${filas.map((f) => filaMatrizHTML(f, campo, modo)).join("")}
+        ${filas.map(filaHTML).join("")}
       </tbody></table></div>`}
   `;
 }

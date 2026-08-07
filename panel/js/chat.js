@@ -162,8 +162,26 @@ const TOOL_DISPATCH = {
     // riesgo que en porEmpresaSucursalArea; ej. "MATRIZ" existe en 14 empresas). El modo "Por
     // Sucursal" de la pestaña Evolucion tiene el mismo requisito: solo lista sucursales de la
     // empresa ya seleccionada, nunca mezcla entre empresas.
-    const base = args.campo === "sucursal" ? requerirSucursalSinAmbiguedad(instances, args.empresa) : instances;
-    return tendenciaMensualComparativa(base, args.campo);
+    if (args.campo === "sucursal") {
+      return tendenciaMensualComparativa(requerirSucursalSinAmbiguedad(instances, args.empresa), args.campo);
+    }
+    // campo="sector_lista": el mismo nombre de sector se repite entre sucursales de una misma
+    // empresa (ej. "SALA VENTA" existe en casi todas las sucursales de NEOMARKET SA) -- a
+    // diferencia de sucursal, no alcanza con detectar ambiguedad, hace falta exigir empresa+
+    // sucursal siempre, igual que el modo "Por Sector" de la pestaña Evolucion (solo lista los
+    // sectores de UNA sucursal puntual, nunca los mezcla entre sucursales).
+    if (args.campo === "sector_lista") {
+      if (!args.empresa || !args.sucursal) {
+        throw new Error("Para evolucion por sector hace falta indicar tambien 'empresa' y 'sucursal'.");
+      }
+      const base = instances.filter(
+        (i) => normalizar(i.empresa) === normalizar(args.empresa) && normalizar(i.sucursal) === normalizar(args.sucursal)
+      );
+      return tendenciaMensualComparativa(base, args.campo);
+    }
+    // campo="empresa" o "cod": sin restriccion adicional, mismo criterio que get_desglose/
+    // get_atraso con campo="cod" (no exigen sucursal/empresa tampoco).
+    return tendenciaMensualComparativa(instances, args.campo);
   },
   listar_instancias: (instances, args) => {
     const filtradas = instanciasFiltradas(instances, args)

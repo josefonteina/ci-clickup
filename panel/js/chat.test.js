@@ -238,6 +238,34 @@ test("ejecutarTool: get_evolucion campo='sucursal' sin ambiguedad real (una sola
   assert.deepEqual(resultado.map((r) => r.sucursal).sort(), ["CDE", "MATRIZ"]);
 });
 
+test("ejecutarTool: get_evolucion campo='sector_lista' sin 'empresa' o sin 'sucursal' es un error explicito", () => {
+  const instances = [
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "SALA VENTA", start_date: "2026-08-01T00:00:00Z" },
+  ];
+  assert.match(ejecutarTool(instances, "get_evolucion", { campo: "sector_lista", sucursal: "BOX MATRIZ" }).error, /empresa/i);
+  assert.match(ejecutarTool(instances, "get_evolucion", { campo: "sector_lista", empresa: "NEOMARKET SA" }).error, /sucursal/i);
+});
+
+test("ejecutarTool: get_evolucion campo='sector_lista' con empresa+sucursal solo agrupa los sectores de esa sucursal puntual", () => {
+  const instances = [
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "SALA VENTA", start_date: "2026-08-01T00:00:00Z" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", sector_lista: "DEPOSITO", start_date: "2026-08-01T00:00:00Z" },
+    // mismo nombre de sector en otra sucursal -- no debe mezclarse en el resultado
+    { empresa: "NEOMARKET SA", sucursal: "CD LUQUE", sector_lista: "SALA VENTA", start_date: "2026-08-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_evolucion", { campo: "sector_lista", empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ" });
+  assert.deepEqual(resultado.map((r) => r.sector_lista).sort(), ["DEPOSITO", "SALA VENTA"]);
+});
+
+test("ejecutarTool: get_evolucion campo='cod' agrupa por codigo de tarea sin exigir empresa/sucursal", () => {
+  const instances = [
+    { cod: 55, start_date: "2026-08-01T00:00:00Z" },
+    { cod: 99, start_date: "2026-08-01T00:00:00Z" },
+  ];
+  const resultado = ejecutarTool(instances, "get_evolucion", { campo: "cod" });
+  assert.deepEqual(resultado.map((r) => r.cod).sort(), [55, 99]);
+});
+
 test("instanciasFiltradas: filtra tambien por 'responsable'", () => {
   const resultado = instanciasFiltradas(INSTANCES, { anio: 2026, mes: 7, responsable: "Jose Fonteina" });
   assert.deepEqual(resultado.map((i) => i.cod), [55, 55]);

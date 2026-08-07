@@ -50,6 +50,12 @@ const state = {
   agruparPor: "area",
   evolucionModo: "empresa",
   evolucionBusqueda: "",
+  // Distintos del filtro global state.sucursal a propósito: el nivel "sucursal" de Evolución
+  // compara TODAS las sucursales de la empresa entre sí (no aplica ningún filtro de sucursal,
+  // ver renderEvolucion), así que la sucursal/sector elegidos al perforar hacia abajo viven
+  // solo acá, sin pisar el filtro global ni afectar las demás pestañas.
+  evolucionSucursal: null,
+  evolucionSector: null,
   desgloseOrden: null,
   desgloseBusqueda: "",
   desgloseExpandido: new Set(),
@@ -179,7 +185,8 @@ function rerender() {
   // el modo "Por Sucursal" filtra internamente solo por empresa (no por sucursal) -- pasar
   // `filtradas` aca rompería los dos modos en silencio (ver renderEvolucion en render.js).
   renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
-    empresa: state.empresa, anio: state.anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
+    empresa: state.empresa, sucursal: state.evolucionSucursal, sector: state.evolucionSector,
+    anio: state.anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
     ventana: state.ventana, anio: state.anio, mes: state.mes,
@@ -222,6 +229,10 @@ function wireFiltros() {
       state.sucursal = "todas";
     }
     sucursalSelect.value = state.sucursal;
+    // la sucursal/sector perforados en Evolución pertenecían a la empresa anterior -- limpiar
+    // para no filtrar en silencio contra una empresa que ya no coincide (0 resultados sin aviso)
+    state.evolucionSucursal = null;
+    state.evolucionSector = null;
     rerender();
   });
   document.getElementById("filtro-sucursal").addEventListener("change", (e) => {
@@ -297,20 +308,37 @@ function wireFiltros() {
     const evolucionModoEl = e.target.closest("[data-evolucion-modo]");
     if (evolucionModoEl) {
       state.evolucionModo = evolucionModoEl.dataset.evolucionModo;
-      state.evolucionBusqueda = ""; // el termino buscado en el modo anterior filtra un conjunto de nombres distinto (empresas vs. sucursales) y casi nunca matchea en el otro modo
+      state.evolucionBusqueda = ""; // el termino buscado en el modo anterior filtra un conjunto de nombres distinto (empresas/sucursales/sectores/tareas) y casi nunca matchea en el otro modo
+      // el toggle es navegacion manual, no perforado -- limpia sucursal/sector elegidos por drill
+      // para que "Por Tarea" no arrastre en silencio un sector de una exploracion anterior
+      state.evolucionSucursal = null;
+      state.evolucionSector = null;
       rerender();
       return;
     }
 
     const evolucionDrillEl = e.target.closest("[data-evolucion-drill]");
     if (evolucionDrillEl) {
-      state.empresa = evolucionDrillEl.dataset.valor;
-      poblarSucursales(state.snapshot.instances, state.empresa);
-      document.getElementById("filtro-empresa").value = state.empresa;
-      state.sucursal = "todas";
-      document.getElementById("filtro-sucursal").value = "todas";
-      state.evolucionModo = "sucursal";
-      state.evolucionBusqueda = ""; // idem: venimos de buscar nombres de empresa, el modo sucursal filtra nombres de sucursal
+      const nivel = evolucionDrillEl.dataset.evolucionDrillNivel;
+      const valor = evolucionDrillEl.dataset.valor;
+      state.evolucionBusqueda = ""; // idem toggle: el termino buscado en el nivel anterior no aplica al siguiente
+      if (nivel === "empresa") {
+        state.empresa = valor;
+        poblarSucursales(state.snapshot.instances, state.empresa);
+        document.getElementById("filtro-empresa").value = state.empresa;
+        state.sucursal = "todas";
+        document.getElementById("filtro-sucursal").value = "todas";
+        state.evolucionSucursal = null;
+        state.evolucionSector = null;
+        state.evolucionModo = "sucursal";
+      } else if (nivel === "sucursal") {
+        state.evolucionSucursal = valor;
+        state.evolucionSector = null;
+        state.evolucionModo = "sector";
+      } else if (nivel === "sector") {
+        state.evolucionSector = valor;
+        state.evolucionModo = "tarea";
+      }
       rerender();
       return;
     }
