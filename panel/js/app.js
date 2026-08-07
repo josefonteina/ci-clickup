@@ -307,12 +307,16 @@ function wireFiltros() {
 
     const evolucionModoEl = e.target.closest("[data-evolucion-modo]");
     if (evolucionModoEl) {
-      state.evolucionModo = evolucionModoEl.dataset.evolucionModo;
-      state.evolucionBusqueda = ""; // el termino buscado en el modo anterior filtra un conjunto de nombres distinto (empresas/sucursales/sectores/tareas) y casi nunca matchea en el otro modo
-      // el toggle es navegacion manual, no perforado -- limpia sucursal/sector elegidos por drill
-      // para que "Por Tarea" no arrastre en silencio un sector de una exploracion anterior
-      state.evolucionSucursal = null;
-      state.evolucionSector = null;
+      const nuevoModo = evolucionModoEl.dataset.evolucionModo;
+      state.evolucionModo = nuevoModo;
+      state.evolucionBusqueda = ""; // el termino buscado en el nivel anterior filtra un conjunto de nombres distinto y casi nunca matchea en el otro nivel
+      // El toggle tambien sirve para VOLVER a un nivel ya perforado (ej. de Tarea a Sector) --
+      // por eso no se limpia sucursal/sector acá salvo que el nivel destino ya no los necesite
+      // (limpiarlos siempre rompia el "volver": ir a Sector borraba la sucursal que Sector
+      // necesita para renderizar, mostrando el mensaje de "elegí una sucursal" en vez de la
+      // vista). "empresa" no necesita ninguno de los dos; "sucursal" no necesita sector.
+      if (nuevoModo === "empresa") state.evolucionSucursal = null;
+      if (nuevoModo !== "tarea") state.evolucionSector = null;
       rerender();
       return;
     }
