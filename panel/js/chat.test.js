@@ -376,3 +376,33 @@ test("ejecutarTool: listar_valores(campo='sucursal') sin empresa sigue devolvien
   const resultado = ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal" });
   assert.deepEqual(resultado, ["BOX MATRIZ", "CD LUQUE", "CDE", "MATRIZ"]);
 });
+
+test("ejecutarTool: nombre de empresa parcial/abreviado ('Neomarket') se resuelve a 'NEOMARKET SA' si es la unica candidata", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", empresa: "Neomarket" });
+  assert.deepEqual(resultado, { esperadas: 2, cumplidas: 1, porcentaje: 50 });
+});
+
+test("ejecutarTool: nombre de empresa que no matchea ni exacto ni parcial devuelve un error explicito, no un resultado vacio", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", empresa: "Empresa Inexistente" });
+  assert.match(resultado.error, /Empresa Inexistente/);
+  assert.match(resultado.error, /NEOMARKET SA/);
+});
+
+test("ejecutarTool: nombre de empresa ambiguo tras match parcial (matchea mas de una empresa real) devuelve un error explicito", () => {
+  const instances = [
+    { empresa: "DUCHEFF SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T23:59:00Z", status_type: "open" },
+    { empresa: "TRENTINO SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T23:59:00Z", status_type: "open" },
+  ];
+  const resultado = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", empresa: "SA" });
+  assert.match(resultado.error, /DUCHEFF SA/);
+  assert.match(resultado.error, /TRENTINO SA/);
+});
+
+test("ejecutarTool: get_historico resuelve empresa/sucursal parcial contra el propio historico, no contra instances", () => {
+  const historico = [
+    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+  ];
+  const resultado = ejecutarTool([], "get_historico", { anio: 2026, mes: 7, empresa: "Neomarket" }, historico);
+  assert.equal(resultado.total, 1);
+  assert.equal(resultado.registros[0].sucursal, "CDE");
+});

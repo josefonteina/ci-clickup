@@ -56,20 +56,46 @@ function clavesConVariasEmpresas(instances, campo) {
   return [...mapa.entries()].filter(([, empresas]) => empresas.size > 1).map(([clave]) => clave);
 }
 
+// Antes, filtrar por "empresa"/"sucursal"/"area"/"responsable" exigia coincidencia EXACTA
+// (normalizada) -- un nombre corto/abreviado (ej. "Neomarket" en vez de "NEOMARKET SA") no
+// matcheaba nada y devolvia 0 filas en silencio, sin ningun error, haciendo que el chat
+// reportara "no hay tareas" como si fuera un dato real. Prueba match exacto primero; si no hay,
+// intenta un match parcial (contains, normalizado) -- con una sola candidata la resuelve sola,
+// con 0 o 2+ candidatas lanza un error explicito en vez de devolver un resultado vacio.
+function resolverNombre(instances, campo, valorPedido) {
+  if (!valorPedido) return null;
+  if (instances.some((i) => normalizar(i[campo]) === normalizar(valorPedido))) return valorPedido;
+
+  const candidatos = [...new Set(
+    instances.map((i) => i[campo]).filter((v) => v && normalizar(v).includes(normalizar(valorPedido)))
+  )];
+  if (candidatos.length === 1) return candidatos[0];
+  if (candidatos.length === 0) {
+    const disponibles = valoresUnicos(instances, campo);
+    throw new Error(`No encontre "${valorPedido}" en "${campo}". Valores reales disponibles: ${disponibles.join(", ")}.`);
+  }
+  throw new Error(`"${valorPedido}" es ambiguo para "${campo}" -- podria ser: ${candidatos.join(", ")}.`);
+}
+
 function porEmpresaSucursalArea(instances, args) {
-  if (args.sucursal && !args.empresa) {
-    const empresas = empresasConEsaSucursal(instances, args.sucursal);
+  const empresa = resolverNombre(instances, "empresa", args.empresa);
+  const sucursal = resolverNombre(instances, "sucursal", args.sucursal);
+  const area = resolverNombre(instances, "area", args.area);
+  const responsable = resolverNombre(instances, "responsable", args.responsable);
+
+  if (sucursal && !empresa) {
+    const empresas = empresasConEsaSucursal(instances, sucursal);
     if (empresas.size > 1) {
       throw new Error(
-        `Hay ${empresas.size} empresas con una sucursal llamada "${args.sucursal}" (${[...empresas].join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
+        `Hay ${empresas.size} empresas con una sucursal llamada "${sucursal}" (${[...empresas].join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
       );
     }
   }
   return instances.filter((i) => {
-    if (args.empresa && normalizar(i.empresa) !== normalizar(args.empresa)) return false;
-    if (args.sucursal && normalizar(i.sucursal) !== normalizar(args.sucursal)) return false;
-    if (args.area && normalizar(i.area) !== normalizar(args.area)) return false;
-    if (args.responsable && normalizar(i.responsable) !== normalizar(args.responsable)) return false;
+    if (empresa && normalizar(i.empresa) !== normalizar(empresa)) return false;
+    if (sucursal && normalizar(i.sucursal) !== normalizar(sucursal)) return false;
+    if (area && normalizar(i.area) !== normalizar(area)) return false;
+    if (responsable && normalizar(i.responsable) !== normalizar(responsable)) return false;
     return true;
   });
 }
@@ -115,7 +141,8 @@ export function valoresUnicos(instances, campo) {
 // porEmpresaSucursalArea, pero contra TODAS las sucursales del subconjunto filtrado a la vez
 // (no una sola pedida por nombre) -- lanza si alguna clave del agrupamiento resultante mezclaria
 // mas de una empresa.
-function requerirSucursalSinAmbiguedad(instances, empresa) {
+function requerirSucursalSinAmbiguedad(instances, empresaPedida) {
+  const empresa = resolverNombre(instances, "empresa", empresaPedida);
   if (empresa) return instances.filter((i) => normalizar(i.empresa) === normalizar(empresa));
   const ambiguas = clavesConVariasEmpresas(instances, "sucursal");
   if (ambiguas.length > 0) {
@@ -174,8 +201,10 @@ const TOOL_DISPATCH = {
       if (!args.empresa || !args.sucursal) {
         throw new Error("Para evolucion por sector hace falta indicar tambien 'empresa' y 'sucursal'.");
       }
+      const empresa = resolverNombre(instances, "empresa", args.empresa);
+      const sucursal = resolverNombre(instances, "sucursal", args.sucursal);
       const base = instances.filter(
-        (i) => normalizar(i.empresa) === normalizar(args.empresa) && normalizar(i.sucursal) === normalizar(args.sucursal)
+        (i) => normalizar(i.empresa) === normalizar(empresa) && normalizar(i.sucursal) === normalizar(sucursal)
       );
       return tendenciaMensualComparativa(base, args.campo);
     }
@@ -203,9 +232,13 @@ const TOOL_DISPATCH = {
     return { total: filtradas.length, tareas: filtradas.slice(0, 30) };
   },
   get_historico: (instances, args, historico) => {
+    // Resuelve contra "historico", no contra "instances" -- get_historico es un dato
+    // deliberadamente desacoplado del snapshot de tareas vivas (ver test de mas abajo).
+    const empresa = resolverNombre(historico, "empresa", args.empresa);
+    const sucursal = resolverNombre(historico, "sucursal", args.sucursal);
     const filtrado = filtrarHistoricoPorFecha(historico, { anio: args.anio, mes: args.mes }).filter((h) => {
-      if (args.empresa && normalizar(h.empresa) !== normalizar(args.empresa)) return false;
-      if (args.sucursal && normalizar(h.sucursal) !== normalizar(args.sucursal)) return false;
+      if (empresa && normalizar(h.empresa) !== normalizar(empresa)) return false;
+      if (sucursal && normalizar(h.sucursal) !== normalizar(sucursal)) return false;
       return true;
     });
     return { total: filtrado.length, registros: filtrado.slice(0, 30) };
