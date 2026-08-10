@@ -291,10 +291,16 @@ export function markdownLiteAHtml(texto) {
     .map((bloque) => {
       const lineas = bloque.split("\n");
       if (lineas.every((l) => /^\d+\.\s/.test(l.trim()))) {
-        return `<ol>${lineas.map((l) => `<li>${aplicarNegrita(l.replace(/^\d+\.\s/, "").trim())}</li>`).join("")}</ol>`;
+        return `<ol>${lineas.map((l) => {
+          const trimmed = l.trim();
+          return `<li>${aplicarNegrita(trimmed.replace(/^\d+\.\s/, ""))}</li>`;
+        }).join("")}</ol>`;
       }
       if (lineas.every((l) => /^[-*]\s/.test(l.trim()))) {
-        return `<ul>${lineas.map((l) => `<li>${aplicarNegrita(l.replace(/^[-*]\s/, "").trim())}</li>`).join("")}</ul>`;
+        return `<ul>${lineas.map((l) => {
+          const trimmed = l.trim();
+          return `<li>${aplicarNegrita(trimmed.replace(/^[-*]\s/, ""))}</li>`;
+        }).join("")}</ul>`;
       }
       return `<p>${lineas.map(aplicarNegrita).join("<br>")}</p>`;
     })

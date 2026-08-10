@@ -460,3 +460,13 @@ test("markdownLiteAHtml: escapa HTML antes de aplicar markdown (sin XSS)", () =>
   const texto = "<script>alert(1)</script> **ok**";
   assert.equal(markdownLiteAHtml(texto), "<p>&lt;script&gt;alert(1)&lt;/script&gt; <strong>ok</strong></p>");
 });
+
+test("markdownLiteAHtml: lista numerada con espacio inicial en las lineas se renderiza sin fugar el marcador", () => {
+  const texto = "  1. Primera tarea\n  2. Segunda tarea";
+  assert.equal(markdownLiteAHtml(texto), "<ol><li>Primera tarea</li><li>Segunda tarea</li></ol>");
+});
+
+test("markdownLiteAHtml: lista con vinetas con espacio inicial en las lineas se renderiza sin fugar el marcador", () => {
+  const texto = "  - Item uno\n  - Item dos";
+  assert.equal(markdownLiteAHtml(texto), "<ul><li>Item uno</li><li>Item dos</li></ul>");
+});
