@@ -530,3 +530,31 @@ test("tarjetaResumenAHtml: escapa la etiqueta (nombre de empresa/sucursal viene 
 test("tarjetaResumenAHtml: sin tarjeta (null) devuelve string vacio", () => {
   assert.equal(tarjetaResumenAHtml(null), "");
 });
+
+test("ejecutarTool: get_cumplimiento con empresa real pero sin tareas en la ventana pedida devuelve ceros, no un error", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, fecha: "2026-08-10", empresa: "APOLO IMPORT SA" });
+  assert.equal(resultado.error, undefined);
+  assert.equal(resultado.total, 0);
+});
+
+test("ejecutarTool: get_desglose(sucursal) con empresa real pero sin tareas en la ventana pedida devuelve lista vacia, no un error", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_desglose", { campo: "sucursal", anio: 2026, fecha: "2026-08-10", empresa: "APOLO IMPORT SA" });
+  assert.deepEqual(resultado, []);
+});
+
+test("ejecutarTool: listar_valores(campo='sucursal', empresa=X) resuelve nombre parcial/abreviado de empresa", () => {
+  const resultado = ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal", empresa: "Neomarket" });
+  assert.deepEqual(resultado, ["BOX MATRIZ", "CD LUQUE", "CDE"]);
+});
+
+test("construirTarjetaResumen: get_cumplimiento con ventana semana/quincena etiqueta el rango, no un solo dia", () => {
+  const resultado = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
+  const semana = construirTarjetaResumen("get_cumplimiento", { empresa: "NEOMARKET SA", ventana: "semana", fecha: "2026-08-10", anio: 2026 }, resultado);
+  assert.equal(semana.filas[0].etiqueta, "NEOMARKET SA — semana del 2026-08-10");
+  const quincena = construirTarjetaResumen("get_cumplimiento", { empresa: "NEOMARKET SA", ventana: "quincena", fecha: "2026-08-10", anio: 2026 }, resultado);
+  assert.equal(quincena.filas[0].etiqueta, "NEOMARKET SA — quincena del 2026-08-10");
+});
+
+test("construirTarjetaResumen: get_desglose(sucursal) con resultado vacio no genera tarjeta (evita burbuja vacia)", () => {
+  assert.equal(construirTarjetaResumen("get_desglose", { campo: "sucursal" }, []), null);
+});

@@ -78,7 +78,10 @@ def _system_instruction() -> str:
         "arranca con ese resumen numerico primero; el detalle tarea por tarea (via "
         "listar_instancias) va despues, nunca en vez del resumen. Si el alcance de la pregunta "
         "cubre mas de una sucursal, usa get_desglose con campo='sucursal' para el resumen (una "
-        "fila por sucursal) en vez de un solo total mezclado. Usa get_atraso para preguntas de "
+        "fila por sucursal) en vez de un solo total mezclado -- cada fila de esa respuesta "
+        "tambien trae el mismo conteo por estado que get_cumplimiento, usalo con el mismo "
+        "criterio (no 'porcentaje') para preguntas de 'como va hoy' por sucursal. Usa get_atraso "
+        "para preguntas de "
         "mora/dias de atraso (no porcentaje), listar_instancias cuando pregunten CUALES tareas "
         "puntuales estan en tal estado (no cuantas ni que porcentaje), get_ranking_anomalias (no "
         "get_anomalias) para CONTAR anomalias por grupo -- get_anomalias corta en 30 filas y "
@@ -152,7 +155,13 @@ TOOLS = [
             },
             {
                 "name": "get_desglose",
-                "description": "Desglosa el % de cumplimiento agrupado por area, frecuencia, codigo de tarea, sucursal o responsable.",
+                "description": (
+                    "Desglosa el % de cumplimiento agrupado por area, frecuencia, codigo de "
+                    "tarea, sucursal o responsable. Cuando campo='sucursal', cada fila tambien "
+                    "trae el conteo por estado (en_plazo, vencida_abierta, cumplida_a_tiempo, "
+                    "cumplida_tarde, total) igual que get_cumplimiento -- usa esos conteos, no "
+                    "'porcentaje', para preguntas de 'como va hoy/esta semana' por sucursal."
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": {

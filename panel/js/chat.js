@@ -78,11 +78,17 @@ function resolverNombre(instances, campo, valorPedido) {
   throw new Error(`"${valorPedido}" es ambiguo para "${campo}" -- podria ser: ${candidatos.join(", ")}.`);
 }
 
-function porEmpresaSucursalArea(instances, args) {
-  const empresa = resolverNombre(instances, "empresa", args.empresa);
-  const sucursal = resolverNombre(instances, "sucursal", args.sucursal);
-  const area = resolverNombre(instances, "area", args.area);
-  const responsable = resolverNombre(instances, "responsable", args.responsable);
+// "instances" aca ya viene recortado por ventana/fecha (instanciasFiltradas filtra por
+// periodo ANTES de llamar a esta funcion) -- resolver nombres contra ese subconjunto haria que
+// una empresa real sin ninguna tarea en la ventana pedida (ej. cualquier consulta de un domingo)
+// pareciera "no existir", el mismo bug de fondo que resolverNombre vino a arreglar. "universo"
+// (default: el propio "instances", para no romper llamadas que ya pasan el dataset completo)
+// es donde se resuelven los nombres; el filtro final sigue aplicandose sobre "instances".
+function porEmpresaSucursalArea(instances, args, universo = instances) {
+  const empresa = resolverNombre(universo, "empresa", args.empresa);
+  const sucursal = resolverNombre(universo, "sucursal", args.sucursal);
+  const area = resolverNombre(universo, "area", args.area);
+  const responsable = resolverNombre(universo, "responsable", args.responsable);
 
   if (sucursal && !empresa) {
     const empresas = empresasConEsaSucursal(instances, sucursal);
@@ -112,14 +118,14 @@ export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstancia
   if (args.ventana === "semana" || args.ventana === "quincena") {
     requerirFecha(args.fecha, `ventana='${args.ventana}'`);
     const { desde, hasta } = RANGO_POR_VENTANA[args.ventana](args.fecha);
-    return porEmpresaSucursalArea(filtrarInstanciasPorRango(instances, desde, hasta), args);
+    return porEmpresaSucursalArea(filtrarInstanciasPorRango(instances, desde, hasta), args, instances);
   }
   // "fecha" (dia puntual, ej. "hoy") tiene prioridad sobre anio/mes -- sin esto, una
   // pregunta por "hoy" no tenia ningun parametro que la representara y caia siempre en el
   // default de ventana "anio" (ver mas abajo), devolviendo el acumulado del año en vez del dia.
   if (args.fecha) {
     requerirFecha(args.fecha, "filtrar por un dia puntual");
-    return porEmpresaSucursalArea(filtrarInstanciasPorDia(instances, args.fecha), args);
+    return porEmpresaSucursalArea(filtrarInstanciasPorDia(instances, args.fecha), args, instances);
   }
   // Si no viene "mes", asumimos ventana "anio" (no "mes") -- filtrarInstanciasPorFecha compara
   // start.getUTCMonth()+1 !== mes cuando ventana es "mes", y esa comparacion es siempre true si
@@ -131,7 +137,7 @@ export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstancia
     anio: args.anio,
     mes: args.mes,
   });
-  return porEmpresaSucursalArea(base, args);
+  return porEmpresaSucursalArea(base, args, instances);
 }
 
 export function valoresUnicos(instances, campo) {
@@ -142,8 +148,8 @@ export function valoresUnicos(instances, campo) {
 // porEmpresaSucursalArea, pero contra TODAS las sucursales del subconjunto filtrado a la vez
 // (no una sola pedida por nombre) -- lanza si alguna clave del agrupamiento resultante mezclaria
 // mas de una empresa.
-function requerirSucursalSinAmbiguedad(instances, empresaPedida) {
-  const empresa = resolverNombre(instances, "empresa", empresaPedida);
+function requerirSucursalSinAmbiguedad(instances, empresaPedida, universo = instances) {
+  const empresa = resolverNombre(universo, "empresa", empresaPedida);
   if (empresa) return instances.filter((i) => normalizar(i.empresa) === normalizar(empresa));
   const ambiguas = clavesConVariasEmpresas(instances, "sucursal");
   if (ambiguas.length > 0) {
@@ -164,7 +170,8 @@ const TOOL_DISPATCH = {
   get_desglose: (instances, args) => {
     const filtradas = requerirSucursalSinAmbiguedad(
       instanciasFiltradas(instances, args),
-      args.campo === "sucursal" ? args.empresa : undefined
+      args.campo === "sucursal" ? args.empresa : undefined,
+      instances
     );
     const filas = agruparYCalcular(filtradas, args.campo);
     // El conteo por estado (para las tarjetas de resumen del chat) solo se agrega cuando se
@@ -179,7 +186,8 @@ const TOOL_DISPATCH = {
   get_atraso: (instances, args) => {
     const filtradas = requerirSucursalSinAmbiguedad(
       instanciasFiltradas(instances, args),
-      args.campo === "sucursal" ? args.empresa : undefined
+      args.campo === "sucursal" ? args.empresa : undefined,
+      instances
     );
     return agruparYCalcularAtraso(filtradas, args.campo);
   },
@@ -256,7 +264,10 @@ const TOOL_DISPATCH = {
     return { total: filtrado.length, registros: filtrado.slice(0, 30) };
   },
   listar_valores: (instances, args) => {
-    if (args.campo === "sucursal" && args.empresa) return sucursalesDeEmpresa(instances, args.empresa);
+    if (args.campo === "sucursal" && args.empresa) {
+      const empresa = resolverNombre(instances, "empresa", args.empresa);
+      return sucursalesDeEmpresa(instances, empresa);
+    }
     return valoresUnicos(instances, args.campo);
   },
 };
@@ -309,7 +320,9 @@ export function markdownLiteAHtml(texto) {
 
 function etiquetaResumen(args) {
   const partes = [args.empresa, args.sucursal].filter(Boolean);
-  if (args.fecha) partes.push(args.fecha);
+  if (args.ventana === "semana" && args.fecha) partes.push(`semana del ${args.fecha}`);
+  else if (args.ventana === "quincena" && args.fecha) partes.push(`quincena del ${args.fecha}`);
+  else if (args.fecha) partes.push(args.fecha);
   else if (args.mes != null && args.anio != null) partes.push(`${args.mes}/${args.anio}`);
   else if (args.anio != null) partes.push(String(args.anio));
   return partes.length ? partes.join(" — ") : "Resultado";
@@ -325,6 +338,7 @@ export function construirTarjetaResumen(nombreTool, args, resultado) {
     return { filas: [{ etiqueta: etiquetaResumen(args), counts: resultado }] };
   }
   if (nombreTool === "get_desglose" && args?.campo === "sucursal") {
+    if (!resultado.length) return null;
     return { filas: resultado.map((r) => ({ etiqueta: r.sucursal, counts: r })) };
   }
   return null;
