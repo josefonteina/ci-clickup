@@ -366,10 +366,19 @@ function renderMensaje(rol, texto) {
   const { mensajes } = widgetEls();
   const div = document.createElement("div");
   div.className = `chat-mensaje chat-mensaje--${rol}`;
-  div.innerHTML = escapeHtml(texto).replace(/\n/g, "<br>");
+  div.innerHTML = markdownLiteAHtml(texto);
   mensajes.appendChild(div);
   mensajes.scrollTop = mensajes.scrollHeight;
   return div;
+}
+
+function renderTarjeta(tarjeta) {
+  const { mensajes } = widgetEls();
+  const div = document.createElement("div");
+  div.className = "chat-mensaje chat-mensaje--asistente chat-mensaje--tarjeta";
+  div.innerHTML = tarjetaResumenAHtml(tarjeta);
+  mensajes.appendChild(div);
+  mensajes.scrollTop = mensajes.scrollHeight;
 }
 
 function extraerTexto(parts) {
@@ -381,6 +390,7 @@ async function enviarPregunta(textoUsuario) {
   renderMensaje("usuario", textoUsuario);
   const cargando = renderMensaje("cargando", "Pensando…");
 
+  let ultimaTarjeta = null;
   let vueltas = 0;
   while (vueltas < MAX_VUELTAS) {
     let data;
@@ -403,11 +413,14 @@ async function enviarPregunta(textoUsuario) {
 
     if (!functionCall) {
       cargando.remove();
+      if (ultimaTarjeta) renderTarjeta(ultimaTarjeta);
       renderMensaje("asistente", extraerTexto(parts) || "No pude responder, proba reformular la pregunta.");
       return;
     }
 
     const resultado = ejecutarTool(getInstances(), functionCall.name, functionCall.args || {}, getHistorico());
+    const tarjeta = construirTarjetaResumen(functionCall.name, functionCall.args || {}, resultado);
+    if (tarjeta) ultimaTarjeta = tarjeta;
     chatHistory.push({
       role: "user",
       parts: [{ functionResponse: { name: functionCall.name, response: { result: resultado } } }],
