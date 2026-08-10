@@ -324,6 +324,12 @@ export function estadoPeriodo(instance, now = new Date()) {
   return atraso === null ? "en_plazo" : "vencida_abierta";
 }
 
+export function resumenEstados(instances, now = new Date()) {
+  const conteo = { cumplida_a_tiempo: 0, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0 };
+  for (const i of instances) conteo[estadoPeriodo(i, now)]++;
+  return { ...conteo, total: instances.length };
+}
+
 export function periodosDeSucursal(instances, cod, sucursal, sector, now = new Date()) {
   return instances
     .filter((i) => i.cod === cod && i.sucursal === sucursal && i.sector_lista === sector)

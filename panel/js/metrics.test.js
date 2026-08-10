@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -573,6 +573,24 @@ test("estadoPeriodo: abierta y vencida es vencida_abierta", () => {
 test("estadoPeriodo: abierta y no vencida es en_plazo", () => {
   const inst = { status_type: "open", due_date: "2026-07-20T00:00:00Z", date_closed: null };
   assert.equal(estadoPeriodo(inst, NOW), "en_plazo");
+});
+
+test("resumenEstados: cuenta instancias por cada bucket de estadoPeriodo", () => {
+  const instances = [
+    { status_type: "closed", due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-09T00:00:00Z" }, // cumplida_a_tiempo
+    { status_type: "closed", due_date: "2026-07-10T00:00:00Z", date_closed: "2026-07-15T00:00:00Z" }, // cumplida_tarde
+    { status_type: "open", due_date: "2026-07-10T00:00:00Z", date_closed: null }, // vencida_abierta
+    { status_type: "open", due_date: "2026-07-20T00:00:00Z", date_closed: null }, // en_plazo
+  ];
+  assert.deepEqual(resumenEstados(instances, NOW), {
+    cumplida_a_tiempo: 1, cumplida_tarde: 1, en_plazo: 1, vencida_abierta: 1, total: 4,
+  });
+});
+
+test("resumenEstados: sin instancias devuelve todos los conteos en cero", () => {
+  assert.deepEqual(resumenEstados([], NOW), {
+    cumplida_a_tiempo: 0, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 0,
+  });
 });
 
 test("periodosDeSucursal: filtra por cod, sucursal y sector, ordena por fecha descendente, con estado y dias de atraso por periodo", () => {
