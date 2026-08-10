@@ -64,7 +64,10 @@ test("valoresUnicos: devuelve valores distintos y ordenados, sin vacios", () => 
 
 test("ejecutarTool: get_cumplimiento delega en calcularCumplimiento sobre el subconjunto filtrado", () => {
   const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes" });
-  assert.deepEqual(resultado, { esperadas: 2, cumplidas: 1, porcentaje: 50 });
+  assert.deepEqual(resultado, {
+    esperadas: 2, cumplidas: 1, porcentaje: 50,
+    cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 2,
+  });
 });
 
 test("ejecutarTool: get_desglose agrupa por el campo pedido", () => {
@@ -122,7 +125,10 @@ test("instanciasFiltradas: 'fecha' tiene prioridad sobre ventana/anio/mes y filt
 
 test("ejecutarTool: get_cumplimiento con 'fecha' responde el dia puntual, no el acumulado del anio", () => {
   const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, fecha: "2020-06-15" });
-  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 0, porcentaje: 0 });
+  assert.deepEqual(resultado, {
+    esperadas: 1, cumplidas: 0, porcentaje: 0,
+    cumplida_a_tiempo: 0, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 1,
+  });
 });
 
 test("instanciasFiltradas: ventana 'semana' prioriza sobre mes/anio y filtra por rango ISO lunes-domingo", () => {
@@ -161,7 +167,10 @@ test("ejecutarTool: get_cumplimiento con ventana 'semana' calcula sobre esa sema
     { due_date: "2020-06-10T23:59:00Z", status_type: "closed", date_closed: "2020-06-10T00:00:00Z" }, // fuera de la semana
   ];
   const resultado = ejecutarTool(instances, "get_cumplimiento", { ventana: "semana", fecha: "2020-06-15", anio: 2020 });
-  assert.deepEqual(resultado, { esperadas: 2, cumplidas: 1, porcentaje: 50 });
+  assert.deepEqual(resultado, {
+    esperadas: 2, cumplidas: 1, porcentaje: 50,
+    cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 2,
+  });
 });
 
 test("ejecutarTool: ventana 'semana' sin 'fecha' es un error explicito, no un resultado vacio en silencio", () => {
@@ -197,12 +206,18 @@ test("ejecutarTool: sucursal compartida SI se resuelve si se especifica tambien 
     { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
   ];
   const resultado = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, mes: 8, ventana: "mes", sucursal: "MATRIZ", empresa: "APOLO IMPORT SA" });
-  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 1, porcentaje: 100 });
+  assert.deepEqual(resultado, {
+    esperadas: 1, cumplidas: 1, porcentaje: 100,
+    cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1,
+  });
 });
 
 test("ejecutarTool: sucursal sin ambiguedad real (una sola empresa la tiene) no requiere especificar empresa", () => {
   const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", sucursal: "CDE" });
-  assert.deepEqual(resultado, { esperadas: 1, cumplidas: 0, porcentaje: 0 });
+  assert.deepEqual(resultado, {
+    esperadas: 1, cumplidas: 0, porcentaje: 0,
+    cumplida_a_tiempo: 0, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 1,
+  });
 });
 
 test("ejecutarTool: get_evolucion campo='sucursal' sin 'empresa' es un error explicito, no mezcla empresas distintas", () => {
@@ -292,7 +307,15 @@ test("ejecutarTool: get_desglose campo='sucursal' con 'empresa' se resuelve sin 
     { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2020-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
   ];
   const resultado = ejecutarTool(instances, "get_desglose", { campo: "sucursal", anio: 2020, empresa: "APOLO IMPORT SA" });
-  assert.deepEqual(resultado, [{ sucursal: "MATRIZ", esperadas: 1, cumplidas: 1, porcentaje: 100 }]);
+  assert.deepEqual(resultado, [{
+    sucursal: "MATRIZ", esperadas: 1, cumplidas: 1, porcentaje: 100,
+    cumplida_a_tiempo: 0, cumplida_tarde: 1, en_plazo: 0, vencida_abierta: 0, total: 1,
+  }]);
+});
+
+test("ejecutarTool: get_desglose con campo distinto de 'sucursal' no agrega el conteo por estado (shape sin cambios)", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_desglose", { campo: "responsable", anio: 2026, mes: 7, ventana: "mes" });
+  assert.deepEqual(Object.keys(resultado[0]).sort(), ["cumplidas", "esperadas", "porcentaje", "responsable"].sort());
 });
 
 test("ejecutarTool: get_atraso agrupa dias de atraso por el campo pedido", () => {
@@ -379,7 +402,10 @@ test("ejecutarTool: listar_valores(campo='sucursal') sin empresa sigue devolvien
 
 test("ejecutarTool: nombre de empresa parcial/abreviado ('Neomarket') se resuelve a 'NEOMARKET SA' si es la unica candidata", () => {
   const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", { anio: 2026, mes: 7, ventana: "mes", empresa: "Neomarket" });
-  assert.deepEqual(resultado, { esperadas: 2, cumplidas: 1, porcentaje: 50 });
+  assert.deepEqual(resultado, {
+    esperadas: 2, cumplidas: 1, porcentaje: 50,
+    cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 2,
+  });
 });
 
 test("ejecutarTool: nombre de empresa que no matchea ni exacto ni parcial devuelve un error explicito, no un resultado vacio", () => {

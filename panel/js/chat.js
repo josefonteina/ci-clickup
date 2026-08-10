@@ -7,6 +7,7 @@ import {
   rangoSemana,
   rangoQuincena,
   calcularCumplimiento,
+  resumenEstados,
   agruparYCalcular,
   agruparYCalcularAtraso,
   anomaliasDe,
@@ -156,13 +157,24 @@ function requerirSucursalSinAmbiguedad(instances, empresaPedida) {
 const ESTADOS_PERIODO = new Set(["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"]);
 
 const TOOL_DISPATCH = {
-  get_cumplimiento: (instances, args) => calcularCumplimiento(instanciasFiltradas(instances, args)),
+  get_cumplimiento: (instances, args) => {
+    const filtradas = instanciasFiltradas(instances, args);
+    return { ...calcularCumplimiento(filtradas), ...resumenEstados(filtradas) };
+  },
   get_desglose: (instances, args) => {
     const filtradas = requerirSucursalSinAmbiguedad(
       instanciasFiltradas(instances, args),
       args.campo === "sucursal" ? args.empresa : undefined
     );
-    return agruparYCalcular(filtradas, args.campo);
+    const filas = agruparYCalcular(filtradas, args.campo);
+    // El conteo por estado (para las tarjetas de resumen del chat) solo se agrega cuando se
+    // agrupa por sucursal -- es el unico caso que la Parte 2 del diseño necesita; los demas
+    // campos (area/frecuencia/cod/responsable) mantienen el shape original de agruparYCalcular.
+    if (args.campo !== "sucursal") return filas;
+    return filas.map((fila) => ({
+      ...fila,
+      ...resumenEstados(filtradas.filter((i) => i.sucursal === fila.sucursal)),
+    }));
   },
   get_atraso: (instances, args) => {
     const filtradas = requerirSucursalSinAmbiguedad(
