@@ -307,6 +307,50 @@ export function markdownLiteAHtml(texto) {
     .join("");
 }
 
+function etiquetaResumen(args) {
+  const partes = [args.empresa, args.sucursal].filter(Boolean);
+  if (args.fecha) partes.push(args.fecha);
+  else if (args.mes != null && args.anio != null) partes.push(`${args.mes}/${args.anio}`);
+  else if (args.anio != null) partes.push(String(args.anio));
+  return partes.length ? partes.join(" — ") : "Resultado";
+}
+
+// Las tarjetas de resumen las construye el codigo, nunca el modelo de IA -- un LLM no puede
+// garantizar un formato visual exacto en texto libre (la primera version de este chat mandaba
+// una lista cruda en vez de un resumen). Solo get_cumplimiento y get_desglose(sucursal) mapean
+// limpio a "conteo por estado agrupado"; el resto de las tools sigue mostrandose como texto.
+export function construirTarjetaResumen(nombreTool, args, resultado) {
+  if (!resultado || resultado.error) return null;
+  if (nombreTool === "get_cumplimiento") {
+    return { filas: [{ etiqueta: etiquetaResumen(args), counts: resultado }] };
+  }
+  if (nombreTool === "get_desglose" && args?.campo === "sucursal") {
+    return { filas: resultado.map((r) => ({ etiqueta: r.sucursal, counts: r })) };
+  }
+  return null;
+}
+
+const ESTADO_ORDEN = ["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"];
+const ESTADO_LABEL = {
+  cumplida_a_tiempo: "cumplida a tiempo",
+  cumplida_tarde: "cumplida tarde",
+  en_plazo: "en plazo",
+  vencida_abierta: "vencida",
+};
+
+export function tarjetaResumenAHtml(tarjeta) {
+  if (!tarjeta || !tarjeta.filas.length) return "";
+  const filasHtml = tarjeta.filas.map((fila) => {
+    const chips = ESTADO_ORDEN
+      .filter((estado) => (fila.counts[estado] ?? 0) > 0)
+      .map((estado) => `<span class="chat-chip-estado badge-${estado}">${fila.counts[estado]} ${ESTADO_LABEL[estado]}</span>`)
+      .join("");
+    const contenidoChips = chips || `<span class="chat-chip-estado badge-sin_datos">sin tareas</span>`;
+    return `<div class="chat-tarjeta-fila"><span class="chat-tarjeta-etiqueta">${escapeHtml(fila.etiqueta)}</span>${contenidoChips}</div>`;
+  }).join("");
+  return `<div class="chat-tarjeta-resumen">${filasHtml}</div>`;
+}
+
 function widgetEls() {
   return {
     burbuja: document.getElementById("chat-burbuja"),

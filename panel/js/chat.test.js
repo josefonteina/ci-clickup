@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml } from "./chat.js";
+import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml, construirTarjetaResumen, tarjetaResumenAHtml } from "./chat.js";
 
 const INSTANCES = [
   {
@@ -469,4 +469,64 @@ test("markdownLiteAHtml: lista numerada con espacio inicial en las lineas se ren
 test("markdownLiteAHtml: lista con vinetas con espacio inicial en las lineas se renderiza sin fugar el marcador", () => {
   const texto = "  - Item uno\n  - Item dos";
   assert.equal(markdownLiteAHtml(texto), "<ul><li>Item uno</li><li>Item dos</li></ul>");
+});
+
+test("construirTarjetaResumen: get_cumplimiento devuelve una fila con etiqueta armada desde los args", () => {
+  const resultado = { esperadas: 2, cumplidas: 1, porcentaje: 50, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 1, total: 2 };
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", { empresa: "NEOMARKET SA", fecha: "2026-08-10" }, resultado);
+  assert.deepEqual(tarjeta, { filas: [{ etiqueta: "NEOMARKET SA — 2026-08-10", counts: resultado }] });
+});
+
+test("construirTarjetaResumen: get_cumplimiento sin empresa/sucursal/fecha usa mes/anio para la etiqueta", () => {
+  const resultado = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", { anio: 2026, mes: 7 }, resultado);
+  assert.deepEqual(tarjeta, { filas: [{ etiqueta: "7/2026", counts: resultado }] });
+});
+
+test("construirTarjetaResumen: get_desglose con campo sucursal devuelve una fila por sucursal", () => {
+  const resultado = [
+    { sucursal: "BOX ABASTO", esperadas: 8, cumplidas: 8, porcentaje: 100, cumplida_a_tiempo: 8, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 8 },
+  ];
+  const tarjeta = construirTarjetaResumen("get_desglose", { campo: "sucursal" }, resultado);
+  assert.deepEqual(tarjeta, { filas: [{ etiqueta: "BOX ABASTO", counts: resultado[0] }] });
+});
+
+test("construirTarjetaResumen: get_desglose con otro campo (no sucursal) no genera tarjeta", () => {
+  const resultado = [{ area: "Finanzas", esperadas: 1, cumplidas: 1, porcentaje: 100 }];
+  assert.equal(construirTarjetaResumen("get_desglose", { campo: "area" }, resultado), null);
+});
+
+test("construirTarjetaResumen: una tool sin mapeo (ej listar_instancias) no genera tarjeta", () => {
+  assert.equal(construirTarjetaResumen("listar_instancias", {}, { total: 0, tareas: [] }), null);
+});
+
+test("construirTarjetaResumen: un resultado con error no genera tarjeta", () => {
+  assert.equal(construirTarjetaResumen("get_cumplimiento", { anio: 2026 }, { error: "algo salio mal" }), null);
+});
+
+test("tarjetaResumenAHtml: renderiza un chip por cada estado con conteo > 0, con las clases badge- existentes", () => {
+  const tarjeta = { filas: [{ etiqueta: "BOX ABASTO", counts: { cumplida_a_tiempo: 8, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0 } }] };
+  const html = tarjetaResumenAHtml(tarjeta);
+  assert.match(html, /BOX ABASTO/);
+  assert.match(html, /badge-cumplida_a_tiempo/);
+  assert.match(html, /8 cumplida a tiempo/);
+  assert.doesNotMatch(html, /badge-en_plazo/);
+});
+
+test("tarjetaResumenAHtml: si todos los conteos son cero muestra un chip neutro 'sin tareas'", () => {
+  const tarjeta = { filas: [{ etiqueta: "CD LUQUE", counts: { cumplida_a_tiempo: 0, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0 } }] };
+  const html = tarjetaResumenAHtml(tarjeta);
+  assert.match(html, /sin tareas/);
+  assert.match(html, /badge-sin_datos/);
+});
+
+test("tarjetaResumenAHtml: escapa la etiqueta (nombre de empresa/sucursal viene de datos externos)", () => {
+  const tarjeta = { filas: [{ etiqueta: "<b>hack</b>", counts: { cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0 } }] };
+  const html = tarjetaResumenAHtml(tarjeta);
+  assert.doesNotMatch(html, /<b>hack<\/b>/);
+  assert.match(html, /&lt;b&gt;hack&lt;\/b&gt;/);
+});
+
+test("tarjetaResumenAHtml: sin tarjeta (null) devuelve string vacio", () => {
+  assert.equal(tarjetaResumenAHtml(null), "");
 });
