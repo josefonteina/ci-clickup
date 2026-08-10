@@ -431,19 +431,32 @@ async function enviarPregunta(textoUsuario) {
   renderMensaje("asistente", "No pude completar la respuesta, proba reformular la pregunta.");
 }
 
+function abrirPanel(panel, burbuja, input) {
+  panel.hidden = false;
+  requestAnimationFrame(() => panel.classList.add("chat-panel--visible"));
+  burbuja.setAttribute("aria-expanded", "true");
+  input.focus();
+}
+
+function cerrarPanel(panel, burbuja) {
+  panel.classList.remove("chat-panel--visible");
+  burbuja.setAttribute("aria-expanded", "false");
+  const ocultar = () => { panel.hidden = true; };
+  panel.addEventListener("transitionend", ocultar, { once: true });
+  // Respaldo si prefers-reduced-motion desactiva la transicion (sin eso, "transitionend" nunca
+  // dispara y el panel quedaria invisible pero presente en el DOM en vez de display:none).
+  setTimeout(ocultar, 200);
+}
+
 export function initChat(obtenerInstances, obtenerHistorico = () => []) {
   getInstances = obtenerInstances;
   getHistorico = obtenerHistorico;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {
-    panel.hidden = !panel.hidden;
-    burbuja.setAttribute("aria-expanded", String(!panel.hidden));
-    if (!panel.hidden) input.focus();
+    if (panel.hidden) abrirPanel(panel, burbuja, input);
+    else cerrarPanel(panel, burbuja);
   });
-  cerrar.addEventListener("click", () => {
-    panel.hidden = true;
-    burbuja.setAttribute("aria-expanded", "false");
-  });
+  cerrar.addEventListener("click", () => cerrarPanel(panel, burbuja));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const texto = input.value.trim();
