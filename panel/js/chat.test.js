@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { instanciasFiltradas, valoresUnicos, ejecutarTool } from "./chat.js";
+import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml } from "./chat.js";
 
 const INSTANCES = [
   {
@@ -431,4 +431,32 @@ test("ejecutarTool: get_historico resuelve empresa/sucursal parcial contra el pr
   const resultado = ejecutarTool([], "get_historico", { anio: 2026, mes: 7, empresa: "Neomarket" }, historico);
   assert.equal(resultado.total, 1);
   assert.equal(resultado.registros[0].sucursal, "CDE");
+});
+
+test("markdownLiteAHtml: negrita se convierte en <strong>", () => {
+  assert.equal(markdownLiteAHtml("**NEOMARKET SA**"), "<p><strong>NEOMARKET SA</strong></p>");
+});
+
+test("markdownLiteAHtml: lista numerada consecutiva se convierte en <ol><li>", () => {
+  const texto = "1. Primera tarea\n2. Segunda tarea";
+  assert.equal(markdownLiteAHtml(texto), "<ol><li>Primera tarea</li><li>Segunda tarea</li></ol>");
+});
+
+test("markdownLiteAHtml: lista con vinetas consecutiva se convierte en <ul><li>", () => {
+  const texto = "- Item uno\n- Item dos";
+  assert.equal(markdownLiteAHtml(texto), "<ul><li>Item uno</li><li>Item dos</li></ul>");
+});
+
+test("markdownLiteAHtml: parrafos separados por linea en blanco quedan en <p> distintos", () => {
+  const texto = "Resumen arriba.\n\nDetalle abajo.";
+  assert.equal(markdownLiteAHtml(texto), "<p>Resumen arriba.</p><p>Detalle abajo.</p>");
+});
+
+test("markdownLiteAHtml: salto de linea simple dentro de un parrafo se convierte en <br>", () => {
+  assert.equal(markdownLiteAHtml("Linea 1\nLinea 2"), "<p>Linea 1<br>Linea 2</p>");
+});
+
+test("markdownLiteAHtml: escapa HTML antes de aplicar markdown (sin XSS)", () => {
+  const texto = "<script>alert(1)</script> **ok**";
+  assert.equal(markdownLiteAHtml(texto), "<p>&lt;script&gt;alert(1)&lt;/script&gt; <strong>ok</strong></p>");
 });

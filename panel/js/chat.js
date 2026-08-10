@@ -276,6 +276,31 @@ let chatHistory = [];
 let getInstances = () => [];
 let getHistorico = () => [];
 
+function aplicarNegrita(texto) {
+  return texto.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+// Renderer de Markdown minimo y seguro: escapa TODO el texto primero (nunca al reves), y
+// solo despues envuelve el resultado ya escapado en las etiquetas que controlamos (<strong>,
+// <li>, <p>, <br>) -- sin libreria nueva, alcanza con lo que el system prompt ya genera
+// (negrita, listas, parrafos). Sin soporte de links/tablas/codigo a proposito (CLAUDE.md).
+export function markdownLiteAHtml(texto) {
+  const escapado = escapeHtml(texto);
+  return escapado
+    .split(/\n{2,}/)
+    .map((bloque) => {
+      const lineas = bloque.split("\n");
+      if (lineas.every((l) => /^\d+\.\s/.test(l.trim()))) {
+        return `<ol>${lineas.map((l) => `<li>${aplicarNegrita(l.replace(/^\d+\.\s/, "").trim())}</li>`).join("")}</ol>`;
+      }
+      if (lineas.every((l) => /^[-*]\s/.test(l.trim()))) {
+        return `<ul>${lineas.map((l) => `<li>${aplicarNegrita(l.replace(/^[-*]\s/, "").trim())}</li>`).join("")}</ul>`;
+      }
+      return `<p>${lineas.map(aplicarNegrita).join("<br>")}</p>`;
+    })
+    .join("");
+}
+
 function widgetEls() {
   return {
     burbuja: document.getElementById("chat-burbuja"),
