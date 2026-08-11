@@ -5,8 +5,10 @@ sucursales, comparando directamente contra ci_clickup.xlsx: si el auditor
 asignado hoy en ClickUp no coincide con el CORREO RESPONSABLE del Excel para
 esa sucursal, lo reasigna.
 
-No toca: tareas cerradas (historial), tareas contenedoras (nunca tienen
-assignee), watchers, ni ci_clickup.xlsx — es de solo lectura sobre el Excel.
+No toca: tareas cerradas (EJECUTADO) ni archivadas (NO EJECUTADO) -- ambas
+son historial y no van a ejecutarse en ese periodo --, tareas contenedoras
+(nunca tienen assignee), watchers, ni ci_clickup.xlsx — es de solo lectura
+sobre el Excel.
 
 Uso:
   python reasignar_auditor.py --excel ci_clickup.xlsx --dry-run
@@ -61,12 +63,15 @@ def find_list_id(client, folder_id: str, sucursal: str) -> str:
 
 
 def open_subtareas(client, list_id: str) -> list:
-    """Subtareas abiertas de una lista: excluye la contenedora (parent=None)
-    y las tareas cerradas."""
+    """Subtareas abiertas de una lista: excluye la contenedora (parent=None),
+    las tareas cerradas (EJECUTADO, type "closed") y las archivadas por
+    archivar_no_ejecutadas.py (NO EJECUTADO, type "done" -- no es "closed"
+    porque ClickUp solo permite un status closed por lista, ver clickup_api.py,
+    pero tampoco debe reasignarse: ya no se va a ejecutar en ese periodo)."""
     tasks = client.get_all_tasks(list_id, include_subtasks=True)
     return [
         t for t in tasks
-        if t["status"]["type"] != "closed" and t.get("parent") is not None
+        if t["status"]["type"] not in ("closed", "done") and t.get("parent") is not None
     ]
 
 

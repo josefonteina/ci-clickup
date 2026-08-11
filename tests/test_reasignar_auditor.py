@@ -97,6 +97,12 @@ def test_open_subtareas_excluye_cerradas():
     assert open_subtareas(client, "list_1") == []
 
 
+def test_open_subtareas_excluye_no_ejecutadas():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [_task("Tarea 1", "done", [111])]
+    assert open_subtareas(client, "list_1") == []
+
+
 def test_open_subtareas_excluye_contenedora():
     client = MagicMock()
     client.get_all_tasks.return_value = [_task("SALA VENTA", "open", [], parent=None)]
