@@ -3,7 +3,14 @@
 Reasigna el auditor responsable de las tareas abiertas de una o varias
 sucursales, comparando directamente contra ci_clickup.xlsx: si el auditor
 asignado hoy en ClickUp no coincide con el CORREO RESPONSABLE del Excel para
-esa sucursal, lo reasigna.
+esa tarea, lo reasigna.
+
+El correo esperado se resuelve por (código de tarea, sector) y no solo por
+código: un mismo código puede repetirse en sectores distintos de una misma
+sucursal, cada uno bajo su propia tarea contenedora y con su propio auditor
+(ver CLAUDE.md, "Estructura por sector") -- agrupar solo por código mezclaría
+sus correos y reasignaría de más. El sector de cada subtarea se determina por
+el nombre de su tarea contenedora real en ClickUp, no por el Excel solo.
 
 No toca: tareas cerradas (EJECUTADO) ni archivadas (NO EJECUTADO) -- ambas
 son historial y no van a ejecutarse en ese periodo --, tareas contenedoras
@@ -19,6 +26,7 @@ Uso:
 
 import argparse
 import os
+import re
 import sys
 from dotenv import load_dotenv
 
@@ -28,11 +36,17 @@ from renovar_tareas import CLICKUP_SPACE_NAME
 
 load_dotenv()
 
+TASK_NAME_RE = re.compile(r"^Tarea (\d+):")
+
 
 def expected_correos_by_sucursal(tasks: list, empresa: str = None, sucursal: str = None) -> dict:
-    """Agrupa tasks (de parse_excel) por (empresa, sucursal) -> lista
-    ordenada de correos unicos (union de CORREO RESPONSABLE de esas filas).
-    Filtra por empresa/sucursal si se pasan."""
+    """Agrupa tasks (de parse_excel) por (empresa, sucursal) -> {(cod, sector):
+    lista ordenada de correos unicos de esa fila}. sector es "" para
+    empresas/filas sin columna SECTOR. El correo esperado es por tarea
+    (código + sector), no por sucursal entera ni por código solo -- dentro de
+    una misma sucursal, tareas distintas (incluido el mismo código en
+    sectores distintos) pueden tener responsables distintos. Filtra por
+    empresa/sucursal si se pasan."""
     if empresa:
         tasks = [t for t in tasks if t["empresa"] == empresa]
     if sucursal:
@@ -43,9 +57,14 @@ def expected_correos_by_sucursal(tasks: list, empresa: str = None, sucursal: str
         if not t.get("sucursal"):
             continue
         key = (t["empresa"], t["sucursal"])
-        grouped.setdefault(key, set()).update(t.get("correos", []))
+        by_cod_sector = grouped.setdefault(key, {})
+        sector_key = t.get("sector") or ""
+        by_cod_sector.setdefault((t["cod"], sector_key), set()).update(t.get("correos", []))
 
-    return {key: sorted(correos) for key, correos in sorted(grouped.items())}
+    return {
+        key: {cod_sector: sorted(correos) for cod_sector, correos in by_cod_sector.items()}
+        for key, by_cod_sector in sorted(grouped.items())
+    }
 
 
 def find_folder_id(client, space_id: str, empresa: str) -> str:
@@ -62,31 +81,46 @@ def find_list_id(client, folder_id: str, sucursal: str) -> str:
     return None
 
 
-def open_subtareas(client, list_id: str) -> list:
+def open_subtareas(client, list_id: str, all_tasks: list = None) -> list:
     """Subtareas abiertas de una lista: excluye la contenedora (parent=None),
     las tareas cerradas (EJECUTADO, type "closed") y las archivadas por
     archivar_no_ejecutadas.py (NO EJECUTADO, type "done" -- no es "closed"
     porque ClickUp solo permite un status closed por lista, ver clickup_api.py,
-    pero tampoco debe reasignarse: ya no se va a ejecutar en ese periodo)."""
-    tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    pero tampoco debe reasignarse: ya no se va a ejecutar en ese periodo).
+    all_tasks: tareas ya obtenidas de la lista (incluidas las contenedoras) --
+    evita pedirlas de nuevo cuando el caller ya las tiene."""
+    tasks = all_tasks if all_tasks is not None else client.get_all_tasks(list_id, include_subtasks=True)
     return [
         t for t in tasks
         if t["status"]["type"] not in ("closed", "done") and t.get("parent") is not None
     ]
 
 
-def sync_sucursal(client, empresa: str, sucursal: str, correos_esperados: list,
-                   members: dict, space_id: str, dry_run: bool = False) -> dict:
-    """Reconcilia una sucursal: reasigna sus subtareas abiertas al/los
-    correo(s) esperado(s) del Excel cuando difieren de lo asignado hoy en
-    ClickUp, y sincroniza el guest access de la List si hubo cambios."""
-    print(f"\n{empresa} / {sucursal}: correo esperado = {correos_esperados or '(ninguno)'}")
+def _sector_de_contenedora(container_name: str) -> str:
+    """El nombre de una tarea contenedora es el sector literal (ver
+    container_name_for en renovar_tareas.py), salvo cuando la tarea no tiene
+    sector, en cuyo caso la contenedora se llama igual que la subtarea sin
+    período ("Tarea {cod}: {nombre}") -- en ese caso el sector efectivo es ""."""
+    return "" if TASK_NAME_RE.match(container_name) else container_name
 
-    if not correos_esperados:
+
+def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
+                   members: dict, space_id: str, dry_run: bool = False) -> dict:
+    """Reconcilia una sucursal: reasigna cada subtarea abierta al correo
+    esperado de SU (código de tarea, sector) (correos_por_tarea, extraído de
+    ci_clickup.xlsx) cuando difiere de lo asignado hoy en ClickUp, y
+    sincroniza el guest access de la List (a nivel de List, no de tarea) si
+    hubo cambios. El código de tarea se obtiene del nombre de la subtarea
+    ("Tarea {cod}: ... - {periodo}") y el sector del nombre de su tarea
+    contenedora real en ClickUp."""
+    todos_los_correos = sorted({c for correos in correos_por_tarea.values() for c in correos})
+    print(f"\n{empresa} / {sucursal}: correos esperados (por tarea) = {correos_por_tarea or '(ninguno)'}")
+
+    if not todos_los_correos:
         print("  [--] Sin CORREO RESPONSABLE definido en el Excel")
         return {"reasignadas": 0, "errores": 0}
 
-    missing = [e for e in correos_esperados if e not in members]
+    missing = [e for e in todos_los_correos if e not in members]
     if missing:
         print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
         return {"reasignadas": 0, "errores": 1}
@@ -101,12 +135,34 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_esperados: list,
         print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
         return {"reasignadas": 0, "errores": 1}
 
-    desired_ids = [members[e] for e in correos_esperados]
+    all_tasks = client.get_all_tasks(list_id, include_subtasks=True)
+    container_names = {t["id"]: t["name"] for t in all_tasks if t.get("parent") is None}
 
     reasignadas = errores = 0
     ids_seen_before = set()
+    ids_needed = set()
 
-    for task in open_subtareas(client, list_id):
+    for task in open_subtareas(client, list_id, all_tasks=all_tasks):
+        match = TASK_NAME_RE.match(task["name"])
+        if not match:
+            print(f"  [WARN] No se pudo extraer el código de tarea de '{task['name']}', se omite")
+            continue
+
+        cod = int(match.group(1))
+        container_name = container_names.get(task.get("parent"))
+        if container_name is None:
+            print(f"  [WARN] No se encontró la tarea contenedora de '{task['name']}', se omite")
+            continue
+
+        sector = _sector_de_contenedora(container_name)
+        correos_tarea = correos_por_tarea.get((cod, sector))
+        if correos_tarea is None:
+            print(f"  [WARN] Tarea {cod} (sector '{sector}') no está en el Excel para esta sucursal, se omite: {task['name']}")
+            continue
+
+        desired_ids = [members[e] for e in correos_tarea]
+        ids_needed.update(desired_ids)
+
         assignees   = task.get("assignees", [])
         current_ids = [a["id"] for a in assignees]
         ids_seen_before.update(current_ids)
@@ -115,27 +171,28 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_esperados: list,
             continue
 
         if dry_run:
-            print(f"  [DRY-RUN] {task['name']}")
+            print(f"  [DRY-RUN] {task['name']} -> {correos_tarea}")
             reasignadas += 1
             continue
 
         try:
             client.update_task_assignees(task["id"], add=desired_ids, rem=current_ids)
-            print(f"  [OK] {task['name']}")
+            print(f"  [OK] {task['name']} -> {correos_tarea}")
             reasignadas += 1
         except Exception as e:
             print(f"  [ERROR] {task['name']}: {e}")
             errores += 1
 
     if reasignadas > 0 and not dry_run:
-        for correo, new_id in zip(correos_esperados, desired_ids):
+        for correo in todos_los_correos:
+            new_id = members[correo]
             if client.add_guest_to_list(list_id, new_id):
                 print(f"  [OK] List '{sucursal}' compartida con {correo}")
             else:
                 print(f"  [ACCIÓN MANUAL] Compartir la List '{sucursal}' con {correo} desde la UI de ClickUp")
 
         reverse_members = {v: k for k, v in members.items()}
-        for old_id in sorted(ids_seen_before - set(desired_ids)):
+        for old_id in sorted(ids_seen_before - ids_needed):
             correo_old = reverse_members.get(old_id, str(old_id))
             if client.remove_guest_from_list(list_id, old_id):
                 print(f"  [OK] Acceso de List revocado para {correo_old} en '{sucursal}'")
@@ -168,8 +225,8 @@ def main():
     grouped = expected_correos_by_sucursal(tasks, empresa=args.empresa, sucursal=args.sucursal)
 
     total_reasignadas = total_errores = 0
-    for (empresa, sucursal), correos in grouped.items():
-        result = sync_sucursal(client, empresa, sucursal, correos, members, space_id, dry_run=args.dry_run)
+    for (empresa, sucursal), correos_por_tarea in grouped.items():
+        result = sync_sucursal(client, empresa, sucursal, correos_por_tarea, members, space_id, dry_run=args.dry_run)
         total_reasignadas += result["reasignadas"]
         total_errores += result["errores"]
 
