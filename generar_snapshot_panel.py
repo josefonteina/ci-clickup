@@ -169,7 +169,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
 
 
 def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_id: str,
-                     max_workers: int = 8, cache: dict = None) -> list:
+                     max_workers: int = 8, cache: dict = None, forzar_ids: set = None) -> list:
     """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
     filtra por año, reintenta en caso de fallos transitorios, y retorna una
     lista de diccionarios con los datos de cada instancia de tarea (período).
@@ -187,6 +187,13 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
             se podan las que ya no existen en ClickUp) para que el caller lo persista.
             Si es None (default), el comportamiento es idéntico al de antes de este cache:
             cada tarea se refetchea siempre, sin persistencia entre llamadas.
+        forzar_ids: set opcional de task_id a refetchear siempre, aunque su date_updated
+            coincida con el cache. Existe porque ClickUp no bombea date_updated cuando se
+            edita solo un ítem de checklist de una tarea ya cerrada (confirmado 2026-08-11,
+            Tarea 53 APOLO IMPORT SA/VE) -- una corrección de evidencia/checklist hecha
+            directamente en ClickUp después del cierre puede quedar invisible para el cache
+            incremental para siempre, ya que su condición de invalidación es exclusivamente
+            date_updated. --forzar (ver main()) es la vía soportada para esos casos puntuales.
 
     Returns:
         list[dict]: una entrada por subtarea (período) que cumple los filtros
@@ -196,6 +203,8 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
     """
     if cache is None:
         cache = {}
+    if forzar_ids is None:
+        forzar_ids = set()
 
     pending = []   # (task_id, empresa, sucursal, container_name, date_updated) - cache misses
     reused = []    # instancias reusadas directo del cache
@@ -228,7 +237,7 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
                 seen_ids.add(task_id)
                 date_updated = task_ref.get("date_updated")
                 cached = cache.get(task_id)
-                if cached is not None and cached.get("date_updated") == date_updated:
+                if task_id not in forzar_ids and cached is not None and cached.get("date_updated") == date_updated:
                     reused.append(cached["instance"])
                 else:
                     pending.append((task_id, empresa, sucursal, container_name, date_updated))
@@ -271,6 +280,16 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
     return reused + fetched_instances
 
 
+def _extraer_task_id(referencia: str) -> str:
+    """Acepta un task_id crudo o una URL de ClickUp (https://app.clickup.com/t/<id>)
+    y devuelve el id -- --forzar (ver main()) admite ambos formatos porque el id
+    crudo no es visible en la UI, pero la URL sí se copia fácil desde el navegador."""
+    referencia = referencia.strip()
+    if "/t/" in referencia:
+        return referencia.rsplit("/t/", 1)[1].split("/")[0].split("?")[0]
+    return referencia
+
+
 def build_snapshot(instances: list, historico: list = None) -> dict:
     """Construye el snapshot con timestamp de generación, instancias, y el
     histórico de tareas archivadas como NO EJECUTADO (ver
@@ -302,8 +321,16 @@ def publish_snapshot(snapshot: dict, upstash_url: str, upstash_token: str) -> No
     _upstash_set("panel:snapshot", snapshot, upstash_url, upstash_token)
 
 
-def generate(excel_path: str, año: int = None) -> dict:
-    """Orquesta la generación del snapshot: lee Excel, consulta ClickUp, construye y publica."""
+def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
+    """Orquesta la generación del snapshot: lee Excel, consulta ClickUp, construye y publica.
+
+    Args:
+        forzar: lista opcional de task_id o URLs de ClickUp (ver _extraer_task_id) a
+            refetchear siempre, ignorando el cache incremental para esas tareas puntuales.
+            Ver la nota sobre forzar_ids en fetch_instances -- este es el mecanismo
+            soportado para corregir una tarea ya cerrada cuyo checklist/evidencia se
+            editó directamente en ClickUp pero el panel sigue mostrando el dato viejo.
+    """
     api_key = os.environ["CLICKUP_API_KEY"]
     team_id = os.environ["CLICKUP_TEAM_ID"]
     upstash_url = os.environ["UPSTASH_REDIS_REST_URL"]
@@ -331,7 +358,8 @@ def generate(excel_path: str, año: int = None) -> dict:
         # un shape antiguo para siempre en tareas cerradas sin cambios.
         cache = {}
 
-    instances_vivas = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache)
+    forzar_ids = {_extraer_task_id(f) for f in (forzar or [])}
+    instances_vivas = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache, forzar_ids=forzar_ids)
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 
@@ -362,8 +390,16 @@ def main():
     parser = argparse.ArgumentParser(description="Generar snapshot del Panel de Control")
     parser.add_argument("--excel", required=True)
     parser.add_argument("--anio", type=int, default=None)
+    parser.add_argument(
+        "--forzar", action="append", default=[],
+        help="ID de tarea o URL de ClickUp (ej. https://app.clickup.com/t/<id>) a refrescar "
+             "en el snapshot aunque su date_updated no haya cambiado. Usar cuando se corrigió "
+             "un checklist/campo en una tarea YA CERRADA directamente en ClickUp y el Panel de "
+             "Control sigue mostrando el dato viejo -- ClickUp no actualiza date_updated en ese "
+             "caso, así que el cache incremental nunca la refetchea por sí solo. Repetible.",
+    )
     args = parser.parse_args()
-    generate(args.excel, año=args.anio)
+    generate(args.excel, año=args.anio, forzar=args.forzar)
 
 
 if __name__ == "__main__":

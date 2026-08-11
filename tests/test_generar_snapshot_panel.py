@@ -386,6 +386,44 @@ def test_fetch_instances_reusa_instancia_cacheada_si_date_updated_no_cambio():
     assert result == [{"cod": 12, "marca": "desde_cache"}]
 
 
+def test_fetch_instances_forzar_ids_ignora_cache_aunque_date_updated_coincida():
+    """Regresion (Tarea 53 APOLO IMPORT SA/VE, 2026-08-11): ClickUp no bombea
+    date_updated al editar solo un item de checklist de una tarea ya cerrada,
+    asi que una correccion hecha directo en ClickUp queda invisible para el
+    cache incremental para siempre. forzar_ids es la via soportada para
+    refetchear esa tarea puntual igual, sin tocar el cache del resto."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache,
+                              forzar_ids={"sub_2026"})
+    client.get_task_detail.assert_called_once_with("sub_2026")
+    assert result[0]["cod"] == 12
+    assert "marca" not in result[0]
+    assert cache["sub_2026"]["date_updated"] == "1784090000000"
+
+
+def test_fetch_instances_forzar_ids_no_afecta_otras_tareas_del_mismo_run():
+    """La reusa normal del cache sigue intacta para tareas que no estan en forzar_ids."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache,
+                              forzar_ids={"otra_tarea_no_relacionada"})
+    client.get_task_detail.assert_not_called()
+    assert result == [{"cod": 12, "marca": "desde_cache"}]
+
+
 def test_fetch_instances_refetchea_si_date_updated_cambio():
     client = _mock_client_basico()
     client.get_all_tasks.return_value = [
@@ -886,6 +924,75 @@ def test_registro_de_instance_to_dict_sobrevive_el_lado_lector_completo():
 
     merged = generar_snapshot_panel.merge_instancias([], archivadas_2026)
     assert merged == [registro]
+
+
+def test_extraer_task_id_de_url_clickup():
+    assert generar_snapshot_panel._extraer_task_id("https://app.clickup.com/t/86e2kk0y8") == "86e2kk0y8"
+
+
+def test_extraer_task_id_de_url_clickup_con_slash_final():
+    assert generar_snapshot_panel._extraer_task_id("https://app.clickup.com/t/86e2kk0y8/") == "86e2kk0y8"
+
+
+def test_extraer_task_id_id_crudo_sin_url():
+    assert generar_snapshot_panel._extraer_task_id("86e2kk0y8") == "86e2kk0y8"
+
+
+def test_extraer_task_id_recorta_espacios():
+    assert generar_snapshot_panel._extraer_task_id("  86e2kk0y8  ") == "86e2kk0y8"
+
+
+def test_generate_forzar_ignora_cache_para_esa_tarea_puntual(monkeypatch):
+    """Fin a fin: --forzar con la URL de la tarea hace que generate() la refetchee
+    aunque el cache tenga su date_updated exacto, y republique el snapshot con el
+    dato corregido -- sin afectar el resto de las tareas cacheadas."""
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = [{"id": "f1", "name": "APOLO IMPORT SA"}]
+    mock_client.get_lists.return_value = [{"id": "l1", "name": "CDE"}]
+    mock_client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "date_updated": "1784090000000"},
+    ]
+    mock_client.get_task_detail.return_value = {
+        "id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [
+            {"name": "CRITERIOS", "items": [{"name": "Sobrante — Evidencia: 42", "resolved": True}]},
+        ],
+    }
+
+    cache_previo = {
+        "schema": generar_snapshot_panel.CACHE_SCHEMA,
+        "entries": {"sub_2026": {"date_updated": "1784090000000", "instance": {
+            "empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 12,
+            "periodo": "2026-07-15", "criterios": [{"criterio": "Sobrante Minimo— Evidencia: 42",
+                                                     "resuelto": True, "evidencia": None}],
+        }}},
+    }
+
+    def fake_upstash_get(key, url, token):
+        if key == "panel:instances_cache":
+            return json.dumps(cache_previo)
+        return None
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
+         patch("generar_snapshot_panel._upstash_set"), \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        snapshot = generar_snapshot_panel.generate(
+            "dummy.xlsx", año=2026, forzar=["https://app.clickup.com/t/sub_2026"],
+        )
+
+    mock_client.get_task_detail.assert_called_once_with("sub_2026")
+    assert len(snapshot["instances"]) == 1
+    assert snapshot["instances"][0]["criterios"] == [
+        {"criterio": "Sobrante", "resuelto": True, "evidencia": 42},
+    ]
 
 
 def test_generate_mezcla_instancias_archivadas_con_las_vivas(monkeypatch):
