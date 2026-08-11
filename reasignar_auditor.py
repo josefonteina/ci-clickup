@@ -167,8 +167,17 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
         current_ids = [a["id"] for a in assignees]
         ids_seen_before.update(current_ids)
 
-        if set(current_ids) == set(desired_ids):
+        current_set = set(current_ids)
+        desired_set = set(desired_ids)
+        if current_set == desired_set:
             continue
+
+        # add/rem no deben compartir ningun id: ClickUp remueve un id que
+        # venga en ambas listas del mismo PUT (confirmado 2026-08-11, ver
+        # CLAUDE.md) -- un auditor que ya era co-responsable junto con otro
+        # que se le quita quedaba sin ningun assignee en vez de conservado.
+        add_ids = sorted(desired_set - current_set)
+        rem_ids = sorted(current_set - desired_set)
 
         if dry_run:
             print(f"  [DRY-RUN] {task['name']} -> {correos_tarea}")
@@ -176,7 +185,7 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
             continue
 
         try:
-            client.update_task_assignees(task["id"], add=desired_ids, rem=current_ids)
+            client.update_task_assignees(task["id"], add=add_ids, rem=rem_ids)
             print(f"  [OK] {task['name']} -> {correos_tarea}")
             reasignadas += 1
         except Exception as e:

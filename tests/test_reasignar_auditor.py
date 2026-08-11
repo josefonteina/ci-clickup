@@ -250,7 +250,31 @@ def test_sync_sucursal_co_responsables_asigna_todos():
 
     assert result == {"reasignadas": 1, "errores": 0}
     client.update_task_assignees.assert_called_once_with(
-        "id_Tarea 1: Algo - 2026-08-11", add=[111, 222], rem=[111]
+        "id_Tarea 1: Algo - 2026-08-11", add=[222], rem=[]
+    )
+
+
+def test_sync_sucursal_no_repite_id_entre_add_y_rem():
+    """Regresion real (2026-08-11): si la tarea ya tenia DOS assignees por el
+    bug historico (union de toda la sucursal) y el correo correcto es uno de
+    esos dos, el id compartido NO debe ir en "rem" -- ClickUp remueve un id
+    que aparece en ambas listas del mismo PUT, dejando la tarea sin nadie en
+    vez de con el auditor correcto (visto en BOX AHO AHO: 67 de 68 tareas
+    quedaron sin assignee tras correr la reasignacion)."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX AHO AHO"}]
+    client.get_all_tasks.return_value = [
+        DEFAULT_CONTAINER, _task("Tarea 1: Algo - 2026-08-11", "open", [111, 222]),
+    ]
+    client.remove_guest_from_list.return_value = True
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX AHO AHO", {(1, ""): ["111@apolo.com.py"]},
+                            SYNC_MEMBERS, "space_1")
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with(
+        "id_Tarea 1: Algo - 2026-08-11", add=[], rem=[222]
     )
 
 
