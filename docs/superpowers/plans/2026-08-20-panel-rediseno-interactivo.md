@@ -10,6 +10,48 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-20-panel-rediseno-interactivo-design.md`
 
+## Estado de ejecución
+
+**Ejecutado el 2026-08-20 sobre `master`** (a pedido explícito del usuario, tras plantearle la
+alternativa de rama o worktree). Las 23 tasks quedaron implementadas en 23 commits, de
+`69a2121` a la documentación final. Los tests pasaron de 238 a 360, sin fallas.
+
+Desvíos respecto de lo planeado, todos deliberados:
+
+1. **El HTML de la pestaña Ejecutivo y un stub de su módulo se adelantaron a la Task 4** (el plan
+   los ponía en la 14). El default de `state.tab` es `"ejecutivo"`, así que tal como estaba
+   escrito el panel habría quedado en blanco durante diez commits.
+2. **Se agregó `validarContraSnapshot()`**, que no estaba en el plan: una URL con una empresa o
+   sucursal inexistente en el snapshot dejaba el `<select>` en valor vacío y el panel mostrando
+   cero filas sin explicar por qué.
+3. **Se eliminó un doble render** que el plan introducía sin querer al combinar `activarTab` con
+   `rerender()`. Los handlers que cambian estado y saltan de pestaña llaman `marcarTodoSucio()`
+   antes de `activarTab`.
+4. **El paso del donut sin leer el DOM (Task 6 del plan) se hizo dentro de la Task 5**, porque la
+   lógica vivía en el `rerender()` que esa task reescribía por completo.
+5. **No se reescribió en masa el espaciado a tokens `--sp-*` (Task 15).** 500 líneas de CSS que
+   funciona, con riesgo de regresiones de layout no verificables sin navegador y sin ganancia
+   real. La escala tipográfica sí se aplicó (31 declaraciones).
+6. **El fixture quedó en ~1670 instancias en vez de las ~2000 estimadas**, porque la asignación
+   de frecuencias pasó a indexarse por tarea y no por un contador global: con la fórmula del
+   plan solo aparecían 6 de las 9 frecuencias. Se priorizó cobertura completa sobre volumen.
+7. **La regex de `normalizar` (Task 20) usa `\p{M}` en vez de un rango de caracteres
+   literales**, que era invisible en el editor y frágil a cualquier re-encodeo del archivo.
+
+Bug real encontrado durante la ejecución, no previsto por el plan: la char class de
+`normalizarParaNombre` (Task 22) era `[\/...]` — una barra escapada — en vez de `[\/...]`, así
+que una barra invertida sobrevivía al nombre del archivo. **El test que debía detectarlo era
+vacuo**: el literal `'\c'` de su string de prueba se colapsa a `'c'` en JS, así que la entrada
+nunca contenía la barra. Corregido y verificado en runtime, con el test reescrito usando
+`String.fromCharCode(92)`.
+
+Verificación: los checkpoints visuales de las fases 1, 2-4 y 5 los confirmó el usuario en el
+navegador. Todo lo demás se verificó con la suite de tests y con comprobaciones headless contra
+el fixture (renders sin `NaN`/`undefined`, escapado de HTML, paridad de `mes`/`anio` contra el
+filtro anterior en los 12 meses, y alcance real del CSV).
+
+---
+
 ## Global Constraints
 
 - **Cero dependencias nuevas.** Ni npm, ni CDN, ni `<script src>` externo. Los gráficos nuevos se escriben como SVG a mano igual que `donutSVG`/`barraHorizontalHTML` en `charts.js`.
