@@ -1,9 +1,11 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
 import { initChat } from "./chat.js";
+import { renderEjecutivo } from "./ejecutivo.js";
+import { crearEstadoInicial, serializarEstado, deserializarEstado } from "./state.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -38,34 +40,68 @@ function posicionarIndicadorTab() {
   indicador.style.cssText = estiloIndicadorTab({ left: activo.offsetLeft, width: activo.offsetWidth });
 }
 
+// El estado de vista (lo que define que ve el usuario, y lo que viaja en el hash de la URL)
+// viene de state.js. Aca se le suma lo efimero: el snapshot y los Set de filas expandidas,
+// que no se serializan a proposito.
+//
+// Nota sobre evolucionSucursal/evolucionSector (definidos en state.js): son distintos del
+// filtro global state.sucursal a proposito -- el nivel "sucursal" de Evolucion compara TODAS
+// las sucursales de la empresa entre si (no aplica ningun filtro de sucursal, ver
+// renderEvolucion), asi que la sucursal/sector elegidos al perforar hacia abajo viven solo
+// ahi, sin pisar el filtro global ni afectar las demas pestañas.
 const state = {
+  ...crearEstadoInicial(),
   snapshot: null,
-  empresa: "todas",
-  sucursal: "todas",
-  ventana: "mes",
-  anio: new Date().getUTCFullYear(),
-  mes: new Date().getUTCMonth() + 1,
-  filtro: null,
-  anomaliasFiltros: [],
-  agruparPor: "area",
-  evolucionModo: "empresa",
-  evolucionBusqueda: "",
-  // Distintos del filtro global state.sucursal a propósito: el nivel "sucursal" de Evolución
-  // compara TODAS las sucursales de la empresa entre sí (no aplica ningún filtro de sucursal,
-  // ver renderEvolucion), así que la sucursal/sector elegidos al perforar hacia abajo viven
-  // solo acá, sin pisar el filtro global ni afectar las demás pestañas.
-  evolucionSucursal: null,
-  evolucionSector: null,
-  desgloseOrden: null,
-  desgloseBusqueda: "",
   desgloseExpandido: new Set(),
   periodosExpandido: new Set(),
   bajaFrecuenciaExpandido: new Set(),
-  anomaliasOrden: null,
-  anomaliasBusqueda: "",
-  historicoOrden: null,
-  historicoBusqueda: "",
+  ultimoPorcentajeDonut: 0,
 };
+
+const DEFAULTS_VISTA = crearEstadoInicial();
+
+// replaceState para cambios de filtro (no ensucia el historial con cada tecla) y pushState solo
+// al cambiar de pestaña, para que el boton "atras" del navegador navegue entre pestañas.
+function sincronizarUrl({ nuevaEntrada = false } = {}) {
+  const hash = serializarEstado(state, DEFAULTS_VISTA);
+  const url = `${window.location.pathname}${hash ? `#${hash}` : ""}`;
+  if (nuevaEntrada) history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+}
+
+function hidratarDesdeUrl() {
+  Object.assign(state, deserializarEstado(window.location.hash, DEFAULTS_VISTA));
+  validarContraSnapshot();
+}
+
+// La URL puede traer una empresa o sucursal que no existe en este snapshot: un link viejo, una
+// sucursal renombrada en ClickUp (ver el caso MATRIZ -> BOX MATRIZ en CLAUDE.md), o un hash
+// escrito a mano. Sin esto el <select> queda en valor vacio y el panel muestra cero filas sin
+// explicar por que.
+function validarContraSnapshot() {
+  if (!state.snapshot) return;
+  const empresas = new Set(state.snapshot.instances.map((i) => i.empresa));
+  if (state.empresa !== "todas" && !empresas.has(state.empresa)) {
+    state.empresa = "todas";
+    state.sucursal = "todas";
+  }
+  if (state.sucursal !== "todas" && !sucursalesDeEmpresa(state.snapshot.instances, state.empresa).includes(state.sucursal)) {
+    state.sucursal = "todas";
+  }
+}
+
+// Empuja el estado a los controles del header. Necesaria desde que el estado puede venir de la
+// URL: antes el estado inicial siempre coincidia con el HTML servido.
+function sincronizarControles() {
+  const { anio, mes } = anioMesDe(state.fecha);
+  document.getElementById("filtro-empresa").value = state.empresa;
+  document.getElementById("filtro-sucursal").value = state.sucursal;
+  document.getElementById("filtro-mes").value = `${anio}-${String(mes).padStart(2, "0")}`;
+  document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
+  document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => {
+    b.classList.toggle("toggle-activo", b.dataset.ventana === state.ventana);
+  });
+}
 
 async function login(password) {
   const res = await fetch("/api/login", {
@@ -164,17 +200,22 @@ function historicoFiltrado() {
 }
 
 function rerender() {
+  const { anio, mes } = anioMesDe(state.fecha);
   const filtradas = instanciasFiltradas();
   const donutPrevio = document.querySelector("#tab-resumen .donut-texto");
   const valorPrevioTexto = donutPrevio ? donutPrevio.textContent : null;
   const valorPrevio = valorPrevioTexto && valorPrevioTexto !== "—" ? Number(valorPrevioTexto.replace("%", "")) : 0;
 
+  renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
+    ventana: state.ventana, anio, mes, fecha: state.fecha,
+    todasLasInstancias: state.snapshot.instances,
+  });
   renderResumen(document.getElementById("tab-resumen"), filtradas, {
-    ventana: state.ventana, anio: state.anio, mes: state.mes,
+    ventana: state.ventana, anio, mes,
     bajaFrecuenciaExpandido: state.bajaFrecuenciaExpandido,
   });
   renderDesglose(document.getElementById("tab-desglose"), filtradas, {
-    ventana: state.ventana, anio: state.anio, mes: state.mes,
+    ventana: state.ventana, anio, mes,
     agruparPor: state.agruparPor, filtro: state.filtro,
     orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
     desgloseExpandido: state.desgloseExpandido,
@@ -186,10 +227,10 @@ function rerender() {
   // `filtradas` aca rompería los dos modos en silencio (ver renderEvolucion en render.js).
   renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
     empresa: state.empresa, sucursal: state.evolucionSucursal, sector: state.evolucionSector,
-    anio: state.anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
+    anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
   });
   renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
-    ventana: state.ventana, anio: state.anio, mes: state.mes,
+    ventana: state.ventana, anio, mes,
     filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
   });
   renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
@@ -203,10 +244,12 @@ function rerender() {
     animarNumero({ elemento: donutNuevo, desde: valorPrevio, hasta: valorNuevo, reducirMovimiento: prefiereReducirMovimiento() });
   }
 
+  sincronizarUrl();
   posicionarIndicadorTab();
 }
 
-function activarTab(tab) {
+function activarTab(tab, { nuevaEntrada = true } = {}) {
+  state.tab = tab;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === tab));
   posicionarIndicadorTab();
   document.querySelectorAll(".tab-panel").forEach((p) => {
@@ -218,6 +261,7 @@ function activarTab(tab) {
       p.classList.add("tab-entrando");
     }
   });
+  sincronizarUrl({ nuevaEntrada });
 }
 
 function wireFiltros() {
@@ -248,9 +292,8 @@ function wireFiltros() {
     rerender();
   });
   document.getElementById("filtro-mes").addEventListener("change", (e) => {
-    const [anio, mes] = e.target.value.split("-").map(Number);
-    state.anio = anio;
-    state.mes = mes;
+    if (!e.target.value) return;
+    state.fecha = `${e.target.value}-01`; // el ancla siempre es un dia concreto
     rerender();
   });
   for (const btn of document.querySelectorAll("#tabs button")) {
@@ -422,6 +465,7 @@ async function iniciarDashboard() {
   document.getElementById("btn-descargar-csv").disabled = false;
   document.getElementById("main-skeleton").hidden = true;
   document.getElementById("main-contenido").hidden = false;
+  hidratarDesdeUrl();
   if (!dashboardInitialized) {
     poblarFiltros(state.snapshot.instances);
     wireFiltros();
@@ -429,12 +473,20 @@ async function iniciarDashboard() {
     wireAlturaHeader();
     wireFiltrosMobile();
     window.addEventListener("resize", posicionarIndicadorTab);
+    window.addEventListener("popstate", () => {
+      hidratarDesdeUrl();
+      poblarSucursales(state.snapshot.instances, state.empresa);
+      sincronizarControles();
+      activarTab(state.tab, { nuevaEntrada: false });
+      rerender();
+    });
     initChat(() => state.snapshot.instances, () => state.snapshot.historico || []);
     dashboardInitialized = true;
   }
-  document.getElementById("filtro-mes").value = `${state.anio}-${String(state.mes).padStart(2, "0")}`;
-  document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
+  poblarSucursales(state.snapshot.instances, state.empresa);
+  sincronizarControles();
   mostrarUltimaActualizacion(state.snapshot.generated_at);
+  activarTab(state.tab, { nuevaEntrada: false });
   rerender();
 }
 
