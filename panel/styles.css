@@ -500,3 +500,25 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .periodo-centro input[hidden] { display: none; }
 #filtro-anio { width: 90px; }
+
+.delta { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta-sube { color: var(--color-alto); }
+.delta-baja { color: var(--color-bajo); }
+.delta-estable { color: var(--color-texto-secundario); }
+
+.sparkline { width: 120px; height: 32px; overflow: visible; }
+.sparkline-linea { fill: none; stroke: var(--color-acento); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sparkline-punto { fill: var(--color-acento); }
+
+.apilada { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--color-borde); }
+.apilada-tramo { height: 100%; transition: width var(--dur-media) var(--ease-entra); }
+.apilada-cumplida_a_tiempo { background: var(--color-alto); }
+.apilada-cumplida_tarde { background: var(--color-medio); }
+.apilada-en_plazo { background: var(--color-acento-hover); }
+.apilada-vencida_abierta { background: var(--color-bajo); }
+.apilada-leyenda { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.apilada-leyenda-item { display: inline-flex; align-items: center; gap: 4px; }
+.punto-estado.punto-cumplida_a_tiempo { background: var(--color-alto); }
+.punto-estado.punto-cumplida_tarde { background: var(--color-medio); }
+.punto-estado.punto-en_plazo { background: var(--color-acento-hover); }
+.punto-estado.punto-vencida_abierta { background: var(--color-bajo); }

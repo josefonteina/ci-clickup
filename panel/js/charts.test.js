@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
-  formatEvidencia, animarNumero, estiloIndicadorTab, debounce,
+  formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -277,4 +277,75 @@ test("debounce: dos rafagas separadas ejecutan dos veces", () => {
   fn("b");
   programados[1].cb();
   assert.equal(veces, 2);
+});
+
+test("indicadorDeltaHTML: una subida muestra signo, valor y la palabra en el texto (no solo color)", () => {
+  const html = indicadorDeltaHTML({ deltaPuntos: 12 });
+  assert.match(html, /delta-sube/);
+  assert.match(html, /\+12/);
+  assert.match(html, /pts/);
+  assert.match(html, /vs\. período anterior/);
+});
+
+test("indicadorDeltaHTML: una bajada usa la clase de caida y el signo negativo", () => {
+  const html = indicadorDeltaHTML({ deltaPuntos: -7 });
+  assert.match(html, /delta-baja/);
+  assert.match(html, /-7/);
+});
+
+test("indicadorDeltaHTML: delta cero se marca como estable, no como subida", () => {
+  const html = indicadorDeltaHTML({ deltaPuntos: 0 });
+  assert.match(html, /delta-estable/);
+  assert.match(html, /Sin cambio/);
+});
+
+test("indicadorDeltaHTML: sin delta no renderiza nada (no un cero enganoso)", () => {
+  assert.equal(indicadorDeltaHTML({ deltaPuntos: null }), "");
+  assert.equal(indicadorDeltaHTML({ deltaPuntos: undefined }), "");
+});
+
+test("sparklineSVG: un punto por periodo con porcentaje, escala fija 0-100", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 0 }, { porcentaje: 50 }, { porcentaje: 100 }], ancho: 100, alto: 20 });
+  assert.match(html, /<svg/);
+  assert.match(html, /viewBox="0 0 100 20"/);
+  assert.match(html, /points="0,20 50,10 100,0"/);
+});
+
+test("sparklineSVG: los periodos sin datos se saltean en vez de dibujarse como cero", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 100 }, { porcentaje: null }, { porcentaje: 100 }], ancho: 100, alto: 20 });
+  assert.match(html, /points="0,0 100,0"/);
+});
+
+test("sparklineSVG: una serie sin ningun dato no dibuja polilinea", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: null }] });
+  assert.doesNotMatch(html, /<polyline/);
+  assert.match(html, /Sin datos para la tendencia/);
+});
+
+test("sparklineSVG: un solo punto con dato dibuja la marca pero no la linea", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 75 }] });
+  assert.doesNotMatch(html, /<polyline/);
+  assert.match(html, /<circle/);
+});
+
+test("barraApiladaHTML: el ancho de cada segmento es su proporcion del total", () => {
+  const html = barraApiladaHTML({ segmentos: [
+    { clase: "cumplida_a_tiempo", valor: 30, etiqueta: "A tiempo" },
+    { clase: "vencida_abierta", valor: 10, etiqueta: "Vencidas" },
+  ] });
+  assert.match(html, /width: 75%/);
+  assert.match(html, /width: 25%/);
+  assert.match(html, /A tiempo/);
+});
+
+test("barraApiladaHTML: total cero muestra el estado vacio y no divide por cero", () => {
+  const html = barraApiladaHTML({ segmentos: [{ clase: "en_plazo", valor: 0, etiqueta: "En plazo" }] });
+  assert.doesNotMatch(html, /NaN/);
+  assert.match(html, /Sin datos aún/);
+});
+
+test("barraApiladaHTML: la etiqueta de un segmento se escapa", () => {
+  const html = barraApiladaHTML({ segmentos: [{ clase: "en_plazo", valor: 1, etiqueta: "<b>x</b>" }] });
+  assert.match(html, /&lt;b&gt;/);
+  assert.doesNotMatch(html, /<b>x<\/b>/);
 });

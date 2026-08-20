@@ -118,3 +118,53 @@ export function celdaMatrizHTML({ porcentaje, color, tooltip }) {
   }
   return `<td class="celda-mes"${atributoTooltip}><span class="celda-valor celda-${color}">${porcentaje}%</span></td>`;
 }
+
+// Indicador de variacion contra el periodo anterior.
+//
+// El signo y la palabra van en el TEXTO, no solo en el color: el panel se imprime en blanco y
+// negro para reuniones, y un lector de pantalla no anuncia clases CSS.
+export function indicadorDeltaHTML({ deltaPuntos }) {
+  if (deltaPuntos === null || deltaPuntos === undefined) return "";
+  const clase = deltaPuntos > 0 ? "delta-sube" : deltaPuntos < 0 ? "delta-baja" : "delta-estable";
+  const flecha = deltaPuntos > 0 ? "▲" : deltaPuntos < 0 ? "▼" : "=";
+  const texto = deltaPuntos === 0
+    ? "Sin cambio vs. período anterior"
+    : `${deltaPuntos > 0 ? "+" : ""}${deltaPuntos} pts vs. período anterior`;
+  return `<span class="delta ${clase}"><span aria-hidden="true">${flecha}</span> ${texto}</span>`;
+}
+
+// Sparkline de porcentajes. Escala vertical FIJA 0-100 a proposito: una escala automatica
+// exageraria visualmente una variacion de 2 puntos y mentiria sobre la magnitud del cambio.
+// Los periodos sin datos (porcentaje null) se saltean -- dibujarlos como 0 inventaria una caida.
+export function sparklineSVG({ serie, ancho = 120, alto = 32 }) {
+  const paso = serie.length > 1 ? ancho / (serie.length - 1) : 0;
+  const puntos = serie
+    .map((p, i) => (p.porcentaje === null || p.porcentaje === undefined
+      ? null
+      : `${Math.round(i * paso)},${Math.round(alto - (anchoBarraPct(p.porcentaje) / 100) * alto)}`))
+    .filter(Boolean);
+
+  const linea = puntos.length >= 2 ? `<polyline class="sparkline-linea" points="${puntos.join(" ")}" />` : "";
+  const ultimo = puntos.length > 0 ? puntos[puntos.length - 1].split(",") : null;
+  const marca = ultimo ? `<circle class="sparkline-punto" cx="${ultimo[0]}" cy="${ultimo[1]}" r="2.5" />` : "";
+  const etiqueta = puntos.length === 0
+    ? "Sin datos para la tendencia"
+    : `Tendencia de los últimos ${serie.length} períodos`;
+
+  return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${etiqueta}">${linea}${marca}</svg>`;
+}
+
+// Barra apilada de una sola fila. Reusa las clases de estado que ya existen en el panel.
+export function barraApiladaHTML({ segmentos }) {
+  const total = segmentos.reduce((suma, s) => suma + s.valor, 0);
+  if (total === 0) return `<p class="estado-vacio">Sin datos aún</p>`;
+  const tramos = segmentos
+    .filter((s) => s.valor > 0)
+    .map((s) => `<div class="apilada-tramo apilada-${s.clase}" style="width: ${(s.valor / total) * 100}%" data-tooltip="${escapeHtml(`${s.etiqueta}: ${s.valor}`)}"></div>`)
+    .join("");
+  const leyenda = segmentos
+    .map((s) => `<span class="apilada-leyenda-item"><span class="punto-estado punto-${s.clase}"></span>${escapeHtml(s.etiqueta)}: <strong>${s.valor}</strong></span>`)
+    .join("");
+  return `<div class="apilada" role="img" aria-label="Distribución de estados sobre ${total} instancias">${tramos}</div>
+    <div class="apilada-leyenda">${leyenda}</div>`;
+}
