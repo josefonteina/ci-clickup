@@ -522,3 +522,39 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .punto-estado.punto-cumplida_tarde { background: var(--color-medio); }
 .punto-estado.punto-en_plazo { background: var(--color-acento-hover); }
 .punto-estado.punto-vencida_abierta { background: var(--color-bajo); }
+
+.ejec-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 32px;
+  flex-wrap: wrap; margin-bottom: 16px;
+}
+.ejec-hero-kpi { display: flex; align-items: center; gap: 24px; }
+.ejec-hero-texto { display: flex; flex-direction: column; gap: 6px; }
+.ejec-hero-tendencia { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ejec-hero-tendencia .sparkline { width: 200px; height: 48px; }
+.ejec-hero-tendencia-pie { font-size: 0.8rem; color: var(--color-texto-secundario); }
+.ejec-hero .donut { width: 150px; height: 150px; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.tile { display: flex; flex-direction: column; gap: 2px; }
+.tile-valor { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile-etiqueta { font-size: 0.9rem; font-weight: 600; }
+.tile-detalle { font-size: 0.75rem; color: var(--color-texto-secundario); }
+.tile-bajo .tile-valor { color: var(--color-bajo); }
+.tile-medio .tile-valor { color: var(--color-medio); }
+.tile-destaque .tile-valor { color: var(--color-destaque); }
+.tile-clickeable { cursor: pointer; transition: box-shadow var(--dur-rapida) var(--ease-entra), transform var(--dur-rapida) var(--ease-entra); }
+.tile-clickeable:hover { box-shadow: var(--sombra-hover); transform: translateY(-2px); }
+.tile-clickeable:active { transform: scale(0.98); }
+
+.ejec-nota { font-size: 0.8rem; color: var(--color-texto-secundario); margin: 0 0 8px; }
+.ejec-fila-empresa { display: flex; align-items: center; gap: 12px; }
+.ejec-fila-empresa .barra-fila { flex: 1; }
+.fila-atencion { cursor: pointer; }
+.fila-atencion:hover { background: var(--color-bg); }
+
+@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) {
+  .tiles { grid-template-columns: 1fr; }
+  .ejec-hero { flex-direction: column; align-items: stretch; }
+  .ejec-hero-tendencia { align-items: flex-start; }
+}

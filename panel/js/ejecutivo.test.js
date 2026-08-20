@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { renderEjecutivo } from "./ejecutivo.js";
+
+const AHORA = new Date("2026-09-20T00:00:00Z");
+const OPCIONES = { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01", now: AHORA };
+
+function instanciaBase(over) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC1", cod: 1, nombre: "Control de caja",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "Agosto 2026", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z",
+    status_type: "open", status: "pendiente", date_closed: null,
+    criterios: [], comentario: "",
+    ...over,
+  };
+}
+const cerrada = (over) => instanciaBase({
+  status_type: "closed", status: "ejecutado", date_closed: "2026-08-05T00:00:00Z", ...over,
+});
+
+test("renderEjecutivo: el KPI muestra el porcentaje del periodo y el detalle de instancias", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({ cod: 1 }), instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /class="donut"/);
+  assert.match(container.innerHTML, /50%/);
+  assert.match(container.innerHTML, /1 de 2 instancias cumplidas/);
+});
+
+test("renderEjecutivo: sin instancias muestra 'Sin datos aún' y no rompe", () => {
+  const container = {};
+  renderEjecutivo(container, [], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Sin datos aún/);
+  assert.doesNotMatch(container.innerHTML, /NaN/);
+  assert.doesNotMatch(container.innerHTML, /undefined/);
+});
+
+test("renderEjecutivo: las tarjetas de estado son clickeables y llevan a su pestaña con filtro", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /data-filtro-campo="estadoPeriodo" data-filtro-valor="vencida_abierta" data-filtro-tab="desglose"/);
+  assert.match(container.innerHTML, /data-filtro-valor="cumplida_tarde"/);
+  assert.match(container.innerHTML, /data-filtro-tab="anomalias"/);
+});
+
+test("renderEjecutivo: la tarjeta de anomalias cuenta los criterios tildados distintos de 'Sin anomalías'", () => {
+  const conAnomalia = cerrada({
+    cod: 3,
+    criterios: [
+      { criterio: "Faltante", evidencia: 5, resuelto: true },
+      { criterio: "Sin anomalías", evidencia: null, resuelto: false },
+    ],
+  });
+  const container = {};
+  renderEjecutivo(container, [conAnomalia], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /<span class="tile-valor">1<\/span>[\s\S]*?Anomalías del período/);
+});
+
+test("renderEjecutivo: el ranking de empresas usa el dataset completo, no el filtrado", () => {
+  const container = {};
+  const filtradas = [cerrada({ empresa: "E1" })];
+  const todas = [cerrada({ empresa: "E1" }), instanciaBase({ empresa: "E2", cod: 9 })];
+  renderEjecutivo(container, filtradas, { ...OPCIONES, todasLasInstancias: todas });
+  assert.match(container.innerHTML, /id="ejec-empresa-E1"/);
+  assert.match(container.innerHTML, /id="ejec-empresa-E2"/, "E2 debe aparecer aunque no este en las filtradas");
+});
+
+test("renderEjecutivo: 'Requiere atención' lista la tarea vencida con sus dias de atraso", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 7, nombre: "Arqueo diario" })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Arqueo diario/);
+  assert.match(container.innerHTML, /20 d de atraso/);
+});
+
+test("renderEjecutivo: 'Requiere atención' vacio muestra un mensaje explicito, no una tabla vacia", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({ cod: 1 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /No hay tareas que requieran atención/);
+});
+
+test("renderEjecutivo: la fila de atencion es clickeable al desglose por codigo de tarea", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 7 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /data-filtro-campo="cod" data-filtro-valor="7" data-filtro-tab="desglose"/);
+});
+
+test("renderEjecutivo: la distribucion de estados suma las cuatro categorias", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({ cod: 1 }), instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /class="apilada"/);
+  assert.match(container.innerHTML, /Cumplidas a tiempo/);
+  assert.match(container.innerHTML, /Vencidas sin cerrar/);
+});
+
+test("renderEjecutivo: el nombre de tarea con caracteres HTML se escapa", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 4, nombre: 'Control <b>"raro"</b> & cia' })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /&lt;b&gt;/);
+  assert.doesNotMatch(container.innerHTML, /<b>"raro"<\/b>/);
+});
+
+test("renderEjecutivo: incluye el sparkline de tendencia", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({ cod: 1 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /class="sparkline"/);
+});
+
+test("renderEjecutivo: muestra el delta contra el periodo anterior cuando hay datos en ambos", () => {
+  const container = {};
+  const instances = [
+    cerrada({ cod: 1, start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z" }),
+    instanciaBase({ cod: 1, start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T00:00:00Z" }),
+  ];
+  renderEjecutivo(container, instances, { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /delta-sube/);
+  assert.match(container.innerHTML, /\+100 pts/);
+});
