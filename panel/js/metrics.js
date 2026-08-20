@@ -157,6 +157,34 @@ export function rangoDeVentana(ventana, fecha) {
   return null;
 }
 
+// Mueve la fecha ancla un periodo hacia atras (direccion -1) o adelante (1), segun la ventana.
+// Lo usan los botones de navegacion de periodo y las comparativas contra el periodo anterior.
+//
+// mes/trimestre/anio anclan siempre en el dia 1 del periodo destino: sumar meses sobre un dia
+// 31 saltea los meses cortos (31/01 + 1 mes da 03/03 en JS, no febrero).
+export function desplazarAncla(fecha, ventana, direccion) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const paso = direccion >= 0 ? 1 : -1;
+
+  if (ventana === "dia" || ventana === "semana") {
+    d.setUTCDate(d.getUTCDate() + (ventana === "semana" ? 7 : 1) * paso);
+    return isoDate(d);
+  }
+
+  if (ventana === "quincena") {
+    // Se sale del borde de la quincena actual y se toma el inicio de la quincena en la que cae
+    // el dia contiguo: asi el salto es a la quincena vecina, no a 15 dias corridos.
+    const actual = rangoQuincena(fecha);
+    const borde = new Date(`${paso > 0 ? actual.hasta : actual.desde}T00:00:00Z`);
+    borde.setUTCDate(borde.getUTCDate() + paso);
+    return rangoQuincena(isoDate(borde)).desde;
+  }
+
+  if (ventana === "mes") return isoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + paso, 1)));
+  if (ventana === "trimestre") return isoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 3 * paso, 1)));
+  return isoDate(new Date(Date.UTC(d.getUTCFullYear() + paso, 0, 1)));
+}
+
 // Punto de entrada unico para el filtro de periodo del panel. Reemplaza las llamadas directas a
 // filtrarInstanciasParaVentana en render.js -- esas dos siguen existiendo sin cambios porque son
 // el camino de mes/anio y las usa el chat.

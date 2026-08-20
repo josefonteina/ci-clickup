@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -814,4 +814,41 @@ test("filtrarPorVentanaSinFrecuencia: ventana mes conserva el comportamiento ant
   const nuevo = filtrarPorVentanaSinFrecuencia(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
   const viejo = filtrarInstanciasPorFecha(instances, { ventana: "mes", anio: 2026, mes: 8 });
   assert.deepEqual(nuevo, viejo);
+});
+
+test("desplazarAncla: dia se mueve un dia, cruzando el fin de mes", () => {
+  assert.equal(desplazarAncla("2026-08-20", "dia", -1), "2026-08-19");
+  assert.equal(desplazarAncla("2026-08-31", "dia", 1), "2026-09-01");
+  assert.equal(desplazarAncla("2026-01-01", "dia", -1), "2025-12-31");
+});
+
+test("desplazarAncla: semana se mueve siete dias", () => {
+  assert.equal(desplazarAncla("2026-08-20", "semana", -1), "2026-08-13");
+  assert.equal(desplazarAncla("2026-08-20", "semana", 1), "2026-08-27");
+});
+
+test("desplazarAncla: quincena salta a la quincena contigua, no a 15 dias exactos", () => {
+  // 20/08 esta en la 2da quincena (16-31): la anterior es la 1ra de agosto
+  assert.equal(desplazarAncla("2026-08-20", "quincena", -1), "2026-08-01");
+  // 05/08 esta en la 1ra quincena (1-15): la anterior es la 2da de julio
+  assert.equal(desplazarAncla("2026-08-05", "quincena", -1), "2026-07-16");
+  assert.equal(desplazarAncla("2026-08-20", "quincena", 1), "2026-09-01");
+  assert.equal(desplazarAncla("2026-08-05", "quincena", 1), "2026-08-16");
+});
+
+test("desplazarAncla: mes ancla en el dia 1 y no se saltea meses cortos", () => {
+  assert.equal(desplazarAncla("2026-08-31", "mes", 1), "2026-09-01");
+  // Con un ancla del 31, sumar un mes sobre el dia 31 saltearia febrero: el dia 1 lo evita
+  assert.equal(desplazarAncla("2026-01-31", "mes", 1), "2026-02-01");
+  assert.equal(desplazarAncla("2026-01-15", "mes", -1), "2025-12-01");
+});
+
+test("desplazarAncla: trimestre se mueve tres meses", () => {
+  assert.equal(desplazarAncla("2026-08-20", "trimestre", -1), "2026-05-01");
+  assert.equal(desplazarAncla("2026-08-20", "trimestre", 1), "2026-11-01");
+});
+
+test("desplazarAncla: anio se mueve al 1 de enero del anio contiguo", () => {
+  assert.equal(desplazarAncla("2026-08-20", "anio", -1), "2025-01-01");
+  assert.equal(desplazarAncla("2026-08-20", "anio", 1), "2027-01-01");
 });
