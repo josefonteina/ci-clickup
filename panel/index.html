@@ -98,6 +98,14 @@
       </div>
     </main>
 
+    <div id="paleta-overlay" class="overlay" hidden>
+      <div class="paleta" role="dialog" aria-modal="true" aria-label="Buscar en el panel">
+        <input type="search" id="paleta-input" placeholder="Buscar empresa, sucursal, tarea o pestaña…" autocomplete="off" />
+        <ul id="paleta-resultados" class="paleta-resultados" role="listbox"></ul>
+        <p class="paleta-pie">Enter para ir · Esc para cerrar</p>
+      </div>
+    </div>
+
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" aria-expanded="false">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">

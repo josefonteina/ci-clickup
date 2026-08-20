@@ -2,12 +2,13 @@
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla } from "./metrics.js";
-import { animarNumero, estiloIndicadorTab, debounce } from "./charts.js";
+import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
+import { construirIndicePaleta, buscarEnPaleta } from "./atajos.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -405,6 +406,103 @@ function activarTab(tab, { nuevaEntrada = true } = {}) {
   sincronizarUrl({ nuevaEntrada });
 }
 
+const ETIQUETA_TIPO = { pestana: "Pestaña", empresa: "Empresa", sucursal: "Sucursal", tarea: "Tarea" };
+
+const paleta = { abierta: false, indice: [], resultados: [], seleccionado: 0 };
+
+function pintarPaleta() {
+  document.getElementById("paleta-resultados").innerHTML = paleta.resultados.length === 0
+    ? `<li class="paleta-vacio">Sin resultados</li>`
+    : paleta.resultados.map((r, idx) => `
+        <li class="paleta-item${idx === paleta.seleccionado ? " paleta-item-activo" : ""}"
+            role="option" aria-selected="${idx === paleta.seleccionado}" data-paleta-idx="${idx}">
+          <span class="paleta-tipo">${ETIQUETA_TIPO[r.tipo]}</span>
+          <span class="paleta-etiqueta">${escapeHtml(r.etiqueta)}</span>
+        </li>`).join("");
+}
+
+function abrirPaleta() {
+  paleta.abierta = true;
+  paleta.indice = construirIndicePaleta(state.snapshot.instances);
+  paleta.resultados = buscarEnPaleta(paleta.indice, "");
+  paleta.seleccionado = 0;
+  document.getElementById("paleta-overlay").hidden = false;
+  const input = document.getElementById("paleta-input");
+  input.value = "";
+  pintarPaleta();
+  input.focus();
+}
+
+function cerrarPaleta() {
+  paleta.abierta = false;
+  document.getElementById("paleta-overlay").hidden = true;
+}
+
+function ejecutarPaleta(item) {
+  if (!item) return;
+  if (item.tipo === "pestana") {
+    cerrarPaleta();
+    activarTab(item.valor);
+    return;
+  }
+  if (item.tipo === "empresa") {
+    state.empresa = item.valor;
+    state.sucursal = "todas";
+    state.evolucionSucursal = null;
+    state.evolucionSector = null;
+    poblarSucursales(state.snapshot.instances, state.empresa);
+  } else if (item.tipo === "sucursal") {
+    // La sucursal del indice viene con su empresa (el mismo nombre lo comparten varias), asi
+    // que se aplican las dos juntas o el filtro no tendria sentido.
+    state.empresa = item.extra;
+    poblarSucursales(state.snapshot.instances, state.empresa);
+    state.sucursal = item.valor;
+  } else if (item.tipo === "tarea") {
+    state.filtro = { tab: "desglose", campo: "cod", valor: String(item.valor) };
+    cerrarPaleta();
+    sincronizarControles();
+    marcarTodoSucio();
+    activarTab("desglose");
+    return;
+  }
+  cerrarPaleta();
+  sincronizarControles();
+  rerender();
+}
+
+function wirePaleta() {
+  const overlay = document.getElementById("paleta-overlay");
+  const input = document.getElementById("paleta-input");
+
+  input.addEventListener("input", () => {
+    paleta.resultados = buscarEnPaleta(paleta.indice, input.value);
+    paleta.seleccionado = 0;
+    pintarPaleta();
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      paleta.seleccionado = Math.min(paleta.seleccionado + 1, paleta.resultados.length - 1);
+      pintarPaleta();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      paleta.seleccionado = Math.max(paleta.seleccionado - 1, 0);
+      pintarPaleta();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      ejecutarPaleta(paleta.resultados[paleta.seleccionado]);
+    }
+  });
+
+  overlay.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-paleta-idx]");
+    if (item) return ejecutarPaleta(paleta.resultados[Number(item.dataset.paletaIdx)]);
+    // Un click en el fondo del overlay (fuera del dialogo) cierra.
+    if (e.target === overlay) cerrarPaleta();
+  });
+}
+
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
@@ -670,6 +768,7 @@ async function iniciarDashboard() {
     wireFiltrosMobile();
     wireTema();
     wireAutoRefresh();
+    wirePaleta();
     window.addEventListener("resize", posicionarIndicadorTab);
     window.addEventListener("popstate", () => {
       hidratarDesdeUrl();
