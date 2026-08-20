@@ -72,6 +72,14 @@ function isoDate(d) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
+// Deriva anio/mes de la fecha ancla. La fecha ancla es la unica fuente de verdad del periodo
+// en el estado (ver state.js); anio y mes se derivan aca para que las funciones de render
+// sigan recibiendo la misma forma de opciones que antes de este cambio.
+export function anioMesDe(fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  return { anio: d.getUTCFullYear(), mes: d.getUTCMonth() + 1 };
+}
+
 export function filtrarInstanciasPorDia(instances, fecha) {
   return instances.filter((inst) => inst.due_date && isoDate(new Date(inst.due_date)) === fecha);
 }
