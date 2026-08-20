@@ -39,9 +39,18 @@ export function clasificar(porcentaje) {
   return "alto";
 }
 
+// Regla: una frecuencia entra al % de una ventana solo si su periodo COMPLETO cabe dentro de
+// la ventana. Sin esto, la ventana "semana" contaria una tarea Mensual como incumplida por no
+// haberse cerrado dentro de esa semana. S/necesidad nunca entra al % (no tiene periodo fijo).
+const TODAS_CON_PERIODO = ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual"];
+
 const VENTANA_FRECUENCIAS = {
+  dia: ["Diario"],
+  semana: ["Diario", "Semanal"],
+  quincena: ["Diario", "Semanal", "Quincenal"],
   mes: ["Diario", "Semanal", "Quincenal", "Mensual"],
-  anio: ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual"],
+  trimestre: ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral"],
+  anio: TODAS_CON_PERIODO,
 };
 
 export function frecuenciasParaVentana(ventana) {
@@ -119,6 +128,53 @@ export function rangoQuincena(fecha) {
     desde: isoDate(new Date(Date.UTC(anio, mes, desdeDia))),
     hasta: isoDate(new Date(Date.UTC(anio, mes, hastaDia))),
   };
+}
+
+// Trimestre calendario (ene-mar, abr-jun, jul-sep, oct-dic) que contiene "fecha" -- mismo
+// criterio que period_label() en renovar_tareas.py para el periodo "Ner Trimestre AAAA".
+export function rangoTrimestre(fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const anio = d.getUTCFullYear();
+  const mesInicio = Math.floor(d.getUTCMonth() / 3) * 3;
+  const ultimoDiaMes = new Date(Date.UTC(anio, mesInicio + 3, 0)).getUTCDate();
+  return {
+    desde: isoDate(new Date(Date.UTC(anio, mesInicio, 1))),
+    hasta: isoDate(new Date(Date.UTC(anio, mesInicio + 2, ultimoDiaMes))),
+  };
+}
+
+// Rango de dias de una ventana, o null si la ventana se filtra por start_date.
+//
+// mes y anio devuelven null a proposito: conservan su filtro historico por start_date para que
+// ningun numero ya publicado cambie con este cambio. Las ventanas nuevas filtran por due_date,
+// igual que lo que ya hacia el chat via filtrarInstanciasPorDia/PorRango.
+export function rangoDeVentana(ventana, fecha) {
+  if (!fecha) return null;
+  if (ventana === "dia") return { desde: fecha, hasta: fecha };
+  if (ventana === "semana") return rangoSemana(fecha);
+  if (ventana === "quincena") return rangoQuincena(fecha);
+  if (ventana === "trimestre") return rangoTrimestre(fecha);
+  return null;
+}
+
+// Punto de entrada unico para el filtro de periodo del panel. Reemplaza las llamadas directas a
+// filtrarInstanciasParaVentana en render.js -- esas dos siguen existiendo sin cambios porque son
+// el camino de mes/anio y las usa el chat.
+export function filtrarPorVentana(instances, { ventana, anio, mes, fecha }) {
+  const rango = rangoDeVentana(ventana, fecha);
+  if (!rango) return filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+  const frecuencias = new Set(frecuenciasParaVentana(ventana));
+  return filtrarInstanciasPorRango(instances, rango.desde, rango.hasta)
+    .filter((inst) => frecuencias.has(inst.frecuencia));
+}
+
+// Igual que filtrarPorVentana pero sin filtrar por frecuencia: lo usa la pestaña Anomalias,
+// donde una anomalia de una tarea S/necesidad tambien tiene que verse (bug corregido el
+// 2026-07-20; ver CLAUDE.md).
+export function filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha }) {
+  const rango = rangoDeVentana(ventana, fecha);
+  if (!rango) return filtrarInstanciasPorFecha(instances, { ventana, anio, mes });
+  return filtrarInstanciasPorRango(instances, rango.desde, rango.hasta);
 }
 
 export function estadoBajaFrecuencia(instance, now = new Date()) {

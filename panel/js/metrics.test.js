@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -720,4 +720,98 @@ test("anioMesDe: deriva anio y mes de la fecha ancla en UTC", () => {
   assert.deepEqual(anioMesDe("2026-08-20"), { anio: 2026, mes: 8 });
   assert.deepEqual(anioMesDe("2026-01-01"), { anio: 2026, mes: 1 });
   assert.deepEqual(anioMesDe("2026-12-31"), { anio: 2026, mes: 12 });
+});
+
+test("rangoTrimestre: agrupa de tres en tres desde enero", () => {
+  assert.deepEqual(rangoTrimestre("2026-08-20"), { desde: "2026-07-01", hasta: "2026-09-30" });
+  assert.deepEqual(rangoTrimestre("2026-01-01"), { desde: "2026-01-01", hasta: "2026-03-31" });
+  assert.deepEqual(rangoTrimestre("2026-12-31"), { desde: "2026-10-01", hasta: "2026-12-31" });
+});
+
+test("rangoDeVentana: mes y anio no tienen rango (se filtran por start_date, comportamiento historico)", () => {
+  assert.equal(rangoDeVentana("mes", "2026-08-20"), null);
+  assert.equal(rangoDeVentana("anio", "2026-08-20"), null);
+});
+
+test("rangoDeVentana: dia devuelve el mismo dia como desde y hasta", () => {
+  assert.deepEqual(rangoDeVentana("dia", "2026-08-20"), { desde: "2026-08-20", hasta: "2026-08-20" });
+});
+
+test("rangoDeVentana: semana, quincena y trimestre delegan en su rango", () => {
+  assert.deepEqual(rangoDeVentana("semana", "2026-08-20"), { desde: "2026-08-17", hasta: "2026-08-23" });
+  assert.deepEqual(rangoDeVentana("quincena", "2026-08-20"), { desde: "2026-08-16", hasta: "2026-08-31" });
+  assert.deepEqual(rangoDeVentana("trimestre", "2026-08-20"), { desde: "2026-07-01", hasta: "2026-09-30" });
+});
+
+test("rangoDeVentana: sin fecha ancla devuelve null en vez de calcular sobre undefined", () => {
+  assert.equal(rangoDeVentana("semana", undefined), null);
+});
+
+test("frecuenciasParaVentana: una frecuencia entra solo si su periodo cabe en la ventana", () => {
+  assert.deepEqual(frecuenciasParaVentana("dia"), ["Diario"]);
+  assert.deepEqual(frecuenciasParaVentana("semana"), ["Diario", "Semanal"]);
+  assert.deepEqual(frecuenciasParaVentana("quincena"), ["Diario", "Semanal", "Quincenal"]);
+  assert.deepEqual(frecuenciasParaVentana("mes"), ["Diario", "Semanal", "Quincenal", "Mensual"]);
+  assert.deepEqual(frecuenciasParaVentana("trimestre"), ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral"]);
+  assert.ok(frecuenciasParaVentana("anio").includes("Anual"));
+  assert.ok(!frecuenciasParaVentana("anio").includes("S/necesidad"), "S/necesidad nunca entra al %");
+});
+
+test("filtrarPorVentana: ventana mes conserva exactamente el comportamiento anterior (filtro por start_date)", () => {
+  const instances = [
+    { frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z" },
+    { frecuencia: "Mensual", start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T00:00:00Z" },
+  ];
+  const nuevo = filtrarPorVentana(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
+  const viejo = filtrarInstanciasParaVentana(instances, { ventana: "mes", anio: 2026, mes: 8 });
+  assert.deepEqual(nuevo, viejo);
+  assert.equal(nuevo.length, 1);
+});
+
+test("filtrarPorVentana: ventana dia filtra por due_date del dia exacto y solo frecuencia Diario", () => {
+  const instances = [
+    { frecuencia: "Diario", start_date: "2026-08-20T00:00:00Z", due_date: "2026-08-20T00:00:00Z" },
+    { frecuencia: "Diario", start_date: "2026-08-19T00:00:00Z", due_date: "2026-08-19T00:00:00Z" },
+    { frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-20T00:00:00Z" },
+  ];
+  const r = filtrarPorVentana(instances, { ventana: "dia", anio: 2026, mes: 8, fecha: "2026-08-20" });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].frecuencia, "Diario");
+});
+
+test("filtrarPorVentana: ventana semana incluye Diario y Semanal que vencen dentro del rango", () => {
+  const instances = [
+    { frecuencia: "Diario", due_date: "2026-08-18T00:00:00Z" },
+    { frecuencia: "Semanal", due_date: "2026-08-23T00:00:00Z" },
+    { frecuencia: "Mensual", due_date: "2026-08-31T00:00:00Z" },
+    { frecuencia: "Diario", due_date: "2026-08-24T00:00:00Z" },
+  ];
+  const r = filtrarPorVentana(instances, { ventana: "semana", fecha: "2026-08-20" });
+  assert.deepEqual(r.map((i) => i.frecuencia), ["Diario", "Semanal"]);
+});
+
+test("filtrarPorVentana: ventana trimestre incluye Trimestral pero no Semestral", () => {
+  const instances = [
+    { frecuencia: "Trimestral", due_date: "2026-09-30T00:00:00Z" },
+    { frecuencia: "Semestral", due_date: "2026-09-30T00:00:00Z" },
+    { frecuencia: "Mensual", due_date: "2026-08-31T00:00:00Z" },
+  ];
+  const r = filtrarPorVentana(instances, { ventana: "trimestre", fecha: "2026-08-20" });
+  assert.deepEqual(r.map((i) => i.frecuencia), ["Trimestral", "Mensual"]);
+});
+
+test("filtrarPorVentanaSinFrecuencia: incluye S/necesidad (para que sus anomalias sigan visibles)", () => {
+  const instances = [
+    { frecuencia: "S/necesidad", due_date: "2026-08-20T00:00:00Z" },
+    { frecuencia: "Diario", due_date: "2026-08-20T00:00:00Z" },
+  ];
+  const r = filtrarPorVentanaSinFrecuencia(instances, { ventana: "dia", fecha: "2026-08-20" });
+  assert.equal(r.length, 2);
+});
+
+test("filtrarPorVentanaSinFrecuencia: ventana mes conserva el comportamiento anterior", () => {
+  const instances = [{ frecuencia: "S/necesidad", start_date: "2026-08-10T00:00:00Z", due_date: null }];
+  const nuevo = filtrarPorVentanaSinFrecuencia(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
+  const viejo = filtrarInstanciasPorFecha(instances, { ventana: "mes", anio: 2026, mes: 8 });
+  assert.deepEqual(nuevo, viejo);
 });
