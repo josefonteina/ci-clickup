@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -913,4 +913,96 @@ test("serieDePeriodos: la cantidad por defecto es 12", () => {
 test("serieDePeriodos: con ventana dia la serie son dias consecutivos", () => {
   const serie = serieDePeriodos([], { ventana: "dia", fecha: "2026-08-20", cantidad: 3 }, DESPUES);
   assert.deepEqual(serie.map((p) => p.ancla), ["2026-08-18", "2026-08-19", "2026-08-20"]);
+});
+
+function instAtencion(over) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 1, nombre: "Tarea 1",
+    frecuencia: "Mensual", area: "A1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z",
+    status_type: "open", status: "pendiente", date_closed: null,
+    ...over,
+  };
+}
+const AHORA_ATENCION = new Date("2026-09-20T00:00:00Z");
+
+test("requiereAtencion: prioriza los grupos con vencidas sin cerrar, ordenados por dias de atraso", () => {
+  const instances = [
+    instAtencion({ cod: 1, sucursal: "S1", due_date: "2026-08-31T00:00:00Z" }),
+    instAtencion({ cod: 2, sucursal: "S2", due_date: "2026-07-01T00:00:00Z" }),
+  ];
+  const r = requiereAtencion(instances, { limite: 10, minEsperadas: 1 }, AHORA_ATENCION);
+  assert.deepEqual(r.map((x) => x.cod), [2, 1], "primero el mas atrasado");
+  assert.equal(r[0].maxDiasAtraso, 81);
+  assert.equal(r[0].vencidasAbiertas, 1);
+});
+
+test("requiereAtencion: agrupa por sucursal y codigo, no por instancia", () => {
+  const instances = [
+    instAtencion({ cod: 1, sucursal: "S1", periodo: "Julio", due_date: "2026-07-31T00:00:00Z" }),
+    instAtencion({ cod: 1, sucursal: "S1", periodo: "Agosto", due_date: "2026-08-31T00:00:00Z" }),
+  ];
+  const r = requiereAtencion(instances, { limite: 10, minEsperadas: 1 }, AHORA_ATENCION);
+  assert.equal(r.length, 1, "dos periodos de la misma tarea y sucursal son una sola fila");
+  assert.equal(r[0].vencidasAbiertas, 2);
+  assert.equal(r[0].maxDiasAtraso, 51);
+});
+
+test("requiereAtencion: la misma tarea en dos sucursales son dos filas", () => {
+  const instances = [
+    instAtencion({ cod: 1, sucursal: "S1" }),
+    instAtencion({ cod: 1, sucursal: "S2" }),
+  ];
+  assert.equal(requiereAtencion(instances, { limite: 10, minEsperadas: 1 }, AHORA_ATENCION).length, 2);
+});
+
+test("requiereAtencion: los grupos sin vencidas entran despues, por peor porcentaje", () => {
+  const cerr = (over) => instAtencion({ status_type: "closed", status: "ejecutado", date_closed: "2026-08-10T00:00:00Z", ...over });
+  const instances = [
+    cerr({ cod: 2, sucursal: "S2" }), cerr({ cod: 2, sucursal: "S2", periodo: "b" }),
+    cerr({ cod: 3, sucursal: "S3" }),
+    instAtencion({ cod: 3, sucursal: "S3", status_type: "done", status: "no ejecutado", due_date: "2026-08-31T00:00:00Z" }),
+  ];
+  const r = requiereAtencion(instances, { limite: 10, minEsperadas: 2 }, AHORA_ATENCION);
+  assert.equal(r[0].sucursal, "S3");
+  assert.equal(r[0].porcentaje, 50);
+});
+
+test("requiereAtencion: ignora los grupos con menos de minEsperadas cuando no tienen vencidas", () => {
+  const cerrada = instAtencion({ status_type: "closed", status: "ejecutado", date_closed: "2026-08-10T00:00:00Z" });
+  assert.equal(requiereAtencion([cerrada], { limite: 10, minEsperadas: 3 }, AHORA_ATENCION).length, 0);
+});
+
+test("requiereAtencion: respeta el limite", () => {
+  const instances = Array.from({ length: 25 }, (_, i) => instAtencion({ cod: i + 1, sucursal: `S${i}` }));
+  assert.equal(requiereAtencion(instances, { limite: 10, minEsperadas: 1 }, AHORA_ATENCION).length, 10);
+});
+
+test("rankingEmpresasConDelta: una fila por empresa, ordenada por porcentaje descendente, con su delta", () => {
+  const mm = (m) => String(m).padStart(2, "0");
+  const cerr = (empresa, mes) => instAtencion({
+    empresa, start_date: `2026-${mm(mes)}-01T00:00:00Z`, due_date: `2026-${mm(mes)}-28T00:00:00Z`,
+    status_type: "closed", status: "ejecutado", date_closed: `2026-${mm(mes)}-05T00:00:00Z`,
+  });
+  const abierta = (empresa, mes) => instAtencion({
+    empresa, start_date: `2026-${mm(mes)}-01T00:00:00Z`, due_date: `2026-${mm(mes)}-28T00:00:00Z`,
+  });
+  const instances = [
+    cerr("A", 8), cerr("A", 7), abierta("A", 7),
+    abierta("B", 8), cerr("B", 7),
+  ];
+  const r = rankingEmpresasConDelta(instances, { ventana: "mes", fecha: "2026-08-01" }, AHORA_ATENCION);
+  assert.deepEqual(r.map((x) => x.empresa), ["A", "B"]);
+  assert.equal(r[0].porcentaje, 100);
+  assert.equal(r[0].deltaPuntos, 50);
+  assert.equal(r[1].porcentaje, 0);
+  assert.equal(r[1].deltaPuntos, -100);
+});
+
+test("rankingEmpresasConDelta: una empresa sin datos en el periodo anterior tiene delta null", () => {
+  const instances = [instAtencion({
+    empresa: "C", status_type: "closed", status: "ejecutado", date_closed: "2026-08-05T00:00:00Z",
+  })];
+  const r = rankingEmpresasConDelta(instances, { ventana: "mes", fecha: "2026-08-01" }, AHORA_ATENCION);
+  assert.equal(r[0].deltaPuntos, null);
 });

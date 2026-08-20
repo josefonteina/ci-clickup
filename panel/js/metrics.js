@@ -483,3 +483,64 @@ export function filtrarHistoricoPorFecha(historico, { anio, mes } = {}) {
     return true;
   });
 }
+
+// Top de pares (sucursal, tarea) que merecen atencion, para la vista Ejecutiva.
+//
+// Dos niveles a proposito, en este orden:
+//   1. Grupos CON instancias vencidas y sin cerrar, ordenados por el mayor atraso -- es lo
+//      accionable hoy: alguien tiene que ejecutar esa tarea.
+//   2. Grupos sin vencidas pero con peor % historico, solo si tienen al menos `minEsperadas`
+//      instancias resueltas -- sin ese piso, cualquier tarea con una sola instancia fallada
+//      aparece como 0% y desplaza problemas sistematicos reales.
+export function requiereAtencion(instances, { limite = 10, minEsperadas = 3 } = {}, now = new Date()) {
+  const grupos = new Map();
+  for (const i of instances) {
+    const clave = `${i.empresa}::${i.sucursal}::${i.cod}`;
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(i);
+  }
+
+  const filas = Array.from(grupos.values()).map((grupo) => {
+    const vencidas = grupo.filter((i) => estadoPeriodo(i, now) === "vencida_abierta");
+    const atrasos = vencidas.map((i) => diasAtraso(i, now)).filter((d) => d !== null);
+    return {
+      empresa: grupo[0].empresa,
+      sucursal: grupo[0].sucursal,
+      sector_lista: grupo[0].sector_lista,
+      cod: grupo[0].cod,
+      nombre: grupo[0].nombre,
+      vencidasAbiertas: vencidas.length,
+      maxDiasAtraso: atrasos.length === 0 ? null : Math.max(...atrasos),
+      ...calcularCumplimiento(grupo, now),
+    };
+  });
+
+  const conVencidas = filas
+    .filter((f) => f.vencidasAbiertas > 0)
+    .sort((a, b) => (b.maxDiasAtraso ?? 0) - (a.maxDiasAtraso ?? 0));
+
+  const sinVencidas = filas
+    .filter((f) => f.vencidasAbiertas === 0 && f.esperadas >= minEsperadas && f.porcentaje !== null)
+    .sort((a, b) => a.porcentaje - b.porcentaje);
+
+  return [...conVencidas, ...sinVencidas].slice(0, limite);
+}
+
+// Ranking comparativo de empresas con su delta contra el periodo anterior.
+//
+// Recibe el dataset SIN filtrar por empresa a proposito: la vista Ejecutiva compara empresas
+// entre si, asi que aplicarle el filtro global de empresa la dejaria con una sola fila. Es la
+// misma asimetria (y por la misma razon) que el modo "Por Empresa" de la pestaña Evolucion.
+export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new Date()) {
+  const porEmpresa = new Map();
+  for (const i of instances) {
+    if (!porEmpresa.has(i.empresa)) porEmpresa.set(i.empresa, []);
+    porEmpresa.get(i.empresa).push(i);
+  }
+  return Array.from(porEmpresa.entries())
+    .map(([empresa, grupo]) => {
+      const { actual, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
+      return { empresa, ...actual, deltaPuntos };
+    })
+    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+}
