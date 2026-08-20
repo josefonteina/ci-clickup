@@ -1,0 +1,142 @@
+// panel/js/state.js
+// Estado de VISTA del panel (lo que define que ve el usuario) y su serializacion al hash de
+// la URL, para que una vista sea compartible por link y sobreviva al reload.
+//
+// Lo que NO vive aca a proposito: el snapshot en si, y los tres Set de filas expandidas
+// (desgloseExpandido, periodosExpandido, bajaFrecuenciaExpandido) -- son estado efimero de
+// interaccion que ensuciaria la URL sin aportar a una vista compartida.
+//
+// La fecha ancla (`fecha`, YYYY-MM-DD) es la UNICA fuente de verdad del periodo: el año y el
+// mes se derivan de ella (ver anioMesDe en metrics.js). Antes existian state.anio y state.mes
+// por separado, lo que permitia estados internamente inconsistentes.
+
+export const VENTANAS = ["dia", "semana", "quincena", "mes", "trimestre", "anio"];
+export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico"];
+export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable"];
+export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
+const DIRECCIONES = ["asc", "desc"];
+
+export const CAMPOS_VISTA = [
+  "empresa", "sucursal", "ventana", "fecha", "tab", "agruparPor",
+  "evolucionModo", "evolucionSucursal", "evolucionSector",
+  "filtro", "anomaliasFiltros",
+  "desgloseBusqueda", "anomaliasBusqueda", "historicoBusqueda", "evolucionBusqueda",
+  "desgloseOrden", "anomaliasOrden", "historicoOrden",
+];
+
+// Claves cortas para que el hash quede legible al compartirlo por chat o correo.
+const CLAVES_SIMPLES = {
+  empresa: "empresa", sucursal: "sucursal", ventana: "v", fecha: "d", tab: "tab",
+  agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
+  desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
+};
+
+const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", historicoOrden: "o_h" };
+
+const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isoDeFecha(fecha) {
+  return `${fecha.getUTCFullYear()}-${String(fecha.getUTCMonth() + 1).padStart(2, "0")}-${String(fecha.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function crearEstadoInicial(now = new Date()) {
+  return {
+    empresa: "todas",
+    sucursal: "todas",
+    ventana: "mes",
+    fecha: isoDeFecha(now),
+    tab: "ejecutivo",
+    agruparPor: "area",
+    evolucionModo: "empresa",
+    evolucionSucursal: null,
+    evolucionSector: null,
+    filtro: null,
+    anomaliasFiltros: [],
+    desgloseBusqueda: "",
+    anomaliasBusqueda: "",
+    historicoBusqueda: "",
+    evolucionBusqueda: "",
+    desgloseOrden: null,
+    anomaliasOrden: null,
+    historicoOrden: null,
+  };
+}
+
+export function serializarEstado(estado, defaults = crearEstadoInicial()) {
+  const p = new URLSearchParams();
+
+  for (const [campo, clave] of Object.entries(CLAVES_SIMPLES)) {
+    const valor = estado[campo];
+    if (valor == null || valor === "" || valor === defaults[campo]) continue;
+    p.set(clave, String(valor));
+  }
+
+  if (estado.filtro) {
+    p.set("f_tab", estado.filtro.tab);
+    p.set("f_campo", estado.filtro.campo);
+    p.set("f_valor", String(estado.filtro.valor));
+  }
+
+  // Repetido en vez de unido por coma: un valor de criterio puede contener comas. El separador
+  // interno es ":" y al parsear se corta en el PRIMER ":" (el campo es un identificador sin
+  // ":"), asi que un valor con ":" tambien sobrevive el round-trip.
+  for (const f of estado.anomaliasFiltros ?? []) p.append("fa", `${f.campo}:${f.valor}`);
+
+  for (const [campo, clave] of Object.entries(CLAVES_ORDEN)) {
+    const orden = estado[campo];
+    if (orden) p.set(clave, `${orden.campo}:${orden.dir}`);
+  }
+
+  return p.toString();
+}
+
+function unoDe(valor, permitidos, fallback) {
+  return permitidos.includes(valor) ? valor : fallback;
+}
+
+function partirEnPrimerDosPuntos(texto) {
+  if (!texto) return null;
+  const i = texto.indexOf(":");
+  if (i <= 0 || i === texto.length - 1) return null;
+  return [texto.slice(0, i), texto.slice(i + 1)];
+}
+
+export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
+  const p = new URLSearchParams(String(hash ?? "").replace(/^#/, ""));
+  const leer = (clave, fallback) => (p.has(clave) ? p.get(clave) : fallback);
+
+  const estado = { ...defaults };
+
+  estado.empresa = leer("empresa", defaults.empresa);
+  estado.sucursal = leer("sucursal", defaults.sucursal);
+  estado.ventana = unoDe(leer("v", defaults.ventana), VENTANAS, defaults.ventana);
+  estado.fecha = RE_FECHA.test(leer("d", "")) ? p.get("d") : defaults.fecha;
+  estado.tab = unoDe(leer("tab", defaults.tab), TABS, defaults.tab);
+  estado.agruparPor = unoDe(leer("g", defaults.agruparPor), AGRUPACIONES, defaults.agruparPor);
+  estado.evolucionModo = unoDe(leer("em", defaults.evolucionModo), MODOS_EVOLUCION, defaults.evolucionModo);
+  estado.evolucionSucursal = leer("es", null) || null;
+  estado.evolucionSector = leer("ex", null) || null;
+  estado.desgloseBusqueda = leer("q_d", "");
+  estado.anomaliasBusqueda = leer("q_a", "");
+  estado.historicoBusqueda = leer("q_h", "");
+  estado.evolucionBusqueda = leer("q_e", "");
+
+  const fTab = p.get("f_tab");
+  const fCampo = p.get("f_campo");
+  const fValor = p.get("f_valor");
+  estado.filtro = fTab && fCampo && fValor != null
+    ? { tab: unoDe(fTab, TABS, "desglose"), campo: fCampo, valor: fValor }
+    : null;
+
+  estado.anomaliasFiltros = p.getAll("fa")
+    .map(partirEnPrimerDosPuntos)
+    .filter(Boolean)
+    .map(([campo, valor]) => ({ campo, valor }));
+
+  for (const [campo, clave] of Object.entries(CLAVES_ORDEN)) {
+    const par = partirEnPrimerDosPuntos(p.get(clave));
+    estado[campo] = par && DIRECCIONES.includes(par[1]) ? { campo: par[0], dir: par[1] } : null;
+  }
+
+  return estado;
+}
