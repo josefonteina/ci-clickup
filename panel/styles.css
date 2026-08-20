@@ -720,3 +720,16 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .apilada-tramo { border-right: 1pt solid #000; }
   @page { margin: 12mm; }
 }
+
+.toast {
+  position: fixed; left: 50%; bottom: var(--sp-5);
+  transform: translateX(-50%) translateY(12px);
+  padding: var(--sp-2) var(--sp-4); border-radius: 999px;
+  background: var(--color-texto); color: var(--color-bg-card);
+  font-size: var(--txt-sm); font-weight: 600;
+  box-shadow: var(--sombra-flotante); z-index: 60;
+  opacity: 0;
+  transition: opacity var(--dur-media) var(--ease-entra), transform var(--dur-media) var(--ease-entra);
+}
+.toast[hidden] { display: none; }
+.toast--visible { opacity: 1; transform: translateX(-50%) translateY(0); }

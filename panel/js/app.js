@@ -7,6 +7,7 @@ import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
+import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -189,11 +190,69 @@ function poblarSucursales(instances, empresa) {
   }
 }
 
-function mostrarUltimaActualizacion(generatedAt) {
-  const el = document.getElementById("ultima-actualizacion");
-  const minutos = Math.round((Date.now() - new Date(generatedAt).getTime()) / 60000);
-  const estado = minutos < 60 ? "alto" : minutos <= 180 ? "medio" : "bajo";
-  el.innerHTML = `<span class="punto-estado punto-${estado}"></span> Última actualización: hace ${minutos} min`;
+let ultimaCargaMs = null;
+
+function pintarFrescura() {
+  const { texto, estado } = textoFrescura(state.snapshot?.generated_at, new Date());
+  document.getElementById("ultima-actualizacion").innerHTML =
+    `<span class="punto-estado punto-${estado}"></span> ${texto}`;
+}
+
+let timeoutToast = null;
+let timeoutToastOculto = null;
+function mostrarToast(mensaje) {
+  const el = document.getElementById("toast");
+  el.textContent = mensaje;
+  el.hidden = false;
+  el.classList.add("toast--visible");
+  if (timeoutToast) clearTimeout(timeoutToast);
+  if (timeoutToastOculto) clearTimeout(timeoutToastOculto);
+  timeoutToast = setTimeout(() => {
+    el.classList.remove("toast--visible");
+    // Se oculta despues de la transicion de salida, para que no desaparezca de golpe.
+    timeoutToastOculto = setTimeout(() => { el.hidden = true; }, 250);
+  }, 4000);
+}
+
+// Revalida el snapshot publicado. Si falla, CONSERVA el snapshot en memoria y no muestra nada
+// bloqueante: un panel con datos de hace 20 minutos es mejor que un panel vacio. El unico
+// sintoma visible de un fallo es el indicador de frescura, que sigue envejeciendo.
+async function revalidarSnapshot({ forzar = false } = {}) {
+  if (!forzar && !debeRevalidar({ ultimaCargaMs, ahoraMs: Date.now() })) return;
+  try {
+    const nuevo = await cargarSnapshot();
+    ultimaCargaMs = Date.now();
+    if (nuevo.generated_at === state.snapshot?.generated_at) {
+      pintarFrescura();
+      return;
+    }
+    state.snapshot = nuevo;
+    poblarSucursales(state.snapshot.instances, state.empresa);
+    // El snapshot nuevo puede no tener la sucursal filtrada (renombrada en ClickUp, o una
+    // empresa que dejo de tener datos): sin esto el panel quedaria filtrando por un valor
+    // inexistente y mostrando cero filas.
+    validarContraSnapshot();
+    sincronizarControles();
+    rerender();
+    pintarFrescura();
+    mostrarToast("Datos actualizados");
+  } catch {
+    pintarFrescura();
+  }
+}
+
+function wireAutoRefresh() {
+  setInterval(() => {
+    if (document.visibilityState === "visible") revalidarSnapshot();
+  }, INTERVALO_REVALIDACION_MS);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") revalidarSnapshot();
+  });
+
+  // El "hace N min" se recalcula solo: antes se calculaba una unica vez al cargar, asi que un
+  // panel abierto hace cuatro horas seguia diciendo "hace 2 min".
+  setInterval(pintarFrescura, INTERVALO_FRESCURA_MS);
 }
 
 const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -610,6 +669,7 @@ async function iniciarDashboard() {
     wireAlturaHeader();
     wireFiltrosMobile();
     wireTema();
+    wireAutoRefresh();
     window.addEventListener("resize", posicionarIndicadorTab);
     window.addEventListener("popstate", () => {
       hidratarDesdeUrl();
@@ -623,7 +683,8 @@ async function iniciarDashboard() {
   }
   poblarSucursales(state.snapshot.instances, state.empresa);
   sincronizarControles();
-  mostrarUltimaActualizacion(state.snapshot.generated_at);
+  ultimaCargaMs = Date.now();
+  pintarFrescura();
   marcarTodoSucio();
   activarTab(state.tab, { nuevaEntrada: false });
 }
