@@ -503,6 +503,72 @@ function wirePaleta() {
   });
 }
 
+// Atajos globales. Se ignoran mientras el foco esta en un campo de texto (salvo Escape y
+// Ctrl+K), para no robarle teclas a los buscadores del panel ni al chat de IA.
+function enCampoDeTexto(destino) {
+  if (!destino || typeof destino.matches !== "function") return false;
+  return destino.matches("input, textarea, select") || destino.isContentEditable === true;
+}
+
+function wireAtajosGlobales() {
+  const ayuda = document.getElementById("ayuda-overlay");
+
+  document.addEventListener("keydown", (e) => {
+    // Ctrl/Cmd+K funciona incluso desde un input: es la forma de salir de cualquier contexto.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (paleta.abierta) cerrarPaleta();
+      else abrirPaleta();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      if (paleta.abierta) return cerrarPaleta();
+      if (!ayuda.hidden) { ayuda.hidden = true; return; }
+      if (state.filtro || state.anomaliasFiltros.length > 0) {
+        state.filtro = null;
+        state.anomaliasFiltros = [];
+        rerender();
+      }
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey || enCampoDeTexto(e.target)) return;
+
+    if (e.key === "?") {
+      e.preventDefault();
+      ayuda.hidden = false;
+      return;
+    }
+
+    const numero = Number(e.key);
+    if (Number.isInteger(numero) && numero >= 1 && numero <= TABS.length) {
+      e.preventDefault();
+      activarTab(TABS[numero - 1]);
+      return;
+    }
+
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      state.fecha = desplazarAncla(state.fecha, state.ventana, e.key === "ArrowRight" ? 1 : -1);
+      sincronizarControlAncla();
+      rerender();
+      return;
+    }
+
+    if (e.key === "/") {
+      const buscador = document.querySelector(`#tab-${state.tab} input[type="search"]`);
+      if (buscador) {
+        e.preventDefault();
+        buscador.focus();
+        buscador.select();
+      }
+    }
+  });
+
+  ayuda.addEventListener("click", (e) => { if (e.target === ayuda) ayuda.hidden = true; });
+}
+
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
@@ -769,6 +835,7 @@ async function iniciarDashboard() {
     wireTema();
     wireAutoRefresh();
     wirePaleta();
+    wireAtajosGlobales();
     window.addEventListener("resize", posicionarIndicadorTab);
     window.addEventListener("popstate", () => {
       hidratarDesdeUrl();

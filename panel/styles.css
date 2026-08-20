@@ -768,3 +768,24 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   margin: 0; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--color-borde);
   font-size: var(--txt-xs); color: var(--color-texto-secundario);
 }
+
+.ayuda-titulo {
+  padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--color-borde); font-weight: 700;
+}
+.ayuda-lista {
+  list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4);
+  display: flex; flex-direction: column; gap: var(--sp-2);
+}
+.ayuda-lista li {
+  display: flex; align-items: center; gap: var(--sp-3);
+  font-size: var(--txt-sm); color: var(--color-texto-secundario);
+}
+.ayuda-lista li > span:first-child {
+  display: inline-flex; align-items: center; gap: 2px; min-width: 96px; flex-shrink: 0;
+}
+kbd {
+  display: inline-block; padding: 1px 6px;
+  border: 1px solid var(--color-borde); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--color-bg); color: var(--color-texto);
+  font-family: inherit; font-size: var(--txt-xs); font-weight: 600;
+}
