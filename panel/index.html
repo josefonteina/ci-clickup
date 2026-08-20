@@ -24,51 +24,63 @@
   <div id="dashboard" hidden>
     <header id="app-header">
       <div class="contenedor header-interno">
-      <h1>PANEL DE CONTROL - Control Interno</h1>
-      <details id="filtros-mobile">
-        <summary>Filtros</summary>
-        <div id="filtros-controles">
-          <select id="filtro-empresa"><option value="todas">Todas las empresas</option></select>
-          <select id="filtro-sucursal"><option value="todas">Todas las sucursales</option></select>
-          <div class="periodo-control">
-            <button type="button" class="periodo-nav" data-periodo-nav="-1" aria-label="Período anterior">&lsaquo;</button>
-            <div class="periodo-centro">
-              <span id="periodo-etiqueta" class="periodo-etiqueta" aria-live="polite"></span>
-              <input type="date" id="filtro-fecha" aria-label="Día ancla del período" />
+
+        <!-- Fila 1: identidad y acciones. Lo que no cambia de vista vive aca arriba. -->
+        <div class="header-fila header-fila-titulo">
+          <h1>PANEL DE CONTROL <span class="header-subtitulo">Control Interno</span></h1>
+          <div class="header-acciones">
+            <span id="ultima-actualizacion" aria-live="polite"></span>
+            <div class="descarga-grupo">
+              <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>
+                <svg class="btn-descarga-icono btn-descarga-spinner" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="40 100" />
+                </svg>
+                <svg class="btn-descarga-icono btn-descarga-check" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
+                  <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                <span class="btn-descarga-texto">Descargar vista</span>
+              </button>
+              <button type="button" id="btn-descargar-todo" class="btn-descarga btn-descarga--secundario" disabled>
+                <span class="btn-descarga-texto">Todo el año</span>
+              </button>
+            </div>
+            <button type="button" id="btn-tema" class="btn-icono" aria-label="Cambiar tema">
+              <span id="btn-tema-texto" class="btn-icono-texto">Sistema</span>
+            </button>
+            <button type="button" id="btn-ayuda" class="btn-icono" aria-label="Ver atajos de teclado" title="Atajos de teclado (?)">?</button>
+          </div>
+        </div>
+
+        <!-- Fila 2: los controles que definen QUE se esta viendo. En mobile colapsan. -->
+        <details id="filtros-mobile">
+          <summary>Filtros</summary>
+          <div id="filtros-controles">
+            <div class="grupo-control">
+              <select id="filtro-empresa" aria-label="Empresa"><option value="todas">Todas las empresas</option></select>
+              <select id="filtro-sucursal" aria-label="Sucursal"><option value="todas">Todas las sucursales</option></select>
+            </div>
+
+            <div class="grupo-control periodo-control">
+              <button type="button" class="periodo-nav" data-periodo-nav="-1" aria-label="Período anterior">&lsaquo;</button>
+              <input type="date" id="filtro-fecha" aria-label="Día del período" />
               <input type="month" id="filtro-mes" aria-label="Mes del período" />
               <input type="number" id="filtro-anio" min="2020" max="2099" step="1" aria-label="Año del período" />
+              <button type="button" class="periodo-nav" data-periodo-nav="1" aria-label="Período siguiente">&rsaquo;</button>
+              <span id="periodo-etiqueta" class="periodo-etiqueta" aria-live="polite" hidden></span>
             </div>
-            <button type="button" class="periodo-nav" data-periodo-nav="1" aria-label="Período siguiente">&rsaquo;</button>
+
+            <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
+              <button type="button" class="toggle-btn" data-ventana="dia">Hoy</button>
+              <button type="button" class="toggle-btn" data-ventana="semana">Semana</button>
+              <button type="button" class="toggle-btn" data-ventana="quincena">Quincena</button>
+              <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes</button>
+              <button type="button" class="toggle-btn" data-ventana="trimestre">Trimestre</button>
+              <button type="button" class="toggle-btn" data-ventana="anio">Año</button>
+            </div>
           </div>
-          <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
-            <button type="button" class="toggle-btn" data-ventana="dia">Hoy</button>
-            <button type="button" class="toggle-btn" data-ventana="semana">Semana</button>
-            <button type="button" class="toggle-btn" data-ventana="quincena">Quincena</button>
-            <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes</button>
-            <button type="button" class="toggle-btn" data-ventana="trimestre">Trimestre</button>
-            <button type="button" class="toggle-btn" data-ventana="anio">Año</button>
-          </div>
-          <button type="button" id="btn-tema" class="btn-tema" aria-label="Cambiar tema">
-            <span id="btn-tema-texto">Tema: sistema</span>
-          </button>
-          <div class="descarga-grupo">
-          <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>
-            <svg class="btn-descarga-icono btn-descarga-spinner" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="40 100" />
-            </svg>
-            <svg class="btn-descarga-icono btn-descarga-check" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
-              <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-            <span class="btn-descarga-texto">Descargar vista</span>
-          </button>
-          <button type="button" id="btn-descargar-todo" class="btn-descarga btn-descarga--secundario" disabled>
-            <span class="btn-descarga-texto">Todo el año</span>
-          </button>
-          </div>
-          <span id="ultima-actualizacion" aria-live="polite"></span>
-        </div>
-      </details>
-      <div id="chips-globales" class="chips-filtro-activos"></div>
+        </details>
+
+        <div id="chips-globales" class="chips-filtro-activos"></div>
       </div>
     </header>
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rangoCalendario, anclaAlCambiarVentana } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1005,4 +1005,50 @@ test("rankingEmpresasConDelta: una empresa sin datos en el periodo anterior tien
   })];
   const r = rankingEmpresasConDelta(instances, { ventana: "mes", fecha: "2026-08-01" }, AHORA_ATENCION);
   assert.equal(r[0].deltaPuntos, null);
+});
+
+test("rangoCalendario: cubre las seis ventanas, incluidas mes y anio", () => {
+  assert.deepEqual(rangoCalendario("dia", "2026-08-20"), { desde: "2026-08-20", hasta: "2026-08-20" });
+  assert.deepEqual(rangoCalendario("semana", "2026-08-20"), { desde: "2026-08-17", hasta: "2026-08-23" });
+  assert.deepEqual(rangoCalendario("quincena", "2026-08-20"), { desde: "2026-08-16", hasta: "2026-08-31" });
+  assert.deepEqual(rangoCalendario("mes", "2026-08-20"), { desde: "2026-08-01", hasta: "2026-08-31" });
+  assert.deepEqual(rangoCalendario("trimestre", "2026-08-20"), { desde: "2026-07-01", hasta: "2026-09-30" });
+  assert.deepEqual(rangoCalendario("anio", "2026-08-20"), { desde: "2026-01-01", hasta: "2026-12-31" });
+});
+
+test("rangoCalendario: mes de febrero respeta los dias reales", () => {
+  assert.deepEqual(rangoCalendario("mes", "2026-02-10"), { desde: "2026-02-01", hasta: "2026-02-28" });
+});
+
+test("anclaAlCambiarVentana: elegir 'Hoy' siempre lleva al dia de hoy, venga de donde venga", () => {
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "mes", ventanaNueva: "dia", fecha: "2026-03-01", hoy: "2026-08-20",
+  }), "2026-08-20", "'Hoy' es una etiqueta absoluta: no puede mostrar otro dia");
+});
+
+test("anclaAlCambiarVentana: si el periodo actual contiene hoy, se re-ancla en hoy", () => {
+  // El caso que reporto el usuario: estaba en Mes = agosto (el mes en curso) y al pasar a
+  // Semana/Quincena esperaba la semana y la quincena EN CURSO, no las del dia 1.
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "mes", ventanaNueva: "semana", fecha: "2026-08-01", hoy: "2026-08-20",
+  }), "2026-08-20");
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "mes", ventanaNueva: "quincena", fecha: "2026-08-01", hoy: "2026-08-20",
+  }), "2026-08-20");
+});
+
+test("anclaAlCambiarVentana: si el periodo actual NO contiene hoy, se conserva el ancla", () => {
+  // Alguien revisando julio no quiere perder su lugar al cambiar de granularidad.
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "mes", ventanaNueva: "semana", fecha: "2026-07-01", hoy: "2026-08-20",
+  }), "2026-07-01");
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "anio", ventanaNueva: "mes", fecha: "2025-01-01", hoy: "2026-08-20",
+  }), "2025-01-01");
+});
+
+test("anclaAlCambiarVentana: subir de granularidad dentro del periodo en curso tambien re-ancla", () => {
+  assert.equal(anclaAlCambiarVentana({
+    ventanaAnterior: "semana", ventanaNueva: "trimestre", fecha: "2026-08-17", hoy: "2026-08-20",
+  }), "2026-08-20");
 });

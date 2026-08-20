@@ -1,11 +1,11 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
-import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
+import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 import { construirIndicePaleta, buscarEnPaleta } from "./atajos.js";
@@ -601,7 +601,14 @@ function wireFiltros() {
   document.getElementById("toggle-ventana").addEventListener("click", (e) => {
     const btn = e.target.closest(".toggle-btn");
     if (!btn) return;
-    state.ventana = btn.dataset.ventana;
+    const ventanaNueva = btn.dataset.ventana;
+    if (ventanaNueva === state.ventana) return;
+    // Re-ancla en hoy si el periodo que se estaba viendo contiene hoy (ver
+    // anclaAlCambiarVentana): sin esto, pasar de Mes a Hoy/Semana/Quincena caia en el dia 1.
+    state.fecha = anclaAlCambiarVentana({
+      ventanaAnterior: state.ventana, ventanaNueva, fecha: state.fecha, hoy: isoDeFecha(new Date()),
+    });
+    state.ventana = ventanaNueva;
     document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => b.classList.toggle("toggle-activo", b === btn));
     sincronizarControlAncla();
     rerender();

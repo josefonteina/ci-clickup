@@ -157,6 +157,46 @@ export function rangoDeVentana(ventana, fecha) {
   return null;
 }
 
+// Rango de dias del periodo de calendario de CUALQUIER ventana, incluidas mes y anio.
+//
+// Distinto de rangoDeVentana, que devuelve null para mes/anio porque esas dos se filtran por
+// start_date y no por rango. Esto es solo para razonar sobre periodos (ver anclaAlCambiarVentana);
+// no se usa para filtrar instancias.
+export function rangoCalendario(ventana, fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const anio = d.getUTCFullYear();
+  if (ventana === "mes") {
+    const mes = d.getUTCMonth();
+    return {
+      desde: isoDate(new Date(Date.UTC(anio, mes, 1))),
+      hasta: isoDate(new Date(Date.UTC(anio, mes + 1, 0))),
+    };
+  }
+  if (ventana === "anio") {
+    return { desde: isoDate(new Date(Date.UTC(anio, 0, 1))), hasta: isoDate(new Date(Date.UTC(anio, 11, 31))) };
+  }
+  return rangoDeVentana(ventana, fecha);
+}
+
+// Que fecha ancla usar cuando el usuario cambia de ventana.
+//
+// El problema que resuelve: el ancla se arrastra entre ventanas, y mes/trimestre/anio la
+// normalizan al dia 1. Sin esto, estando en "Mes = agosto" (con el ancla en 2026-08-01 tras
+// cualquier navegacion) y pasando a "Hoy" o "Semana", el panel mostraba el 1 de agosto y la
+// semana del 1 -- no el dia ni la semana en curso.
+//
+// Reglas:
+//   - "Hoy" siempre lleva a hoy. Es una etiqueta absoluta: mostrar otro dia es incorrecto.
+//   - Para el resto, si el periodo que se esta viendo CONTIENE hoy, se re-ancla en hoy (el
+//     usuario esta mirando el presente y espera el periodo en curso de la nueva granularidad).
+//   - Si no lo contiene, se conserva el ancla: alguien revisando julio no pierde su lugar al
+//     cambiar de granularidad.
+export function anclaAlCambiarVentana({ ventanaAnterior, ventanaNueva, fecha, hoy }) {
+  if (ventanaNueva === "dia") return hoy;
+  const { desde, hasta } = rangoCalendario(ventanaAnterior, fecha);
+  return hoy >= desde && hoy <= hasta ? hoy : fecha;
+}
+
 // Mueve la fecha ancla un periodo hacia atras (direccion -1) o adelante (1), segun la ventana.
 // Lo usan los botones de navegacion de periodo y las comparativas contra el periodo anterior.
 //
