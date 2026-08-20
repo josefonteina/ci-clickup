@@ -604,3 +604,60 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 /* El KPI de la vista Ejecutiva es el numero que gerencia mira primero: mas grande que el del
    Resumen, que convive con mas elementos. */
 .ejec-hero .donut-texto { font-size: var(--txt-xl); }
+
+/* Eleccion explicita del usuario: gana sobre prefers-color-scheme en las DOS direcciones.
+   El cuerpo repite el del @media de arriba a proposito -- una @media no se puede reusar como
+   selector, y extraerlo a una clase compartida obligaria a tocar todos los selectores del
+   archivo. Si se cambia un color de la paleta oscura, hay que cambiarlo en los dos lugares. */
+:root[data-theme="oscuro"] {
+  --color-bg: #0b1220;
+  --color-bg-card: #131c2e;
+  --color-texto: #e2e8f0;
+  --color-texto-secundario: #94a3b8;
+  --color-borde: #263449;
+  --color-acento: #3b6ea5;
+  --color-acento-hover: #5b8bc4;
+  --color-acento-texto: #0b1220;
+  --color-destaque: #f0a94e;
+
+  --color-alto: #4ade80;
+  --color-medio: #facc15;
+  --color-bajo: #f87171;
+  --color-sin-datos: #94a3b8;
+
+  --sombra-reposo: none;
+  --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
+  --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/* Modo claro explicito con el sistema en oscuro: hay que volver a declarar la paleta clara,
+   porque el @media de prefers-color-scheme ya piso los tokens del :root base. Sin este bloque,
+   elegir "claro" en un sistema oscuro no hace nada visible. */
+:root[data-theme="claro"] {
+  --color-bg: #f8fafc;
+  --color-bg-card: #ffffff;
+  --color-texto: #0f172a;
+  --color-texto-secundario: #475569;
+  --color-borde: #e2e8f0;
+  --color-acento: #1e3a5f;
+  --color-acento-hover: #3b6ea5;
+  --color-acento-texto: #ffffff;
+  --color-destaque: #b45309;
+  --color-alto: #15803d;
+  --color-medio: #a16207;
+  --color-bajo: #b91c1c;
+  --color-sin-datos: #64748b;
+  --sombra-reposo: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --sombra-hover: 0 4px 10px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.08);
+  --sombra-flotante: 0 10px 24px rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
+
+.btn-tema {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg-card); color: var(--color-texto); cursor: pointer;
+  font-size: var(--txt-sm);
+}
+.btn-tema:hover { border-color: var(--color-acento-hover); }

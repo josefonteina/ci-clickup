@@ -6,8 +6,33 @@ import { animarNumero, estiloIndicadorTab, debounce } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
+import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const ETIQUETA_TEMA = { sistema: "Tema: sistema", claro: "Tema: claro", oscuro: "Tema: oscuro" };
+
+// El tema se aplica al cargar el modulo, no al iniciar el dashboard: la pantalla de login
+// tambien tiene que respetar la eleccion guardada.
+let preferenciaTema = leerPreferencia(window.localStorage);
+const mqTemaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
+
+function pintarTema() {
+  aplicarTema(preferenciaTema, {
+    raiz: document.documentElement, mediaQuery: mqTemaOscuro, almacenamiento: window.localStorage,
+  });
+  const etiqueta = document.getElementById("btn-tema-texto");
+  if (etiqueta) etiqueta.textContent = ETIQUETA_TEMA[preferenciaTema];
+}
+
+pintarTema();
+
+function wireTema() {
+  document.getElementById("btn-tema").addEventListener("click", () => {
+    preferenciaTema = siguientePreferencia(preferenciaTema);
+    pintarTema();
+  });
+}
 
 function wireScrollShadow() {
   const header = document.getElementById("app-header");
@@ -547,6 +572,7 @@ async function iniciarDashboard() {
     wireScrollShadow();
     wireAlturaHeader();
     wireFiltrosMobile();
+    wireTema();
     window.addEventListener("resize", posicionarIndicadorTab);
     window.addEventListener("popstate", () => {
       hidratarDesdeUrl();
