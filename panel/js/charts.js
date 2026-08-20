@@ -37,6 +37,19 @@ export function animarNumero({
   paso();
 }
 
+// Agrupa llamadas seguidas en una sola. `programar`/`cancelar` son inyectables para poder
+// testear sin timers reales (los tests del panel corren en node --test, sin fake timers).
+export function debounce(fn, ms, {
+  programar = (cb, espera) => setTimeout(cb, espera),
+  cancelar = (id) => clearTimeout(id),
+} = {}) {
+  let id = null;
+  return (...args) => {
+    if (id !== null) cancelar(id);
+    id = programar(() => { id = null; fn(...args); }, ms);
+  };
+}
+
 export function estiloIndicadorTab({ left, width }) {
   return `transform: translateX(${Math.round(left)}px); width: ${Math.round(width)}px;`;
 }

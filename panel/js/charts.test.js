@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
-  formatEvidencia, animarNumero, estiloIndicadorTab,
+  formatEvidencia, animarNumero, estiloIndicadorTab, debounce,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -243,4 +243,38 @@ test("celdaMatrizHTML: con tooltip agrega data-tooltip escapado", () => {
 test("celdaMatrizHTML: sin tooltip no agrega data-tooltip", () => {
   const html = celdaMatrizHTML({ porcentaje: 50, color: "medio" });
   assert.doesNotMatch(html, /data-tooltip/);
+});
+
+test("debounce: agrupa llamadas seguidas en una sola, con el ultimo argumento", () => {
+  let recibido = null;
+  let veces = 0;
+  const programados = [];
+  const programar = (cb, ms) => { programados.push({ cb, ms }); return programados.length; };
+  const cancelar = (id) => { programados[id - 1].cancelado = true; };
+
+  const fn = debounce((v) => { recibido = v; veces++; }, 150, { programar, cancelar });
+  fn("a");
+  fn("b");
+  fn("c");
+
+  const vivos = programados.filter((p) => !p.cancelado);
+  assert.equal(vivos.length, 1, "solo debe quedar un timer vivo");
+  assert.equal(vivos[0].ms, 150);
+  vivos[0].cb();
+  assert.equal(veces, 1);
+  assert.equal(recibido, "c");
+});
+
+test("debounce: dos rafagas separadas ejecutan dos veces", () => {
+  const programados = [];
+  let veces = 0;
+  const programar = (cb, ms) => { programados.push({ cb, ms }); return programados.length; };
+  const cancelar = (id) => { programados[id - 1].cancelado = true; };
+
+  const fn = debounce(() => { veces++; }, 100, { programar, cancelar });
+  fn("a");
+  programados[0].cb();
+  fn("b");
+  programados[1].cb();
+  assert.equal(veces, 2);
 });

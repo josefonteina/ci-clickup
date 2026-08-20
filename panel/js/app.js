@@ -2,7 +2,7 @@
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe } from "./metrics.js";
-import { animarNumero, estiloIndicadorTab } from "./charts.js";
+import { animarNumero, estiloIndicadorTab, debounce } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
@@ -473,14 +473,19 @@ function wireFiltros() {
     }
   });
 
+  // 150 ms: suficiente para agrupar el tecleo sin que se sienta laggeado. El re-foco sigue
+  // siendo necesario porque el render reemplaza el innerHTML de la pestaña, incluido el input.
+  const rerenderConDebounce = debounce((idInput, cursor) => {
+    rerender();
+    const nuevo = document.getElementById(idInput);
+    if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(cursor, cursor); }
+  }, 150);
+
   document.querySelector("main").addEventListener("input", (e) => {
     const key = BUSQUEDA_STATE_KEY[e.target.id];
     if (!key) return;
-    const cursor = e.target.selectionStart;
     state[key] = e.target.value;
-    rerender();
-    const nuevo = document.getElementById(e.target.id);
-    if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(cursor, cursor); }
+    rerenderConDebounce(e.target.id, e.target.selectionStart);
   });
 }
 
