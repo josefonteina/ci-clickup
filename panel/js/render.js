@@ -1,5 +1,5 @@
 import {
-  filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, calcularCumplimiento, agruparYCalcular,
+  filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
@@ -9,6 +9,35 @@ import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, esca
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 const ETIQUETAS_ESTADO_BAJA = { vencida: "Vencida", en_plazo: "En plazo", cumplida: "Cumplida" };
+
+const NOMBRES_MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const ORDINAL_TRIMESTRE = ["1er", "2do", "3er", "4to"];
+
+// Texto legible del periodo activo. Sigue la misma nomenclatura que period_label() en
+// renovar_tareas.py ("2da Quincena", "3er Trimestre") para que lo que dice el panel coincida
+// con el nombre real de la tarea en ClickUp.
+export function etiquetaPeriodo(ventana, fecha) {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const anio = d.getUTCFullYear();
+  const mes = NOMBRES_MES_LARGO[d.getUTCMonth()];
+  const dia = d.getUTCDate();
+
+  if (ventana === "dia") return `${dia} de ${mes} ${anio}`;
+  if (ventana === "semana") {
+    const { desde, hasta } = rangoSemana(fecha);
+    const dDesde = new Date(`${desde}T00:00:00Z`);
+    const dHasta = new Date(`${hasta}T00:00:00Z`);
+    const mismoMes = dDesde.getUTCMonth() === dHasta.getUTCMonth();
+    const inicio = mismoMes
+      ? `${dDesde.getUTCDate()}`
+      : `${dDesde.getUTCDate()} de ${NOMBRES_MES_LARGO[dDesde.getUTCMonth()]}`;
+    return `Semana del ${inicio} al ${dHasta.getUTCDate()} de ${NOMBRES_MES_LARGO[dHasta.getUTCMonth()]} ${dHasta.getUTCFullYear()}`;
+  }
+  if (ventana === "quincena") return `${dia <= 15 ? "1ra" : "2da"} Quincena de ${mes} ${anio}`;
+  if (ventana === "mes") return `${mes.charAt(0).toUpperCase()}${mes.slice(1)} ${anio}`;
+  if (ventana === "trimestre") return `${ORDINAL_TRIMESTRE[Math.floor(d.getUTCMonth() / 3)]} Trimestre ${anio}`;
+  return `Año ${anio}`;
+}
 
 function formatFechaVencimiento(due_date) {
   return due_date ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion" }).format(new Date(due_date)) : "—";
@@ -44,8 +73,8 @@ function tarjetaBajaFrecuenciaHTML(t, estadoColumna, expandido) {
     </div>`;
 }
 
-export function renderResumen(container, instances, { ventana, anio, mes, bajaFrecuenciaExpandido = new Set() }) {
-  const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+export function renderResumen(container, instances, { ventana, anio, mes, fecha, bajaFrecuenciaExpandido = new Set() }) {
+  const filtradas = filtrarPorVentana(instances, { ventana, anio, mes, fecha });
   const general = calcularCumplimiento(filtradas);
   const porCodigo = agruparYCalcular(filtradas, "cod");
   const clasificaciones = { alto: 0, medio: 0, bajo: 0 };
@@ -182,8 +211,8 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
   return filaPrincipal + sucursales.map((s) => filaDetalleSucursalHTML(s, c.cod, c.nombre, periodosExpandido, instanciasParaTabla)).join("");
 }
 
-export function renderDesglose(container, instances, { ventana, anio, mes, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
-  const filtradas = filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
+export function renderDesglose(container, instances, { ventana, anio, mes, fecha, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
+  const filtradas = filtrarPorVentana(instances, { ventana, anio, mes, fecha });
 
   const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
@@ -277,11 +306,11 @@ const ETIQUETA_CAMPO_ANOMALIA = {
   criterio: "Criterio",
 };
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, filtros, orden, busqueda }) {
+export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
-  const filtradas = filtrarInstanciasPorFecha(instances, { ventana, anio, mes });
+  const filtradas = filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha });
   const anomaliasBase = anomaliasDe(filtradas);
 
   const seccionRanking = (titulo, ranking, opts) => `
@@ -447,7 +476,9 @@ export function renderEvolucion(container, instances, { empresa, sucursal, secto
   if (modo !== "empresa") base = base.filter((i) => i.empresa === empresa);
   if (modo === "sector" || modo === "tarea") base = base.filter((i) => i.sucursal === sucursal);
   if (modo === "tarea") base = base.filter((i) => i.sector_lista === sector);
-  const filtradas = filtrarInstanciasParaVentana(base, { ventana: "anio", anio });
+  // La matriz de Evolucion es SIEMPRE anual (una columna por mes del anio), asi que no depende
+  // de la ventana activa del panel -- por eso pasa ventana "anio" fijo y sin fecha ancla.
+  const filtradas = filtrarPorVentana(base, { ventana: "anio", anio });
 
   let filas = modo === "tarea" ? tendenciaMensualComparativaTarea(filtradas) : tendenciaMensualComparativa(filtradas, CAMPO_POR_MODO[modo]);
 

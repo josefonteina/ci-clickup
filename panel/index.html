@@ -29,11 +29,24 @@
         <div id="filtros-controles">
           <select id="filtro-empresa"><option value="todas">Todas las empresas</option></select>
           <select id="filtro-sucursal"><option value="todas">Todas las sucursales</option></select>
-          <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
-            <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes actual</button>
-            <button type="button" class="toggle-btn" data-ventana="anio">Año completo</button>
+          <div class="periodo-control">
+            <button type="button" class="periodo-nav" data-periodo-nav="-1" aria-label="Período anterior">&lsaquo;</button>
+            <div class="periodo-centro">
+              <span id="periodo-etiqueta" class="periodo-etiqueta" aria-live="polite"></span>
+              <input type="date" id="filtro-fecha" aria-label="Día ancla del período" />
+              <input type="month" id="filtro-mes" aria-label="Mes del período" />
+              <input type="number" id="filtro-anio" min="2020" max="2099" step="1" aria-label="Año del período" />
+            </div>
+            <button type="button" class="periodo-nav" data-periodo-nav="1" aria-label="Período siguiente">&rsaquo;</button>
           </div>
-          <input type="month" id="filtro-mes" />
+          <div class="toggle" id="toggle-ventana" role="group" aria-label="Ventana de tiempo">
+            <button type="button" class="toggle-btn" data-ventana="dia">Hoy</button>
+            <button type="button" class="toggle-btn" data-ventana="semana">Semana</button>
+            <button type="button" class="toggle-btn" data-ventana="quincena">Quincena</button>
+            <button type="button" class="toggle-btn toggle-activo" data-ventana="mes">Mes</button>
+            <button type="button" class="toggle-btn" data-ventana="trimestre">Trimestre</button>
+            <button type="button" class="toggle-btn" data-ventana="anio">Año</button>
+          </div>
           <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>
             <svg class="btn-descarga-icono btn-descarga-spinner" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
               <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="40 100" />

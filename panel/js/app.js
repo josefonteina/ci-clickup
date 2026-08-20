@@ -1,7 +1,7 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa, anioMesDe } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
@@ -93,14 +93,31 @@ function validarContraSnapshot() {
 // Empuja el estado a los controles del header. Necesaria desde que el estado puede venir de la
 // URL: antes el estado inicial siempre coincidia con el HTML servido.
 function sincronizarControles() {
-  const { anio, mes } = anioMesDe(state.fecha);
   document.getElementById("filtro-empresa").value = state.empresa;
   document.getElementById("filtro-sucursal").value = state.sucursal;
-  document.getElementById("filtro-mes").value = `${anio}-${String(mes).padStart(2, "0")}`;
-  document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
   document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => {
     b.classList.toggle("toggle-activo", b.dataset.ventana === state.ventana);
   });
+  sincronizarControlAncla();
+}
+
+// Que control de ancla corresponde a cada ventana. Trimestre reusa el input de mes: el mes
+// elegido determina el trimestre, sin sumar un widget nuevo que el usuario tenga que aprender.
+const CONTROL_ANCLA = {
+  dia: "filtro-fecha", semana: "filtro-fecha", quincena: "filtro-fecha",
+  mes: "filtro-mes", trimestre: "filtro-mes", anio: "filtro-anio",
+};
+
+function sincronizarControlAncla() {
+  const { anio, mes } = anioMesDe(state.fecha);
+  const activo = CONTROL_ANCLA[state.ventana];
+  for (const id of ["filtro-fecha", "filtro-mes", "filtro-anio"]) {
+    document.getElementById(id).hidden = id !== activo;
+  }
+  document.getElementById("filtro-fecha").value = state.fecha;
+  document.getElementById("filtro-mes").value = `${anio}-${String(mes).padStart(2, "0")}`;
+  document.getElementById("filtro-anio").value = String(anio);
+  document.getElementById("periodo-etiqueta").textContent = etiquetaPeriodo(state.ventana, state.fecha);
 }
 
 async function login(password) {
@@ -318,12 +335,35 @@ function wireFiltros() {
     if (!btn) return;
     state.ventana = btn.dataset.ventana;
     document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => b.classList.toggle("toggle-activo", b === btn));
-    document.getElementById("filtro-mes").hidden = state.ventana !== "mes";
+    sincronizarControlAncla();
+    rerender();
+  });
+
+  document.querySelector(".periodo-control").addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-periodo-nav]");
+    if (!nav) return;
+    state.fecha = desplazarAncla(state.fecha, state.ventana, Number(nav.dataset.periodoNav));
+    sincronizarControlAncla();
+    rerender();
+  });
+
+  document.getElementById("filtro-fecha").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    state.fecha = e.target.value;
+    sincronizarControlAncla();
+    rerender();
+  });
+  document.getElementById("filtro-anio").addEventListener("change", (e) => {
+    const anio = Number(e.target.value);
+    if (!Number.isInteger(anio) || anio < 2020 || anio > 2099) return;
+    state.fecha = `${anio}-01-01`;
+    sincronizarControlAncla();
     rerender();
   });
   document.getElementById("filtro-mes").addEventListener("change", (e) => {
     if (!e.target.value) return;
     state.fecha = `${e.target.value}-01`; // el ancla siempre es un dia concreto
+    sincronizarControlAncla();
     rerender();
   });
   for (const btn of document.querySelectorAll("#tabs button")) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose, renderHistorico, renderEvolucion } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -258,4 +258,18 @@ test("renderEvolucion: una instancia sin ninguna resuelta en el anio muestra cel
   const container = {};
   renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
   assert.match(container.innerHTML, /celda-sindatos">—</);
+});
+
+test("etiquetaPeriodo: describe el periodo activo en texto legible por ventana", () => {
+  assert.equal(etiquetaPeriodo("dia", "2026-08-20"), "20 de agosto 2026");
+  assert.equal(etiquetaPeriodo("semana", "2026-08-20"), "Semana del 17 al 23 de agosto 2026");
+  assert.equal(etiquetaPeriodo("quincena", "2026-08-20"), "2da Quincena de agosto 2026");
+  assert.equal(etiquetaPeriodo("quincena", "2026-08-05"), "1ra Quincena de agosto 2026");
+  assert.equal(etiquetaPeriodo("mes", "2026-08-20"), "Agosto 2026");
+  assert.equal(etiquetaPeriodo("trimestre", "2026-08-20"), "3er Trimestre 2026");
+  assert.equal(etiquetaPeriodo("anio", "2026-08-20"), "Año 2026");
+});
+
+test("etiquetaPeriodo: una semana a caballo de dos meses nombra los dos", () => {
+  assert.equal(etiquetaPeriodo("semana", "2026-09-01"), "Semana del 31 de agosto al 6 de septiembre 2026");
 });

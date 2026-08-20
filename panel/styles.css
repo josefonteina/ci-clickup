@@ -484,3 +484,19 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+.periodo-control { display: inline-flex; align-items: center; gap: 4px; }
+.periodo-nav {
+  min-width: 32px; min-height: 32px; border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg-card); color: var(--color-texto); cursor: pointer; line-height: 1;
+  transition: background-color var(--dur-rapida) var(--ease-entra);
+}
+.periodo-nav:hover { background: var(--color-acento-hover); color: var(--color-acento-texto); }
+.periodo-centro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 210px; }
+.periodo-etiqueta { font-size: 0.8rem; font-weight: 600; color: var(--color-acento-texto); white-space: nowrap; }
+.periodo-centro input {
+  padding: 4px 8px; border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg-card); color: var(--color-texto); font-size: 0.85rem;
+}
+.periodo-centro input[hidden] { display: none; }
+#filtro-anio { width: 90px; }
