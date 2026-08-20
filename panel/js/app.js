@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce } from "./charts.js";
@@ -315,6 +315,9 @@ function renderizarTab(tab) {
 function rerender() {
   marcarTodoSucio();
   renderizarTab(state.tab);
+  document.getElementById("chips-globales").innerHTML = chipsGlobalesHTML({
+    empresa: state.empresa, sucursal: state.sucursal,
+  });
   sincronizarUrl();
   posicionarIndicadorTab();
 }
@@ -394,6 +397,22 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
+  document.getElementById("chips-globales").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-limpiar-global]");
+    if (!btn) return;
+    if (btn.dataset.limpiarGlobal === "empresa") {
+      state.empresa = "todas";
+      // la sucursal/sector perforados en Evolucion pertenecian a la empresa anterior
+      state.evolucionSucursal = null;
+      state.evolucionSector = null;
+      poblarSucursales(state.snapshot.instances, "todas");
+    }
+    // Quitar la empresa tambien invalida su sucursal; quitar la sucursal la limpia igual.
+    state.sucursal = "todas";
+    sincronizarControles();
+    rerender();
+  });
+
   document.getElementById("btn-descargar-csv").addEventListener("click", descargarReporteCsv);
   const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda" };
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };

@@ -10,6 +10,20 @@ const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none
 
 const ETIQUETAS_ESTADO_BAJA = { vencida: "Vencida", en_plazo: "En plazo", cumplida: "Cumplida" };
 
+// Chips de los filtros GLOBALES (empresa y sucursal), que afectan a todas las pestañas. Los
+// chips que ya existian son por pestaña (Desglose y Anomalias): estos viven en el header para
+// que un filtro global nunca quede activo sin que se vea de un vistazo.
+export function chipsGlobalesHTML({ empresa, sucursal }) {
+  const chips = [];
+  if (empresa && empresa !== "todas") {
+    chips.push(`<div class="chip-filtro-activo">Empresa: ${escapeHtml(empresa)} <button data-limpiar-global="empresa" aria-label="Quitar filtro de empresa">${ICONO_CERRAR}</button></div>`);
+  }
+  if (sucursal && sucursal !== "todas") {
+    chips.push(`<div class="chip-filtro-activo">Sucursal: ${escapeHtml(sucursal)} <button data-limpiar-global="sucursal" aria-label="Quitar filtro de sucursal">${ICONO_CERRAR}</button></div>`);
+  }
+  return chips.join("");
+}
+
 const NOMBRES_MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const ORDINAL_TRIMESTRE = ["1er", "2do", "3er", "4to"];
 

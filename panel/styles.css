@@ -661,3 +661,13 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   font-size: var(--txt-sm);
 }
 .btn-tema:hover { border-color: var(--color-acento-hover); }
+
+#chips-globales { margin-top: 8px; }
+#chips-globales:empty { display: none; }
+#chips-globales .chip-filtro-activo {
+  margin-bottom: 0;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: transparent;
+  color: var(--color-acento-texto);
+}
+#chips-globales .chip-filtro-activo button { color: var(--color-acento-texto); }

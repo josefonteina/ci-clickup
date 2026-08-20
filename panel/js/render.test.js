@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -301,4 +301,28 @@ test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
   assert.match(container.innerHTML, /chip-filtro-activo/);
   assert.match(container.innerHTML, /<td>5<\/td>/, "la anomalia de la sucursal A debe estar");
   assert.doesNotMatch(container.innerHTML, /<td>6<\/td>/, "la de la sucursal B no");
+});
+
+test("chipsGlobalesHTML: muestra un chip por filtro global activo, con boton de quitar", () => {
+  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursal: "CDE" });
+  assert.match(html, /Empresa: NEOMARKET SA/);
+  assert.match(html, /Sucursal: CDE/);
+  assert.match(html, /data-limpiar-global="empresa"/);
+  assert.match(html, /data-limpiar-global="sucursal"/);
+});
+
+test("chipsGlobalesHTML: sin filtros activos no dibuja ningun chip", () => {
+  assert.equal(chipsGlobalesHTML({ empresa: "todas", sucursal: "todas" }), "");
+});
+
+test("chipsGlobalesHTML: solo empresa activa dibuja un solo chip", () => {
+  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursal: "todas" });
+  assert.match(html, /Empresa: NEOMARKET SA/);
+  assert.doesNotMatch(html, /Sucursal:/);
+});
+
+test("chipsGlobalesHTML: escapa el nombre de empresa", () => {
+  const html = chipsGlobalesHTML({ empresa: "<b>X</b>", sucursal: "todas" });
+  assert.match(html, /&lt;b&gt;/);
+  assert.doesNotMatch(html, /<b>X<\/b>/);
 });
