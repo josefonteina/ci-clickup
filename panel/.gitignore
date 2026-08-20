@@ -1,2 +1,5 @@
 .vercel
 .env*
+
+# Fixture derivado del generador (1.5 MB): se regenera con `npm run fixture`
+fixtures/snapshot-demo.json

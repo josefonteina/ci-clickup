@@ -1,0 +1,118 @@
+// panel/fixtures/generar-demo.mjs
+// Genera fixtures/snapshot-demo.json -- datos sinteticos para QA visual local.
+// Determinista a proposito (sin Math.random) para que dos corridas den el mismo archivo
+// y un cambio visual en el panel no se confunda con un cambio de datos.
+import { writeFileSync } from "node:fs";
+
+const EMPRESAS = ["NEOMARKET SA", "APOLO IMPORT SA", "DUCHEFF SA", "TRENTINO SA"];
+const SUCURSALES = {
+  "NEOMARKET SA": ["BOX MATRIZ", "LJ MATRIZ", "BOX AHO AHO", "CD LUQUE"],
+  "APOLO IMPORT SA": ["MATRIZ", "CDE", "VE"],
+  "DUCHEFF SA": ["MATRIZ", "CDE"],
+  "TRENTINO SA": ["MATRIZ"],
+};
+const SECTORES = ["SALA VENTA", "DEPOSITO", "CAJA"];
+const AREAS = ["INVENTARIO", "TESORERIA", "COMPRAS", "RRHH"];
+const FRECUENCIAS = ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual", "S/necesidad"];
+const RESPONSABLES = ["José Fonteina", "María Acosta", "Luis Benítez", "Ana Villalba"];
+// Criterio con caracteres que rompen HTML si no se escapan -- guard contra regresiones de escapeHtml
+const CRITERIOS = ["Faltante de stock", "Diferencia de arqueo", 'Comprobante <sin> firma & "sello"', "Sin anomalías"];
+
+const ANIO = 2026;
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T00:00:00.000Z`;
+const ultimoDia = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+// Periodos por frecuencia: [start, due, etiqueta] por cada ocurrencia del mes.
+function periodosDe(frecuencia, mes) {
+  const fin = ultimoDia(ANIO, mes);
+  const mm = String(mes).padStart(2, "0");
+  switch (frecuencia) {
+    case "Diario":
+      return [5, 12, 19, 26].map((d) => [iso(ANIO, mes, d), iso(ANIO, mes, d), `${ANIO}-${mm}-${String(d).padStart(2, "0")}`]);
+    case "Semanal":
+      return [
+        [iso(ANIO, mes, 1), iso(ANIO, mes, 7), `Semana ${mes * 4} ${ANIO}`],
+        [iso(ANIO, mes, 15), iso(ANIO, mes, 21), `Semana ${mes * 4 + 2} ${ANIO}`],
+      ];
+    case "Quincenal":
+      return [
+        [iso(ANIO, mes, 1), iso(ANIO, mes, 15), `1ra Quincena mes ${mes} ${ANIO}`],
+        [iso(ANIO, mes, 16), iso(ANIO, mes, fin), `2da Quincena mes ${mes} ${ANIO}`],
+      ];
+    case "Mensual":
+      return [[iso(ANIO, mes, 1), iso(ANIO, mes, fin), `Mes ${mes} ${ANIO}`]];
+    case "Trimestral":
+      return mes % 3 === 0 ? [[iso(ANIO, mes - 2, 1), iso(ANIO, mes, fin), `${mes / 3}er Trimestre ${ANIO}`]] : [];
+    case "Cuatrimestral":
+      return mes % 4 === 0 ? [[iso(ANIO, mes - 3, 1), iso(ANIO, mes, fin), `${mes / 4}do Cuatrimestre ${ANIO}`]] : [];
+    case "Semestral":
+      return mes % 6 === 0 ? [[iso(ANIO, mes - 5, 1), iso(ANIO, mes, fin), `H${mes / 6} ${ANIO}`]] : [];
+    case "Anual":
+      return mes === 12 ? [[iso(ANIO, 1, 1), iso(ANIO, 12, 31), `Año ${ANIO}`]] : [];
+    case "S/necesidad":
+      return mes === 8 ? [[iso(ANIO, mes, 10), null, `${ANIO}-08-10`]] : [];
+    default:
+      return [];
+  }
+}
+
+const instances = [];
+let n = 0;
+for (const empresa of EMPRESAS) {
+  for (const sucursal of SUCURSALES[empresa]) {
+    // 10 definiciones de tarea por sucursal: da ~2000 instancias en el anio, el orden de
+    // magnitud del snapshot real, para que el QA de performance sea representativo.
+    for (let i = 0; i < 10; i++) {
+      const cod = 50 + i * 7;
+      // Indexada por `i` y no por el contador global `n`: con 10 tareas por sucursal esto
+      // garantiza que las 9 frecuencias aparezcan en el fixture. Con `n` (que crece con cada
+      // instancia) la seleccion quedaba sesgada y solo salian 6 de las 9.
+      const frecuencia = FRECUENCIAS[i % FRECUENCIAS.length];
+      const area = AREAS[(n + i) % AREAS.length];
+      const sector = SECTORES[i % SECTORES.length];
+      const responsable = RESPONSABLES[(n + i) % RESPONSABLES.length];
+      for (let mes = 1; mes <= 12; mes++) {
+        for (const [start, due, periodo] of periodosDe(frecuencia, mes)) {
+          n++;
+          // Destinos ciclicos: cerrada a tiempo, cerrada tarde, NO EJECUTADO, abierta.
+          const destino = n % 7;
+          const cerradaATiempo = destino < 4;
+          const cerradaTarde = destino === 4;
+          const noEjecutado = destino === 5;
+          const conAnomalia = n % 5 === 0;
+          const criterio = CRITERIOS[n % CRITERIOS.length];
+          instances.push({
+            empresa, sucursal, sector_lista: sector,
+            cod, nombre: `Control ${area.toLowerCase()} ${cod}`,
+            tipo: "PREVENTIVO", area, frecuencia, periodo,
+            start_date: start, due_date: due,
+            status_type: cerradaATiempo || cerradaTarde ? "closed" : noEjecutado ? "done" : "open",
+            status: cerradaATiempo || cerradaTarde ? "ejecutado" : noEjecutado ? "no ejecutado" : "pendiente",
+            date_closed: cerradaATiempo ? start : cerradaTarde && due ? iso(ANIO, Math.min(12, mes + 1), 3) : null,
+            date_updated: start,
+            resultado: conAnomalia ? "CON ANOMALÍAS" : "SIN ANOMALÍAS",
+            comentario: conAnomalia ? `Se detectó una diferencia relevante en el control ${cod} y se informó al encargado del sector.` : "",
+            responsable,
+            criterios: [
+              { criterio, evidencia: conAnomalia ? 27.52 : null, resuelto: conAnomalia },
+              { criterio: "Sin anomalías", evidencia: null, resuelto: !conAnomalia },
+            ],
+          });
+        }
+      }
+    }
+  }
+}
+
+const historico = instances
+  .filter((i) => i.status === "no ejecutado")
+  .slice(0, 40)
+  .map((i) => ({
+    empresa: i.empresa, sucursal: i.sucursal, sector_lista: i.sector_lista,
+    cod: i.cod, nombre: i.nombre, periodo: i.periodo,
+    due_date: i.due_date, archivado_en: iso(ANIO, 8, 5),
+  }));
+
+const snapshot = { generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(), instances, historico };
+writeFileSync(new URL("./snapshot-demo.json", import.meta.url), JSON.stringify(snapshot));
+console.log(`snapshot-demo.json: ${instances.length} instancias, ${historico.length} en historico`);

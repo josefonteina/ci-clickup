@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test js/**/*.test.js"
+    "test": "node --test js/**/*.test.js",
+    "fixture": "node fixtures/generar-demo.mjs",
+    "dev": "node dev-server.mjs"
   }
 }
