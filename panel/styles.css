@@ -22,6 +22,31 @@
   --radio-card: 10px;
   --espaciado: 8px;
 
+  /* Escala tipografica: consolida los 9 tamaños sueltos que habia repartidos por el archivo.
+     Algunos valores se corren hasta 0,075rem al entrar en la escala -- es una normalizacion
+     tipografica deliberada, no un accidente. */
+  --txt-xs: 0.75rem;
+  --txt-sm: 0.875rem;
+  --txt-base: 1rem;
+  --txt-lg: 1.125rem;
+  --txt-xl: 1.375rem;
+  --txt-2xl: 1.75rem;
+  --txt-3xl: 2.25rem;
+
+  /* Escala de espaciado derivada de --espaciado (8px). Disponible para el codigo nuevo; el
+     espaciado existente no se reescribio en masa a proposito (ver commit). */
+  --sp-1: calc(var(--espaciado) * 0.5);  /*  4px */
+  --sp-2: var(--espaciado);              /*  8px */
+  --sp-3: calc(var(--espaciado) * 1.5);  /* 12px */
+  --sp-4: calc(var(--espaciado) * 2);    /* 16px */
+  --sp-5: calc(var(--espaciado) * 3);    /* 24px */
+  --sp-6: calc(var(--espaciado) * 4);    /* 32px */
+  --sp-8: calc(var(--espaciado) * 6);    /* 48px */
+
+  /* Ancho maximo del contenido: mas alla de esto las filas de tabla se estiran tanto que se
+     vuelve dificil seguir una fila con el ojo de la primera a la ultima columna. */
+  --ancho-contenido: 1600px;
+
   --dur-rapida: 150ms;
   --dur-media: 250ms;
   --ease-entra: cubic-bezier(0, 0, 0.2, 1);
@@ -62,7 +87,7 @@ body {
   color: var(--color-texto);
 }
 
-button, input, select { font-family: inherit; font-size: 1rem; }
+button, input, select { font-family: inherit; font-size: var(--txt-base); }
 
 :focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
 
@@ -103,7 +128,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 #login-screen { display: flex; align-items: center; justify-content: center; height: 100vh; padding: var(--espaciado); }
 #login-screen[hidden] { display: none; }
 .login-card { width: 100%; max-width: 320px; }
-.login-card h1 { margin: 0 0 16px; font-size: 1.3rem; letter-spacing: 0.02em; }
+.login-card h1 { margin: 0 0 16px; font-size: var(--txt-xl); letter-spacing: 0.02em; }
 #login-form { display: flex; flex-direction: column; gap: 12px; }
 #login-form input { padding: 8px 10px; border: 1px solid var(--color-borde); border-radius: 6px; background: var(--color-bg); color: var(--color-texto); }
 #login-submit { padding: 8px 10px; border: none; border-radius: 6px; background: var(--color-acento); color: var(--color-acento-texto); cursor: pointer; }
@@ -117,7 +142,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
   transition: box-shadow var(--dur-media) var(--ease-entra);
 }
 #app-header.con-sombra { box-shadow: var(--sombra-flotante); }
-#app-header h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: 0.02em; }
+#app-header h1 { margin: 0; font-size: var(--txt-base); font-weight: 700; letter-spacing: 0.02em; }
 
 #filtros-mobile { color: var(--color-acento-texto); }
 #filtros-mobile summary {
@@ -171,7 +196,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 }
 #tabs button {
   padding: 10px 16px; border: none; background: none; color: var(--color-texto-secundario);
-  cursor: pointer; font-size: 1rem; font-weight: 500;
+  cursor: pointer; font-size: var(--txt-base); font-weight: 500;
   transition: color var(--dur-rapida) var(--ease-entra);
 }
 #tabs button.tab-active { color: var(--color-acento); font-weight: 600; }
@@ -202,8 +227,8 @@ main { padding: 16px; }
 
 .kpi-hero { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; }
 .donut { width: 120px; height: 120px; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12)); }
-.donut-texto { font-size: 1.1rem; font-weight: 700; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
-.kpi-detalle { font-size: 1.1rem; margin: 0; }
+.donut-texto { font-size: var(--txt-lg); font-weight: 700; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
+.kpi-detalle { font-size: var(--txt-lg); margin: 0; }
 
 .chips { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
 .chip {
@@ -214,22 +239,22 @@ main { padding: 16px; }
 }
 .chip:hover { box-shadow: var(--sombra-hover); border-color: var(--color-acento-hover); }
 .chip:active { transform: scale(0.97); }
-.chip-valor { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.chip-etiqueta { font-size: 0.8rem; color: var(--color-texto-secundario); }
+.chip-valor { font-size: var(--txt-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.chip-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 
 .kanban { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .kanban-columna h3 { margin: 0 0 8px; }
 .kanban-tarjeta { margin-bottom: 8px; }
 .kanban-cod { margin: 0; font-weight: 600; }
 .kanban-nombre { margin: 2px 0; color: var(--color-texto-secundario); }
-.kanban-fecha { margin: 0; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.kanban-fecha { margin: 0; font-size: var(--txt-sm); color: var(--color-texto-secundario); }
 .kanban-tarjeta-header { display: flex; gap: 8px; cursor: pointer; border-radius: 6px; padding: 4px; margin: -4px; }
 .kanban-tarjeta-header:hover { background: var(--color-bg); }
 .kanban-detalle {
   margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-borde);
   display: flex; flex-direction: column; gap: 4px;
 }
-.kanban-sucursal-item { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
+.kanban-sucursal-item { display: flex; justify-content: space-between; gap: 8px; font-size: var(--txt-sm); }
 
 @media (max-width: 640px) {
   .kanban { grid-template-columns: 1fr; }
@@ -241,7 +266,7 @@ main { padding: 16px; }
 .barra-clickeable { cursor: pointer; border-radius: 6px; padding: 4px; }
 .barra-clickeable:hover { background: var(--color-bg); }
 .barra-activa { outline: 2px solid var(--color-acento); border-radius: 6px; }
-.barra-label { font-size: 0.9rem; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-label { font-size: var(--txt-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .barra-track { background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
 .barra-relleno {
   height: 100%; border-radius: 4px; transition: width var(--dur-media) var(--ease-entra);
@@ -249,13 +274,13 @@ main { padding: 16px; }
   animation-delay: calc(var(--i, 0) * 30ms);
 }
 @keyframes barra-entrar { from { width: 0 !important; } }
-.barra-valor { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.barra-valor { font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 [data-tooltip] { position: relative; }
 [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after {
   content: attr(data-tooltip);
   position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%) translateY(-6px);
-  background: var(--color-texto); color: var(--color-bg-card); font-size: 0.8rem; font-weight: 500;
+  background: var(--color-texto); color: var(--color-bg-card); font-size: var(--txt-xs); font-weight: 500;
   padding: 4px 8px; border-radius: 6px; white-space: nowrap; z-index: 20;
   box-shadow: var(--sombra-flotante); pointer-events: none;
 }
@@ -281,7 +306,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .fila-codigo { cursor: pointer; }
 .fila-codigo:hover { background: var(--color-bg); }
 .celda-expandir { width: 24px; text-align: center; color: var(--color-texto-secundario); }
-.fila-detalle-sucursal { background: var(--color-bg); color: var(--color-texto-secundario); font-size: 0.9rem; }
+.fila-detalle-sucursal { background: var(--color-bg); color: var(--color-texto-secundario); font-size: var(--txt-sm); }
 .fila-detalle-sucursal { cursor: pointer; }
 .fila-detalle-sucursal:hover { background: var(--color-bg-card); }
 .fila-periodos td { background: var(--color-bg); padding: 6px 10px; }
@@ -289,7 +314,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .fila-expandible { display: grid; grid-template-rows: 1fr; animation: fila-expandir var(--dur-media) var(--ease-entra); }
 .fila-expandible-inner { overflow: hidden; min-height: 0; }
 @keyframes fila-expandir { from { grid-template-rows: 0fr; } }
-.periodo-item { font-size: 0.85rem; }
+.periodo-item { font-size: var(--txt-sm); }
 
 .comentario-celda {
   max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
@@ -311,15 +336,15 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   #filtros-controles { flex-direction: column; align-items: stretch; }
   #filtros-controles select, #filtros-controles .toggle, #filtros-controles input { width: 100%; }
   .barra-fila { grid-template-columns: 90px 1fr 50px; }
-  .barra-label { font-size: 0.8rem; }
+  .barra-label { font-size: var(--txt-xs); }
   .rankings { grid-template-columns: 1fr; }
 }
 
-.leyenda-clasificacion { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 16px; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.leyenda-clasificacion { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 16px; font-size: var(--txt-sm); color: var(--color-texto-secundario); }
 .leyenda-item { display: inline-flex; align-items: center; }
 .punto-estado.punto-sin_datos { background: var(--color-sin-datos); }
 
-.evolucion-alcance { color: var(--color-texto-secundario); font-size: 0.85rem; margin: 0 0 12px; }
+.evolucion-alcance { color: var(--color-texto-secundario); font-size: var(--txt-sm); margin: 0 0 12px; }
 
 .tabla-matriz th, .tabla-matriz td { text-align: center; font-variant-numeric: tabular-nums; }
 .tabla-matriz .celda-entidad {
@@ -407,7 +432,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   border: none;
   color: var(--color-texto-secundario);
   cursor: pointer;
-  font-size: 1rem;
+  font-size: var(--txt-base);
   min-width: 44px;
   min-height: 44px;
   display: flex;
@@ -428,7 +453,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   max-width: 85%;
   padding: 8px 12px;
   border-radius: 10px;
-  font-size: 0.9rem;
+  font-size: var(--txt-sm);
   line-height: 1.4;
 }
 .chat-mensaje--usuario {
@@ -471,7 +496,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .chat-mensaje--tarjeta { padding: 8px 12px; }
 .chat-tarjeta-resumen { display: flex; flex-direction: column; gap: 6px; }
 .chat-tarjeta-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.chat-tarjeta-etiqueta { font-weight: 600; font-size: 0.85rem; color: var(--color-texto); }
+.chat-tarjeta-etiqueta { font-weight: 600; font-size: var(--txt-sm); color: var(--color-texto); }
 .chat-chip-estado {
   display: inline-flex;
   align-items: center;
@@ -480,7 +505,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   border-radius: 999px;
   background: var(--color-bg);
   border: 1px solid var(--color-borde);
-  font-size: 0.8rem;
+  font-size: var(--txt-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -493,15 +518,15 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .periodo-nav:hover { background: var(--color-acento-hover); color: var(--color-acento-texto); }
 .periodo-centro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 210px; }
-.periodo-etiqueta { font-size: 0.8rem; font-weight: 600; color: var(--color-acento-texto); white-space: nowrap; }
+.periodo-etiqueta { font-size: var(--txt-xs); font-weight: 600; color: var(--color-acento-texto); white-space: nowrap; }
 .periodo-centro input {
   padding: 4px 8px; border: 1px solid var(--color-borde); border-radius: 6px;
-  background: var(--color-bg-card); color: var(--color-texto); font-size: 0.85rem;
+  background: var(--color-bg-card); color: var(--color-texto); font-size: var(--txt-sm);
 }
 .periodo-centro input[hidden] { display: none; }
 #filtro-anio { width: 90px; }
 
-.delta { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .delta-sube { color: var(--color-alto); }
 .delta-baja { color: var(--color-bajo); }
 .delta-estable { color: var(--color-texto-secundario); }
@@ -516,7 +541,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .apilada-cumplida_tarde { background: var(--color-medio); }
 .apilada-en_plazo { background: var(--color-acento-hover); }
 .apilada-vencida_abierta { background: var(--color-bajo); }
-.apilada-leyenda { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: 0.85rem; color: var(--color-texto-secundario); }
+.apilada-leyenda { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: var(--txt-sm); color: var(--color-texto-secundario); }
 .apilada-leyenda-item { display: inline-flex; align-items: center; gap: 4px; }
 .punto-estado.punto-cumplida_a_tiempo { background: var(--color-alto); }
 .punto-estado.punto-cumplida_tarde { background: var(--color-medio); }
@@ -531,14 +556,14 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .ejec-hero-texto { display: flex; flex-direction: column; gap: 6px; }
 .ejec-hero-tendencia { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .ejec-hero-tendencia .sparkline { width: 200px; height: 48px; }
-.ejec-hero-tendencia-pie { font-size: 0.8rem; color: var(--color-texto-secundario); }
+.ejec-hero-tendencia-pie { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .ejec-hero .donut { width: 150px; height: 150px; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
 .tile { display: flex; flex-direction: column; gap: 2px; }
-.tile-valor { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tile-etiqueta { font-size: 0.9rem; font-weight: 600; }
-.tile-detalle { font-size: 0.75rem; color: var(--color-texto-secundario); }
+.tile-valor { font-size: var(--txt-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile-etiqueta { font-size: var(--txt-sm); font-weight: 600; }
+.tile-detalle { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .tile-bajo .tile-valor { color: var(--color-bajo); }
 .tile-medio .tile-valor { color: var(--color-medio); }
 .tile-destaque .tile-valor { color: var(--color-destaque); }
@@ -546,7 +571,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .tile-clickeable:hover { box-shadow: var(--sombra-hover); transform: translateY(-2px); }
 .tile-clickeable:active { transform: scale(0.98); }
 
-.ejec-nota { font-size: 0.8rem; color: var(--color-texto-secundario); margin: 0 0 8px; }
+.ejec-nota { font-size: var(--txt-xs); color: var(--color-texto-secundario); margin: 0 0 8px; }
 .ejec-fila-empresa { display: flex; align-items: center; gap: 12px; }
 .ejec-fila-empresa .barra-fila { flex: 1; }
 .fila-atencion { cursor: pointer; }
@@ -558,3 +583,24 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .ejec-hero { flex-direction: column; align-items: stretch; }
   .ejec-hero-tendencia { align-items: flex-start; }
 }
+
+/* Contenedor de ancho maximo. Sin esto, en un monitor ancho las filas de tabla se estiran de
+   borde a borde y se vuelve dificil seguir una fila con el ojo hasta la ultima columna. */
+.contenedor { width: 100%; max-width: var(--ancho-contenido); margin: 0 auto; }
+
+/* El flex y el padding horizontal de #tabs pasan a .tabs-lista, que ahora es el offsetParent de
+   #tabs-indicador (posicionado en absoluto) -- por eso necesita position: relative. Si el
+   indicador aparece pegado al borde izquierdo de la pantalla en vez de bajo la pestaña activa,
+   es que este relative se perdio. */
+#tabs { display: block; padding: 0; }
+.tabs-lista { position: relative; display: flex; gap: 4px; padding: 0 16px; }
+
+#app-header { display: block; padding: 10px 0; }
+.header-interno {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; padding: 0 16px;
+}
+
+/* El KPI de la vista Ejecutiva es el numero que gerencia mira primero: mas grande que el del
+   Resumen, que convive con mas elementos. */
+.ejec-hero .donut-texto { font-size: var(--txt-xl); }

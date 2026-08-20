@@ -23,6 +23,7 @@
 
   <div id="dashboard" hidden>
     <header id="app-header">
+      <div class="contenedor header-interno">
       <h1>PANEL DE CONTROL - Control Interno</h1>
       <details id="filtros-mobile">
         <summary>Filtros</summary>
@@ -59,19 +60,23 @@
           <span id="ultima-actualizacion" aria-live="polite"></span>
         </div>
       </details>
+      </div>
     </header>
 
     <nav id="tabs">
-      <button data-tab="ejecutivo" class="tab-active">Ejecutivo</button>
-      <button data-tab="resumen">Resumen</button>
-      <button data-tab="desglose">Desglose</button>
-      <button data-tab="evolucion">Evolución</button>
-      <button data-tab="anomalias">Anomalías</button>
-      <button data-tab="historico">Histórico</button>
-      <span id="tabs-indicador" aria-hidden="true"></span>
+      <div class="contenedor tabs-lista">
+        <button data-tab="ejecutivo" class="tab-active">Ejecutivo</button>
+        <button data-tab="resumen">Resumen</button>
+        <button data-tab="desglose">Desglose</button>
+        <button data-tab="evolucion">Evolución</button>
+        <button data-tab="anomalias">Anomalías</button>
+        <button data-tab="historico">Histórico</button>
+        <span id="tabs-indicador" aria-hidden="true"></span>
+      </div>
     </nav>
 
     <main>
+      <div class="contenedor">
       <div id="main-skeleton" class="skeleton" hidden>
         <div class="skeleton-bloque"></div>
         <div class="skeleton-bloque"></div>
@@ -84,6 +89,7 @@
         <section id="tab-evolucion" class="tab-panel" hidden></section>
         <section id="tab-anomalias" class="tab-panel" hidden></section>
         <section id="tab-historico" class="tab-panel" hidden></section>
+      </div>
       </div>
     </main>
 
