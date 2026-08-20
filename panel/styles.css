@@ -276,13 +276,20 @@ main { padding: 16px; }
 @keyframes barra-entrar { from { width: 0 !important; } }
 .barra-valor { font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* El tooltip dispara en hover, en foco de teclado y con .tooltip-visible (que agrega el
+   handler de pointerdown para touch, donde no existe hover). white-space normal + max-width:
+   antes era nowrap y un texto largo se cortaba fuera de la pantalla. */
 [data-tooltip] { position: relative; }
-[data-tooltip]:hover::after, [data-tooltip]:focus-visible::after {
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after,
+[data-tooltip].tooltip-visible::after {
   content: attr(data-tooltip);
   position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%) translateY(-6px);
-  background: var(--color-texto); color: var(--color-bg-card); font-size: var(--txt-xs); font-weight: 500;
-  padding: 4px 8px; border-radius: 6px; white-space: nowrap; z-index: 20;
-  box-shadow: var(--sombra-flotante); pointer-events: none;
+  background: var(--color-texto); color: var(--color-bg-card);
+  font-size: var(--txt-xs); font-weight: 500; line-height: 1.35;
+  padding: 4px 8px; border-radius: 6px;
+  width: max-content; max-width: 260px; white-space: normal; text-align: center;
+  z-index: 20; box-shadow: var(--sombra-flotante); pointer-events: none;
 }
 
 .chip-filtro-activo {
@@ -671,3 +678,45 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   color: var(--color-acento-texto);
 }
 #chips-globales .chip-filtro-activo button { color: var(--color-acento-texto); }
+
+#print-encabezado { display: none; }
+
+@media print {
+  /* Chrome de la app: nada de esto sirve en papel. */
+  #app-header, #tabs, .chat-burbuja, .chat-panel, .btn-descarga, .btn-tema,
+  #paleta-overlay, #ayuda-overlay, #toast, .periodo-control, .toggle {
+    display: none !important;
+  }
+
+  #print-encabezado {
+    display: block; font-size: 12pt; font-weight: 700;
+    margin-bottom: 12pt; padding-bottom: 6pt; border-bottom: 1pt solid #000;
+  }
+
+  /* Fuerza la paleta clara: imprimir el tema oscuro gasta toner y queda ilegible. */
+  :root, :root[data-theme="oscuro"], :root[data-theme="claro"] {
+    --color-bg: #ffffff; --color-bg-card: #ffffff; --color-texto: #000000;
+    --color-texto-secundario: #333333; --color-borde: #999999;
+    --sombra-reposo: none; --sombra-hover: none; --sombra-flotante: none;
+  }
+  body { background: #fff; color: #000; }
+
+  /* Las tablas se imprimen completas: el scroll interno las recortaria a una pantalla. */
+  .tabla-scroll { max-height: none !important; overflow: visible !important; }
+  table { page-break-inside: auto; }
+  tr { page-break-inside: avoid; page-break-after: auto; }
+  thead { display: table-header-group; }
+
+  /* Se imprime SOLO la pestaña visible: las demas estan hidden y deben seguir asi. */
+  .tab-panel[hidden] { display: none !important; }
+  main { padding: 0; }
+  .contenedor { max-width: none; }
+  .card { border: 1pt solid #999; box-shadow: none; break-inside: avoid; }
+
+  /* En pantalla el % del heatmap se distingue por color de fondo; en papel eso desaparece, asi
+     que la celda pasa a borde negro con el numero legible (el numero ya estaba, el color era
+     refuerzo y no el unico canal). */
+  .celda-valor { border: 1pt solid #000; color: #000 !important; background: none !important; }
+  .apilada-tramo { border-right: 1pt solid #000; }
+  @page { margin: 12mm; }
+}

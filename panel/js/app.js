@@ -318,6 +318,13 @@ function rerender() {
   document.getElementById("chips-globales").innerHTML = chipsGlobalesHTML({
     empresa: state.empresa, sucursal: state.sucursal,
   });
+  // Solo visible al imprimir (ver @media print): sin esto la hoja impresa no dice de que
+  // empresa ni de que periodo son los numeros, y una copia sin contexto no sirve como
+  // respaldo de auditoria.
+  document.getElementById("print-encabezado").textContent =
+    `PANEL DE CONTROL — ${state.empresa === "todas" ? "Todas las empresas" : state.empresa}`
+    + ` · ${state.sucursal === "todas" ? "Todas las sucursales" : state.sucursal}`
+    + ` · ${etiquetaPeriodo(state.ventana, state.fecha)}`;
   sincronizarUrl();
   posicionarIndicadorTab();
 }
@@ -397,6 +404,17 @@ function wireFiltros() {
   for (const btn of document.querySelectorAll("#tabs button")) {
     btn.addEventListener("click", () => activarTab(btn.dataset.tab));
   }
+  // En touch no existe hover: el primer tap sobre un elemento con tooltip lo muestra y
+  // cualquier tap fuera lo cierra. Sin preventDefault, para no bloquear el click real (una
+  // barra con tooltip tambien es un filtro clickeable).
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse") return;
+    const previo = document.querySelector(".tooltip-visible");
+    if (previo) previo.classList.remove("tooltip-visible");
+    const conTooltip = e.target.closest("[data-tooltip]");
+    if (conTooltip && conTooltip !== previo) conTooltip.classList.add("tooltip-visible");
+  }, { passive: true });
+
   document.getElementById("chips-globales").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-limpiar-global]");
     if (!btn) return;
