@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .superpowers/
 reporte_ci_*.csv
+
+# Log local de renovar_diario.bat (Task Scheduler)
+renovar_diario.log
