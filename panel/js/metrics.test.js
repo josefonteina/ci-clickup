@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -851,4 +851,66 @@ test("desplazarAncla: trimestre se mueve tres meses", () => {
 test("desplazarAncla: anio se mueve al 1 de enero del anio contiguo", () => {
   assert.equal(desplazarAncla("2026-08-20", "anio", -1), "2025-01-01");
   assert.equal(desplazarAncla("2026-08-20", "anio", 1), "2027-01-01");
+});
+
+function mensualDePrueba(mes, cerrada) {
+  const ultimo = new Date(Date.UTC(2026, mes, 0)).getUTCDate();
+  const mm = String(mes).padStart(2, "0");
+  return {
+    frecuencia: "Mensual",
+    start_date: `2026-${mm}-01T00:00:00Z`,
+    due_date: `2026-${mm}-${ultimo}T00:00:00Z`,
+    status_type: cerrada ? "closed" : "open",
+    status: cerrada ? "ejecutado" : "pendiente",
+    date_closed: cerrada ? `2026-${mm}-02T00:00:00Z` : null,
+  };
+}
+
+const DESPUES = new Date("2026-09-15T00:00:00Z");
+
+test("compararConPeriodoAnterior: delta en puntos porcentuales contra el mes anterior", () => {
+  const instances = [
+    mensualDePrueba(7, true), mensualDePrueba(7, false), // julio: 50%
+    mensualDePrueba(8, true), mensualDePrueba(8, true),  // agosto: 100%
+  ];
+  const r = compararConPeriodoAnterior(instances, { ventana: "mes", fecha: "2026-08-20" }, DESPUES);
+  assert.equal(r.actual.porcentaje, 100);
+  assert.equal(r.anterior.porcentaje, 50);
+  assert.equal(r.deltaPuntos, 50);
+});
+
+test("compararConPeriodoAnterior: delta negativo cuando empeora", () => {
+  const instances = [mensualDePrueba(7, true), mensualDePrueba(8, false)];
+  const r = compararConPeriodoAnterior(instances, { ventana: "mes", fecha: "2026-08-20" }, DESPUES);
+  assert.equal(r.deltaPuntos, -100);
+});
+
+test("compararConPeriodoAnterior: sin instancias resueltas en alguno de los dos periodos, el delta es null y no cero", () => {
+  const r = compararConPeriodoAnterior([mensualDePrueba(8, true)], { ventana: "mes", fecha: "2026-08-20" }, DESPUES);
+  assert.equal(r.actual.porcentaje, 100);
+  assert.equal(r.anterior.porcentaje, null);
+  assert.equal(r.deltaPuntos, null, "un periodo sin datos no debe leerse como una caida a 0");
+});
+
+test("serieDePeriodos: devuelve `cantidad` periodos terminando en el de la fecha ancla", () => {
+  const instances = [mensualDePrueba(6, true), mensualDePrueba(7, false), mensualDePrueba(8, true)];
+  const serie = serieDePeriodos(instances, { ventana: "mes", fecha: "2026-08-20", cantidad: 3 }, DESPUES);
+  assert.equal(serie.length, 3);
+  assert.deepEqual(serie.map((p) => p.ancla), ["2026-06-01", "2026-07-01", "2026-08-01"]);
+  assert.deepEqual(serie.map((p) => p.porcentaje), [100, 0, 100]);
+});
+
+test("serieDePeriodos: un periodo sin instancias da porcentaje null (hueco en el sparkline, no un cero)", () => {
+  const serie = serieDePeriodos([mensualDePrueba(8, true)], { ventana: "mes", fecha: "2026-08-20", cantidad: 2 }, DESPUES);
+  assert.deepEqual(serie.map((p) => p.porcentaje), [null, 100]);
+});
+
+test("serieDePeriodos: la cantidad por defecto es 12", () => {
+  const serie = serieDePeriodos([mensualDePrueba(8, true)], { ventana: "mes", fecha: "2026-08-20" }, DESPUES);
+  assert.equal(serie.length, 12);
+});
+
+test("serieDePeriodos: con ventana dia la serie son dias consecutivos", () => {
+  const serie = serieDePeriodos([], { ventana: "dia", fecha: "2026-08-20", cantidad: 3 }, DESPUES);
+  assert.deepEqual(serie.map((p) => p.ancla), ["2026-08-18", "2026-08-19", "2026-08-20"]);
 });

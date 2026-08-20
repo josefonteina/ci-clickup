@@ -205,6 +205,43 @@ export function filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, 
   return filtrarInstanciasPorRango(instances, rango.desde, rango.hasta);
 }
 
+// Cumplimiento de un periodo puntual, identificado por su fecha ancla. Helper interno de las
+// dos funciones de abajo: arma las opciones que espera filtrarPorVentana desde una sola fecha.
+function cumplimientoDeAncla(instances, ventana, ancla, now) {
+  return calcularCumplimiento(
+    filtrarPorVentana(instances, { ventana, fecha: ancla, ...anioMesDe(ancla) }),
+    now,
+  );
+}
+
+// Compara el periodo de `fecha` contra el inmediatamente anterior de la misma ventana.
+//
+// deltaPuntos queda en null si CUALQUIERA de los dos periodos no tiene instancias resueltas: un
+// periodo sin datos no es una caida a 0, y mostrarlo como -100 seria mentir sobre el desempeño
+// (el caso real: los primeros meses de una empresa recien cargada).
+export function compararConPeriodoAnterior(instances, { ventana, fecha }, now = new Date()) {
+  const actual = cumplimientoDeAncla(instances, ventana, fecha, now);
+  const anterior = cumplimientoDeAncla(instances, ventana, desplazarAncla(fecha, ventana, -1), now);
+  const deltaPuntos = actual.porcentaje === null || anterior.porcentaje === null
+    ? null
+    : actual.porcentaje - anterior.porcentaje;
+  return { actual, anterior, deltaPuntos };
+}
+
+// Los ultimos `cantidad` periodos de la ventana, del mas viejo al mas nuevo (el ultimo es el de
+// `fecha`). Alimenta el sparkline del KPI: porcentaje null = hueco, no cero.
+export function serieDePeriodos(instances, { ventana, fecha, cantidad = 12 }, now = new Date()) {
+  const anclas = [];
+  // Normaliza el ancla inicial al inicio de su periodo para que toda la serie sea homogenea: sin
+  // esto el ultimo elemento traeria la fecha exacta y los anteriores el dia 1 del periodo.
+  let ancla = desplazarAncla(desplazarAncla(fecha, ventana, -1), ventana, 1);
+  for (let i = 0; i < cantidad; i++) {
+    anclas.unshift(ancla);
+    ancla = desplazarAncla(ancla, ventana, -1);
+  }
+  return anclas.map((a) => ({ ancla: a, ...cumplimientoDeAncla(instances, ventana, a, now) }));
+}
+
 export function estadoBajaFrecuencia(instance, now = new Date()) {
   if (instance.status_type === "closed") return "cumplida";
   if (instance.due_date && new Date(instance.due_date) <= now) return "vencida";
