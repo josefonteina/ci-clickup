@@ -320,14 +320,19 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     </div>`;
 
   const graficoCruzado = (campo, titulo, idPrefijo) => {
-    const otrosFiltros = filtros.filter((f) => f.campo !== campo);
+    const otrosFiltros = filtrosReales.filter((f) => f.campo !== campo);
     const subset = aplicarFiltros(anomaliasBase, otrosFiltros);
     const ranking = rankingAnomalias(subset, campo);
-    const activo = filtros.find((f) => f.campo === campo)?.valor ?? null;
+    const activo = filtrosReales.find((f) => f.campo === campo)?.valor ?? null;
     return seccionRanking(titulo, ranking, { campo, filtroCampo: campo, idPrefijo, valorActivo: activo });
   };
 
-  let anomalias = aplicarFiltros(anomaliasBase, filtros);
+  // "periodoActual" es un pseudo-filtro que solo sirve para navegar hasta aca desde la vista
+  // Ejecutiva: el recorte por periodo ya lo hizo filtrarPorVentanaSinFrecuencia arriba, asi que
+  // no debe llegar a aplicarFiltros (ningun campo de la instancia se llama asi -> cero filas).
+  const filtrosReales = filtros.filter((f) => f.campo !== "periodoActual");
+
+  let anomalias = aplicarFiltros(anomaliasBase, filtrosReales);
 
   if (busqueda) {
     const q = busqueda.toLowerCase();
@@ -344,7 +349,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   }
 
   container.innerHTML = `
-    ${filtros.length > 0 ? `<div class="chips-filtro-activos">${filtros.map((f) => `
+    ${filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
       <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
     <div class="rankings">
       ${graficoCruzado("sucursal", "Por Sucursal", "rk-sucursal")}

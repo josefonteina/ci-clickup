@@ -273,3 +273,32 @@ test("etiquetaPeriodo: describe el periodo activo en texto legible por ventana",
 test("etiquetaPeriodo: una semana a caballo de dos meses nombra los dos", () => {
   assert.equal(etiquetaPeriodo("semana", "2026-09-01"), "Semana del 31 de agosto al 6 de septiembre 2026");
 });
+
+test("renderAnomalias: el pseudo-filtro periodoActual no acota las filas ni dibuja un chip", () => {
+  const conAnomalia = instanciaBase({
+    cod: 5, status_type: "closed", date_closed: "2026-07-02",
+    criterios: [{ criterio: "Faltante", evidencia: 3, resuelto: true }],
+  });
+  const container = {};
+  renderAnomalias(container, [conAnomalia], {
+    ventana: "mes", anio: 2026, mes: 7,
+    filtros: [{ campo: "periodoActual", valor: "todas" }], orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /Faltante/, "la anomalia debe seguir visible");
+  assert.doesNotMatch(container.innerHTML, /chip-filtro-activo/, "no debe mostrar un chip para el pseudo-filtro");
+});
+
+test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
+  const base = (over) => instanciaBase({
+    status_type: "closed", date_closed: "2026-07-02",
+    criterios: [{ criterio: "Faltante", evidencia: 3, resuelto: true }], ...over,
+  });
+  const container = {};
+  renderAnomalias(container, [base({ cod: 5, sucursal: "A" }), base({ cod: 6, sucursal: "B" })], {
+    ventana: "mes", anio: 2026, mes: 7,
+    filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /chip-filtro-activo/);
+  assert.match(container.innerHTML, /<td>5<\/td>/, "la anomalia de la sucursal A debe estar");
+  assert.doesNotMatch(container.innerHTML, /<td>6<\/td>/, "la de la sucursal B no");
+});
