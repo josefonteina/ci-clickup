@@ -51,6 +51,7 @@
           <button type="button" id="btn-tema" class="btn-tema" aria-label="Cambiar tema">
             <span id="btn-tema-texto">Tema: sistema</span>
           </button>
+          <div class="descarga-grupo">
           <button type="button" id="btn-descargar-csv" class="btn-descarga" disabled>
             <svg class="btn-descarga-icono btn-descarga-spinner" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
               <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="40 100" />
@@ -58,8 +59,12 @@
             <svg class="btn-descarga-icono btn-descarga-check" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14">
               <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
             </svg>
-            <span class="btn-descarga-texto">Descargar CSV</span>
+            <span class="btn-descarga-texto">Descargar vista</span>
           </button>
+          <button type="button" id="btn-descargar-todo" class="btn-descarga btn-descarga--secundario" disabled>
+            <span class="btn-descarga-texto">Todo el año</span>
+          </button>
+          </div>
           <span id="ultima-actualizacion" aria-live="polite"></span>
         </div>
       </details>

@@ -789,3 +789,7 @@ kbd {
   background: var(--color-bg); color: var(--color-texto);
   font-family: inherit; font-size: var(--txt-xs); font-weight: 600;
 }
+
+.descarga-grupo { display: inline-flex; gap: var(--sp-1); }
+.btn-descarga--secundario { background: transparent; color: var(--color-acento-texto); }
+.btn-descarga--secundario:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }

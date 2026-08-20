@@ -1,7 +1,7 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
@@ -258,8 +258,18 @@ function wireAutoRefresh() {
 
 const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function descargarReporteCsv() {
-  const boton = document.getElementById("btn-descargar-csv");
+// Descripcion legible del alcance de la descarga: va en el nombre del archivo para que dos
+// exportaciones del mismo dia con filtros distintos no se pisen ni se confundan entre si.
+function alcanceActual() {
+  const partes = [];
+  if (state.empresa !== "todas") partes.push(state.empresa);
+  if (state.sucursal !== "todas") partes.push(state.sucursal);
+  partes.push(etiquetaPeriodo(state.ventana, state.fecha));
+  return partes.join(" ");
+}
+
+async function descargarReporteCsv({ idBoton, instancias, alcance }) {
+  const boton = document.getElementById(idBoton);
   const textoEl = boton.querySelector(".btn-descarga-texto");
   const textoOriginal = textoEl.textContent;
   const inicio = performance.now();
@@ -271,7 +281,7 @@ async function descargarReporteCsv() {
   await esperar(0); // cede el hilo para pintar el estado de carga antes de generar el CSV (bloqueante)
 
   try {
-    descargarCsv(nombreArchivoReporte(), instanciasACsv(state.snapshot.instances));
+    descargarCsv(nombreArchivoReporte(new Date(), { alcance }), instanciasACsv(instancias));
   } finally {
     await esperar(Math.max(0, 450 - (performance.now() - inicio))); // duracion minima para que el spinner sea perceptible aunque la generacion sea instantanea
     boton.classList.remove("btn-descarga--cargando");
@@ -654,7 +664,20 @@ function wireFiltros() {
     rerender();
   });
 
-  document.getElementById("btn-descargar-csv").addEventListener("click", descargarReporteCsv);
+  document.getElementById("btn-descargar-csv").addEventListener("click", () => {
+    const { anio, mes } = anioMesDe(state.fecha);
+    descargarReporteCsv({
+      idBoton: "btn-descargar-csv",
+      // Exporta lo mismo que se ve en pantalla: filtros globales + periodo activo. Antes bajaba
+      // siempre el dataset completo, asi que el archivo no coincidia con la vista.
+      instancias: filtrarPorVentana(instanciasFiltradas(), { ventana: state.ventana, anio, mes, fecha: state.fecha }),
+      alcance: alcanceActual(),
+    });
+  });
+
+  document.getElementById("btn-descargar-todo").addEventListener("click", () => {
+    descargarReporteCsv({ idBoton: "btn-descargar-todo", instancias: state.snapshot.instances, alcance: "" });
+  });
   const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda" };
   const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };
 
@@ -823,6 +846,7 @@ async function iniciarDashboard() {
   document.getElementById("main-contenido").hidden = true;
   state.snapshot = await cargarSnapshot();
   document.getElementById("btn-descargar-csv").disabled = false;
+  document.getElementById("btn-descargar-todo").disabled = false;
   document.getElementById("main-skeleton").hidden = true;
   document.getElementById("main-contenido").hidden = false;
   hidratarDesdeUrl();

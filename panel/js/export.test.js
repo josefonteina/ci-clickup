@@ -135,3 +135,35 @@ test("instanciasACsv: sanitiza celdas que empiezan con = + - @ (CSV formula inje
 test("nombreArchivoReporte: usa el formato reporte_ci_YYYY-MM-DD.csv", () => {
   assert.equal(nombreArchivoReporte(new Date(2026, 6, 21)), "reporte_ci_2026-07-21.csv");
 });
+
+test("nombreArchivoReporte: sin alcance conserva exactamente el nombre anterior", () => {
+  assert.equal(nombreArchivoReporte(new Date(2026, 7, 20)), "reporte_ci_2026-08-20.csv");
+});
+
+test("nombreArchivoReporte: con alcance lo agrega al nombre, normalizado para un nombre de archivo", () => {
+  assert.equal(
+    nombreArchivoReporte(new Date(2026, 7, 20), { alcance: "NEOMARKET SA · CD LUQUE" }),
+    "reporte_ci_2026-08-20_NEOMARKET-SA-CD-LUQUE.csv",
+  );
+});
+
+test("nombreArchivoReporte: el alcance no arrastra caracteres invalidos para un nombre de archivo", () => {
+  // La barra invertida se construye con fromCharCode a proposito: escrita como literal en un
+  // string de JS se colapsa con el caracter siguiente (\c es solo "c") y el test quedaria
+  // vacuo, probando una entrada que nunca tuvo la barra.
+  const BARRA = String.fromCharCode(92);
+  const alcance = `a/b${BARRA}c:d*e?f"g<h>i|j`;
+  const nombre = nombreArchivoReporte(new Date(2026, 7, 20), { alcance });
+  for (const prohibido of ["/", BARRA, ":", "*", "?", '"', "<", ">", "|"]) {
+    assert.ok(!nombre.includes(prohibido), `el nombre no debe contener ${prohibido}: ${nombre}`);
+  }
+});
+
+test("nombreArchivoReporte: un alcance muy largo se recorta", () => {
+  const nombre = nombreArchivoReporte(new Date(2026, 7, 20), { alcance: "X".repeat(200) });
+  assert.ok(nombre.length <= 80, `el nombre quedo en ${nombre.length} caracteres`);
+});
+
+test("nombreArchivoReporte: un alcance vacio no deja un guion bajo colgando", () => {
+  assert.equal(nombreArchivoReporte(new Date(2026, 7, 20), { alcance: "" }), "reporte_ci_2026-08-20.csv");
+});

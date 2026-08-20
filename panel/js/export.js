@@ -89,11 +89,23 @@ export function instanciasACsv(instancias) {
   return "﻿" + lineas.join("\r\n");
 }
 
-export function nombreArchivoReporte(fecha = new Date()) {
+// Windows rechaza \ / : * ? " < > | en nombres de archivo, y este CSV se abre en Excel sobre
+// Windows: un caracter de esos en el nombre de una empresa o sucursal rompe la descarga.
+function normalizarParaNombre(texto) {
+  return String(texto)
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/·/g, " ")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 50);
+}
+
+export function nombreArchivoReporte(fecha = new Date(), { alcance = "" } = {}) {
   const y = fecha.getFullYear();
   const m = String(fecha.getMonth() + 1).padStart(2, "0");
   const d = String(fecha.getDate()).padStart(2, "0");
-  return `reporte_ci_${y}-${m}-${d}.csv`;
+  const normalizado = alcance ? normalizarParaNombre(alcance) : "";
+  return `reporte_ci_${y}-${m}-${d}${normalizado ? `_${normalizado}` : ""}.csv`;
 }
 
 export function descargarCsv(nombreArchivo, contenido) {
