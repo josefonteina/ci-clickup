@@ -5,7 +5,7 @@ import { toggleFiltro, sucursalesDeEmpresa, anioMesDe } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
-import { crearEstadoInicial, serializarEstado, deserializarEstado } from "./state.js";
+import { crearEstadoInicial, serializarEstado, deserializarEstado, TABS } from "./state.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -199,57 +199,87 @@ function historicoFiltrado() {
   });
 }
 
-function rerender() {
+// Solo se renderiza la pestaña visible. Antes se renderizaban las seis en cada cambio de
+// estado -- incluidas las ocultas -- lo que disparaba seis renders completos con cada tecla en
+// cualquier buscador del panel.
+//
+// Si se agrega una pestaña nueva hay que sumarla a TABS (state.js) Y a renderizarTab: si falta
+// en TABS nunca se marca sucia, y si falta aca queda en blanco. En ninguno de los dos casos hay
+// error en consola.
+const pestanasSucias = new Set(TABS);
+
+function marcarTodoSucio() {
+  for (const t of TABS) pestanasSucias.add(t);
+}
+
+function renderizarTab(tab) {
   const { anio, mes } = anioMesDe(state.fecha);
   const filtradas = instanciasFiltradas();
-  const donutPrevio = document.querySelector("#tab-resumen .donut-texto");
-  const valorPrevioTexto = donutPrevio ? donutPrevio.textContent : null;
-  const valorPrevio = valorPrevioTexto && valorPrevioTexto !== "—" ? Number(valorPrevioTexto.replace("%", "")) : 0;
+  const opcionesVentana = { ventana: state.ventana, anio, mes, fecha: state.fecha };
 
-  renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
-    ventana: state.ventana, anio, mes, fecha: state.fecha,
-    todasLasInstancias: state.snapshot.instances,
-  });
-  renderResumen(document.getElementById("tab-resumen"), filtradas, {
-    ventana: state.ventana, anio, mes,
-    bajaFrecuenciaExpandido: state.bajaFrecuenciaExpandido,
-  });
-  renderDesglose(document.getElementById("tab-desglose"), filtradas, {
-    ventana: state.ventana, anio, mes,
-    agruparPor: state.agruparPor, filtro: state.filtro,
-    orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
-    desgloseExpandido: state.desgloseExpandido,
-    periodosExpandido: state.periodosExpandido,
-  });
-  // Usa state.snapshot.instances (todo el dataset), no `filtradas`, a proposito: el modo "Por
-  // Empresa" tiene que mostrar siempre todas las empresas sin importar los filtros globales, y
-  // el modo "Por Sucursal" filtra internamente solo por empresa (no por sucursal) -- pasar
-  // `filtradas` aca rompería los dos modos en silencio (ver renderEvolucion en render.js).
-  renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
-    empresa: state.empresa, sucursal: state.evolucionSucursal, sector: state.evolucionSector,
-    anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
-  });
-  renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
-    ventana: state.ventana, anio, mes,
-    filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
-  });
-  renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
-    orden: state.historicoOrden, busqueda: state.historicoBusqueda,
-  });
-
-  const donutNuevo = document.querySelector("#tab-resumen .donut-texto");
-  const textoNuevo = donutNuevo ? donutNuevo.textContent : null;
-  if (donutNuevo && textoNuevo !== "—") {
-    const valorNuevo = Number(textoNuevo.replace("%", ""));
-    animarNumero({ elemento: donutNuevo, desde: valorPrevio, hasta: valorNuevo, reducirMovimiento: prefiereReducirMovimiento() });
+  if (tab === "ejecutivo") {
+    renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
+      ...opcionesVentana,
+      todasLasInstancias: state.snapshot.instances,
+    });
+  } else if (tab === "resumen") {
+    renderResumen(document.getElementById("tab-resumen"), filtradas, {
+      ...opcionesVentana,
+      bajaFrecuenciaExpandido: state.bajaFrecuenciaExpandido,
+    });
+  } else if (tab === "desglose") {
+    renderDesglose(document.getElementById("tab-desglose"), filtradas, {
+      ...opcionesVentana,
+      agruparPor: state.agruparPor, filtro: state.filtro,
+      orden: state.desgloseOrden, busqueda: state.desgloseBusqueda,
+      desgloseExpandido: state.desgloseExpandido,
+      periodosExpandido: state.periodosExpandido,
+    });
+  } else if (tab === "evolucion") {
+    // Recibe el dataset COMPLETO, no `filtradas`, a proposito: el modo "Por Empresa" tiene que
+    // mostrar siempre todas las empresas sin importar los filtros globales, y el modo "Por
+    // Sucursal" filtra internamente solo por empresa (no por sucursal) -- pasar `filtradas` aca
+    // romperia los dos modos en silencio (ver renderEvolucion en render.js).
+    renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
+      empresa: state.empresa, sucursal: state.evolucionSucursal, sector: state.evolucionSector,
+      anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
+    });
+  } else if (tab === "anomalias") {
+    renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
+      ...opcionesVentana,
+      filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
+    });
+  } else if (tab === "historico") {
+    renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
+      orden: state.historicoOrden, busqueda: state.historicoBusqueda,
+    });
   }
 
+  // El valor previo del donut sale del estado, no del DOM: con render lazy el nodo de la
+  // pestaña anterior puede no existir al momento de animar.
+  const donut = document.querySelector(`#tab-${tab} .donut-texto`);
+  if (donut && donut.textContent !== "—") {
+    const valorNuevo = Number(donut.textContent.replace("%", ""));
+    animarNumero({
+      elemento: donut, desde: state.ultimoPorcentajeDonut, hasta: valorNuevo,
+      reducirMovimiento: prefiereReducirMovimiento(),
+    });
+    state.ultimoPorcentajeDonut = valorNuevo;
+  }
+
+  pestanasSucias.delete(tab);
+}
+
+function rerender() {
+  marcarTodoSucio();
+  renderizarTab(state.tab);
   sincronizarUrl();
   posicionarIndicadorTab();
 }
 
 function activarTab(tab, { nuevaEntrada = true } = {}) {
   state.tab = tab;
+  if (pestanasSucias.has(tab)) renderizarTab(tab);
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === tab));
   posicionarIndicadorTab();
   document.querySelectorAll(".tab-panel").forEach((p) => {
@@ -319,8 +349,8 @@ function wireFiltros() {
           campo: filtroEl.dataset.filtroCampo,
           valor: filtroEl.dataset.filtroValor,
         };
+        marcarTodoSucio();
         activarTab(filtroEl.dataset.filtroTab);
-        rerender();
         return;
       }
       if (tabActual === "anomalias") {
@@ -477,8 +507,8 @@ async function iniciarDashboard() {
       hidratarDesdeUrl();
       poblarSucursales(state.snapshot.instances, state.empresa);
       sincronizarControles();
+      marcarTodoSucio();
       activarTab(state.tab, { nuevaEntrada: false });
-      rerender();
     });
     initChat(() => state.snapshot.instances, () => state.snapshot.historico || []);
     dashboardInitialized = true;
@@ -486,8 +516,8 @@ async function iniciarDashboard() {
   poblarSucursales(state.snapshot.instances, state.empresa);
   sincronizarControles();
   mostrarUltimaActualizacion(state.snapshot.generated_at);
+  marcarTodoSucio();
   activarTab(state.tab, { nuevaEntrada: false });
-  rerender();
 }
 
 document.getElementById("login-form").addEventListener("submit", async (e) => {
