@@ -2,7 +2,7 @@ import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
-  desglosePorSucursal, periodosDeSucursal, estadoPeriodo,
+  desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
 
@@ -27,6 +27,17 @@ export function chipsGlobalesHTML({ empresa, sucursal }) {
 const NOMBRES_MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const ORDINAL_TRIMESTRE = ["1er", "2do", "3er", "4to"];
 
+// Numero de semana ISO, equivalente a date.isocalendar()[1] de Python. El jueves de la semana
+// determina a que año ISO pertenece (por definicion de la norma), asi que contar desde el 1 de
+// enero de ESE año da el numero correcto sin casos especiales de fin de año.
+function numeroSemanaIso(lunes) {
+  const jueves = new Date(lunes.getTime());
+  jueves.setUTCDate(lunes.getUTCDate() + 3);
+  const primeroDeEnero = Date.UTC(jueves.getUTCFullYear(), 0, 1);
+  const diasTranscurridos = (jueves.getTime() - primeroDeEnero) / 86400000;
+  return Math.floor(diasTranscurridos / 7) + 1;
+}
+
 // Texto legible del periodo activo. Sigue la misma nomenclatura que period_label() en
 // renovar_tareas.py ("2da Quincena", "3er Trimestre") para que lo que dice el panel coincida
 // con el nombre real de la tarea en ClickUp.
@@ -38,19 +49,31 @@ export function etiquetaPeriodo(ventana, fecha) {
 
   if (ventana === "dia") return `${dia} de ${mes} ${anio}`;
   if (ventana === "semana") {
-    const { desde, hasta } = rangoSemana(fecha);
-    const dDesde = new Date(`${desde}T00:00:00Z`);
-    const dHasta = new Date(`${hasta}T00:00:00Z`);
-    const mismoMes = dDesde.getUTCMonth() === dHasta.getUTCMonth();
-    const inicio = mismoMes
-      ? `${dDesde.getUTCDate()}`
-      : `${dDesde.getUTCDate()} de ${NOMBRES_MES_LARGO[dDesde.getUTCMonth()]}`;
-    return `Semana del ${inicio} al ${dHasta.getUTCDate()} de ${NOMBRES_MES_LARGO[dHasta.getUTCMonth()]} ${dHasta.getUTCFullYear()}`;
+    const lunes = new Date(`${rangoSemana(fecha).desde}T00:00:00Z`);
+    // Año CALENDARIO del lunes, no el año ISO: es lo que hace period_label() en
+    // renovar_tareas.py (`period_start.year`), asi que el lunes 29/12/2025 es "Semana 1 2025"
+    // aunque su año ISO sea 2026. Copiarlo tal cual es lo que hace que la etiqueta coincida con
+    // el nombre real de la tarea en ClickUp.
+    return `Semana ${numeroSemanaIso(lunes)} ${lunes.getUTCFullYear()}`;
   }
   if (ventana === "quincena") return `${dia <= 15 ? "1ra" : "2da"} Quincena de ${mes} ${anio}`;
   if (ventana === "mes") return `${mes.charAt(0).toUpperCase()}${mes.slice(1)} ${anio}`;
   if (ventana === "trimestre") return `${ORDINAL_TRIMESTRE[Math.floor(d.getUTCMonth() / 3)]} Trimestre ${anio}`;
   return `Año ${anio}`;
+}
+
+// De que fecha a que fecha abarca el periodo activo, para que el ancla del encabezado (una fecha
+// suelta como 21/08/2026) diga algo: la quincena que la contiene va del 16 al 31.
+//
+// No calcula calendario: delega en rangoCalendario, que es la misma funcion con la que el panel
+// razona sobre periodos. El año va una sola vez al final salvo que el periodo cruce de año.
+export function rangoPeriodoTexto(ventana, fecha) {
+  if (ventana === "dia") return "";
+  const { desde, hasta } = rangoCalendario(ventana, fecha);
+  const [aDesde, mDesde, dDesde] = desde.split("-");
+  const [aHasta, mHasta, dHasta] = hasta.split("-");
+  const inicio = aDesde === aHasta ? `${dDesde}/${mDesde}` : `${dDesde}/${mDesde}/${aDesde}`;
+  return `${inicio} – ${dHasta}/${mHasta}/${aHasta}`;
 }
 
 function formatFechaVencimiento(due_date) {

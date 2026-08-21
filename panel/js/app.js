@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
@@ -150,7 +150,13 @@ function sincronizarControlAncla() {
   document.getElementById("filtro-fecha").value = state.fecha;
   document.getElementById("filtro-mes").value = `${anio}-${String(mes).padStart(2, "0")}`;
   document.getElementById("filtro-anio").value = String(anio);
-  document.getElementById("periodo-etiqueta").textContent = etiquetaPeriodo(state.ventana, state.fecha);
+  // El control de ancla muestra una fecha suelta ("21/08/2026") o un mes, que no dicen que periodo
+  // se esta mirando ni que dias abarca. La etiqueta agrega las dos cosas. En la ventana de un dia
+  // se omite: ahi el control ya ES el periodo exacto y no hay rango que agregar.
+  const etiqueta = document.getElementById("periodo-etiqueta");
+  const rango = rangoPeriodoTexto(state.ventana, state.fecha);
+  etiqueta.textContent = rango ? `${etiquetaPeriodo(state.ventana, state.fecha)} · ${rango}` : "";
+  etiqueta.hidden = rango === "";
 }
 
 async function login(password) {

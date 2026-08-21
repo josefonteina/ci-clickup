@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, chipsGlobalesHTML } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 
 function instanciaBase(over) {
   return {
@@ -262,7 +262,7 @@ test("renderEvolucion: una instancia sin ninguna resuelta en el anio muestra cel
 
 test("etiquetaPeriodo: describe el periodo activo en texto legible por ventana", () => {
   assert.equal(etiquetaPeriodo("dia", "2026-08-20"), "20 de agosto 2026");
-  assert.equal(etiquetaPeriodo("semana", "2026-08-20"), "Semana del 17 al 23 de agosto 2026");
+  assert.equal(etiquetaPeriodo("semana", "2026-08-20"), "Semana 34 2026");
   assert.equal(etiquetaPeriodo("quincena", "2026-08-20"), "2da Quincena de agosto 2026");
   assert.equal(etiquetaPeriodo("quincena", "2026-08-05"), "1ra Quincena de agosto 2026");
   assert.equal(etiquetaPeriodo("mes", "2026-08-20"), "Agosto 2026");
@@ -270,8 +270,42 @@ test("etiquetaPeriodo: describe el periodo activo en texto legible por ventana",
   assert.equal(etiquetaPeriodo("anio", "2026-08-20"), "Año 2026");
 });
 
-test("etiquetaPeriodo: una semana a caballo de dos meses nombra los dos", () => {
-  assert.equal(etiquetaPeriodo("semana", "2026-09-01"), "Semana del 31 de agosto al 6 de septiembre 2026");
+// El numero de semana replica period_label() de renovar_tareas.py: semana ISO del lunes, pero AÑO
+// CALENDARIO del lunes, no el año ISO. Los esperados se sacaron corriendo ese calculo en Python:
+// si no coincidieran, la etiqueta del panel no diria lo mismo que el nombre de la tarea en ClickUp.
+test("etiquetaPeriodo: la semana se nombra como en ClickUp, con cualquier dia de la semana", () => {
+  // Los siete dias de la misma semana dan la misma etiqueta.
+  for (const dia of ["2026-08-17", "2026-08-20", "2026-08-23"]) {
+    assert.equal(etiquetaPeriodo("semana", dia), "Semana 34 2026");
+  }
+  assert.equal(etiquetaPeriodo("semana", "2026-09-01"), "Semana 36 2026");
+});
+
+test("etiquetaPeriodo: la semana que cruza el año usa el año calendario de su lunes", () => {
+  // Lunes 28/12/2026: semana ISO 53, año 2026, aunque el domingo caiga en 2027.
+  assert.equal(etiquetaPeriodo("semana", "2026-12-30"), "Semana 53 2026");
+  // Lunes 29/12/2025: semana ISO 1, pero el año del lunes es 2025 (el año ISO seria 2026).
+  assert.equal(etiquetaPeriodo("semana", "2026-01-01"), "Semana 1 2025");
+});
+
+test("rangoPeriodoTexto: dice de que fecha a que fecha abarca cada ventana", () => {
+  assert.equal(rangoPeriodoTexto("semana", "2026-08-20"), "17/08 – 23/08/2026");
+  assert.equal(rangoPeriodoTexto("quincena", "2026-08-21"), "16/08 – 31/08/2026");
+  assert.equal(rangoPeriodoTexto("quincena", "2026-08-10"), "01/08 – 15/08/2026");
+  assert.equal(rangoPeriodoTexto("mes", "2026-08-21"), "01/08 – 31/08/2026");
+  assert.equal(rangoPeriodoTexto("trimestre", "2026-08-21"), "01/07 – 30/09/2026");
+  assert.equal(rangoPeriodoTexto("anio", "2026-08-21"), "01/01 – 31/12/2026");
+});
+
+// El control de fecha ya ES ese dia exacto: repetirlo como rango de un dia solo agrega ruido.
+test("rangoPeriodoTexto: la ventana de un dia no tiene rango que agregar", () => {
+  assert.equal(rangoPeriodoTexto("dia", "2026-08-21"), "");
+});
+
+// Unico caso donde el año no se puede poner una sola vez al final: la semana ISO que arranca en
+// diciembre y termina en enero del año siguiente.
+test("rangoPeriodoTexto: una semana que cruza el año lleva el año en las dos puntas", () => {
+  assert.equal(rangoPeriodoTexto("semana", "2026-12-30"), "28/12/2026 – 03/01/2027");
 });
 
 test("renderAnomalias: el pseudo-filtro periodoActual no acota las filas ni dibuja un chip", () => {
