@@ -941,7 +941,19 @@ async function iniciarDashboard() {
       marcarTodoSucio();
       activarTab(state.tab, { nuevaEntrada: false });
     });
-    initChat(() => state.snapshot.instances, () => state.snapshot.historico || []);
+    initChat(
+      () => state.snapshot.instances,
+      () => state.snapshot.historico || [],
+      // Sin esto el chat no sabe que periodo ni que filtros esta mirando el usuario: preguntado
+      // por el KPI del Ejecutivo (ventana "mes") respondia sobre el anio completo, con otro numero.
+      () => ({
+        tab: state.tab,
+        ventana: state.ventana,
+        fecha: state.fecha,
+        empresa: state.empresa,
+        sucursal: state.sucursal,
+      }),
+    );
     dashboardInitialized = true;
   }
   poblarSucursales(state.snapshot.instances, state.empresa);

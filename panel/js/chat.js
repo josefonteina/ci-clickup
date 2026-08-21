@@ -1,11 +1,8 @@
 import {
-  filtrarInstanciasParaVentana,
-  filtrarInstanciasPorFecha,
-  filtrarInstanciasPorDia,
-  filtrarInstanciasPorRango,
+  filtrarPorVentana,
+  filtrarPorVentanaSinFrecuencia,
   filtrarHistoricoPorFecha,
-  rangoSemana,
-  rangoQuincena,
+  anioMesDe,
   calcularCumplimiento,
   resumenEstados,
   agruparYCalcular,
@@ -107,36 +104,53 @@ function porEmpresaSucursalArea(instances, args, universo = instances) {
   });
 }
 
-const RANGO_POR_VENTANA = { semana: rangoSemana, quincena: rangoQuincena };
+// Ventana efectiva de una consulta del chat. El modelo no siempre manda "ventana" (en varias
+// tools es opcional), asi que se infiere con el mismo criterio de siempre: una "fecha" suelta es
+// un dia puntual, y sin fecha se asume el anio salvo que venga "mes".
+export function ventanaEfectiva(args) {
+  if (args.ventana) return args.ventana;
+  if (args.fecha) return "dia";
+  return args.mes != null ? "mes" : "anio";
+}
 
-export function instanciasFiltradas(instances, args, fnFiltro = filtrarInstanciasParaVentana) {
-  // "semana"/"quincena" tiene prioridad sobre mes/anio -- sin esto, una pregunta por "esta
-  // semana"/"esta quincena" no tenia ningun parametro que la representara y caia en "mes" (lo
-  // mas angosto disponible), mezclando todo un mes en la respuesta. Usa "fecha" como ancla del
-  // dia dentro de esa semana/quincena (el propio dia si se pregunta por un dia puntual, o "hoy"
-  // segun instruye el system prompt) para saber cual semana/quincena calcular.
-  if (args.ventana === "semana" || args.ventana === "quincena") {
-    requerirFecha(args.fecha, `ventana='${args.ventana}'`);
-    const { desde, hasta } = RANGO_POR_VENTANA[args.ventana](args.fecha);
-    return porEmpresaSucursalArea(filtrarInstanciasPorRango(instances, desde, hasta), args, instances);
+// Estas cuatro ventanas se resuelven como un rango de dias alrededor de una fecha ancla
+// (rangoDeVentana en metrics.js), asi que sin "fecha" no hay periodo que calcular.
+const VENTANAS_CON_ANCLA = new Set(["dia", "semana", "quincena", "trimestre"]);
+
+// Punto unico de filtrado por periodo de TODAS las tools. Delega en filtrarPorVentana, la misma
+// funcion con la que el panel decide que instancias entran en cada ventana -- antes el chat tenia
+// su propia copia (el rango de semana/quincena calculado a mano y un filtro por dia, ninguno con
+// el filtro de frecuencia por ventana) y quedo desincronizada cuando el panel paso a 6 ventanas:
+// medido contra el snapshot real del 2026-08-21, la quincena daba 60% en el panel y 67% en el
+// chat, y "trimestre" no existia aca. Cualquier ventana nueva del panel llega ahora sola.
+//
+// fnVentana permite pedir la variante sin filtro de frecuencia (filtrarPorVentanaSinFrecuencia):
+// la usan las anomalias y listar_instancias, donde una tarea S/necesidad o una Mensual que vence
+// justo hoy tienen que aparecer igual (son preguntas operativas, no un % de cumplimiento).
+export function instanciasFiltradas(instances, args, fnVentana = filtrarPorVentana) {
+  const ventana = ventanaEfectiva(args);
+  const ancla = args.fecha && FECHA_RE.test(args.fecha) ? anioMesDe(args.fecha) : null;
+
+  if (VENTANAS_CON_ANCLA.has(ventana)) {
+    requerirFecha(args.fecha, `ventana='${ventana}'`);
   }
-  // "fecha" (dia puntual, ej. "hoy") tiene prioridad sobre anio/mes -- sin esto, una
-  // pregunta por "hoy" no tenia ningun parametro que la representara y caia siempre en el
-  // default de ventana "anio" (ver mas abajo), devolviendo el acumulado del año en vez del dia.
-  if (args.fecha) {
-    requerirFecha(args.fecha, "filtrar por un dia puntual");
-    return porEmpresaSucursalArea(filtrarInstanciasPorDia(instances, args.fecha), args, instances);
+  // Un "mes"/"anio" al que le falta su propio parametro devolvia CERO filas en silencio (el
+  // filtro compara el mes/anio de la instancia contra undefined, que nunca matchea), y el modelo
+  // lo reportaba como si fuera un dato real. Si vino la fecha ancla se deriva de ahi -- igual que
+  // en el panel, donde la fecha es la unica fuente de verdad del periodo; si no, es un error
+  // explicito para que el modelo pida la aclaracion.
+  const anio = args.anio ?? ancla?.anio;
+  const mes = args.mes ?? (ventana === "mes" ? ancla?.mes : undefined);
+  if (!VENTANAS_CON_ANCLA.has(ventana)) {
+    if (anio == null) {
+      throw new Error(`Se necesita el parametro 'anio' (o 'fecha' en formato YYYY-MM-DD) para ventana='${ventana}'.`);
+    }
+    if (ventana === "mes" && mes == null) {
+      throw new Error("Se necesita el parametro 'mes' (1-12), o 'fecha' en formato YYYY-MM-DD, para ventana='mes'.");
+    }
   }
-  // Si no viene "mes", asumimos ventana "anio" (no "mes") -- filtrarInstanciasPorFecha compara
-  // start.getUTCMonth()+1 !== mes cuando ventana es "mes", y esa comparacion es siempre true si
-  // mes es undefined, así que "mes" por default sin mes filtraba TODO el dataset a cero en silencio
-  // (ej. get_anomalias, que ni siquiera declara "ventana" en su tool schema).
-  const ventana = args.ventana ?? (args.mes != null ? "mes" : "anio");
-  const base = fnFiltro(instances, {
-    ventana,
-    anio: args.anio,
-    mes: args.mes,
-  });
+
+  const base = fnVentana(instances, { ventana, anio, mes, fecha: args.fecha });
   return porEmpresaSucursalArea(base, args, instances);
 }
 
@@ -192,7 +206,7 @@ const TOOL_DISPATCH = {
     return agruparYCalcularAtraso(filtradas, args.campo);
   },
   get_anomalias: (instances, args) => {
-    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarInstanciasPorFecha));
+    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia));
     const resumidas = anomalias.slice(0, 30).map(
       ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario }) =>
         ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario })
@@ -200,7 +214,7 @@ const TOOL_DISPATCH = {
     return { total: anomalias.length, anomalias: resumidas };
   },
   get_ranking_anomalias: (instances, args) => {
-    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarInstanciasPorFecha));
+    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia));
     return rankingAnomalias(anomalias, args.campo);
   },
   get_evolucion: (instances, args) => {
@@ -233,7 +247,11 @@ const TOOL_DISPATCH = {
     return tendenciaMensualComparativa(instances, args.campo);
   },
   listar_instancias: (instances, args) => {
-    const filtradas = instanciasFiltradas(instances, args)
+    // Sin filtro de frecuencia a proposito: "cuales tareas vencen hoy / estan vencidas" es una
+    // pregunta operativa, y acotarla a las frecuencias de la ventana esconderia una Mensual que
+    // vence justo ese dia o una S/necesidad atrasada. El % de cumplimiento (get_cumplimiento/
+    // get_desglose/get_atraso) si usa el filtro de frecuencia, igual que el panel.
+    const filtradas = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia)
       .map((i) => ({
         empresa: i.empresa,
         sucursal: i.sucursal,
@@ -286,6 +304,10 @@ const MAX_VUELTAS = 6;
 let chatHistory = [];
 let getInstances = () => [];
 let getHistorico = () => [];
+// Vista activa del panel (pestana/ventana/fecha/filtros). El chat la manda en cada pregunta
+// para que el modelo pueda responder sobre lo que el usuario tiene en pantalla en vez de caer
+// en su default del anio completo (ver _describir_vista en api/chat.py).
+let getVista = () => null;
 
 function aplicarNegrita(texto) {
   return texto.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
@@ -318,10 +340,14 @@ export function markdownLiteAHtml(texto) {
     .join("");
 }
 
+// Las ventanas que son un rango de dias se etiquetan con el nombre del rango, no con la fecha
+// ancla suelta: "semana del 2026-08-10" y no "2026-08-10", que se leeria como un solo dia.
+const ETIQUETA_RANGO = { semana: "semana del", quincena: "quincena del", trimestre: "trimestre del" };
+
 function etiquetaResumen(args) {
   const partes = [args.empresa, args.sucursal].filter(Boolean);
-  if (args.ventana === "semana" && args.fecha) partes.push(`semana del ${args.fecha}`);
-  else if (args.ventana === "quincena" && args.fecha) partes.push(`quincena del ${args.fecha}`);
+  const rango = ETIQUETA_RANGO[args.ventana];
+  if (rango && args.fecha) partes.push(`${rango} ${args.fecha}`);
   else if (args.fecha) partes.push(args.fecha);
   else if (args.mes != null && args.anio != null) partes.push(`${args.mes}/${args.anio}`);
   else if (args.anio != null) partes.push(String(args.anio));
@@ -412,7 +438,7 @@ async function enviarPregunta(textoUsuario) {
       const resp = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: chatHistory }),
+        body: JSON.stringify({ contents: chatHistory, vista: getVista() }),
       });
       data = await resp.json();
     } catch {
@@ -462,9 +488,10 @@ function cerrarPanel(panel, burbuja) {
   setTimeout(ocultar, 200);
 }
 
-export function initChat(obtenerInstances, obtenerHistorico = () => []) {
+export function initChat(obtenerInstances, obtenerHistorico = () => [], obtenerVista = () => null) {
   getInstances = obtenerInstances;
   getHistorico = obtenerHistorico;
+  getVista = obtenerVista;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {
     if (panel.hidden) abrirPanel(panel, burbuja, input);

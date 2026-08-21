@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
@@ -18,8 +19,16 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 PESTANAS_PANEL = (
-    "Las pestanas del panel son EXACTAMENTE estas 5, en este orden -- nunca "
+    "Las pestanas del panel son EXACTAMENTE estas 6, en este orden -- nunca "
     "describas una inventando contenido, usa solo esto:\n"
+    "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
+    "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
+    "anterior y un sparkline de los ultimos 12 periodos; cuatro tiles clickeables "
+    "(cumplidas, en plazo, vencidas, anomalias); una barra apilada con la "
+    "distribucion de estados; un ranking comparativo de empresas (ignora a "
+    "proposito los filtros de empresa/sucursal, para poder compararlas entre si); y "
+    "'Requiere atencion', el top 10 de pares sucursal+tarea, primero las vencidas "
+    "ordenadas por dias de atraso y despues las de peor % de cumplimiento.\n"
     "- Resumen: KPI general de % de cumplimiento, mas un kanban de tareas de baja "
     "frecuencia (Trimestral/Cuatrimestral/Semestral/Anual).\n"
     "- Desglose: % de cumplimiento agrupado por area de control, frecuencia o "
@@ -34,11 +43,76 @@ PESTANAS_PANEL = (
     "- Historico: tabla de tareas que se archivaron por no haberse ejecutado "
     "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
     "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
-    "un grafico de cumplimiento -- no la confundas con Evolucion."
+    "un grafico de cumplimiento -- no la confundas con Evolucion.\n"
+    "El periodo se elige con una de 6 ventanas de tiempo (dia, semana, quincena, "
+    "mes, trimestre, anio) mas una fecha ancla. El % de cada ventana solo cuenta "
+    "las frecuencias cuyo periodo completo cabe dentro de ella (dia = solo Diario; "
+    "semana = Diario y Semanal; y asi hasta anio, que incluye todas); S/necesidad "
+    "nunca entra al %."
 )
 
+# Valores validos de la vista activa. Tienen que seguir a VENTANAS/TABS de panel/js/state.js:
+# el bug del 2026-08-21 fue justamente que el chat quedo con la lista vieja de 4 ventanas y 5
+# pestanas cuando el panel ya tenia 6 de cada una (hay un test que compara ambas listas).
+_VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
+_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico")
+_FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_MAX_NOMBRE = 80
 
-def _system_instruction() -> str:
+
+def _texto_seguro(valor) -> str:
+    """Nombre de empresa/sucursal listo para interpolar en el system prompt.
+
+    Llega del navegador, asi que se colapsa a una sola linea (un salto de linea permitiria
+    colar algo con forma de instruccion del sistema) y se recorta a un largo razonable.
+    """
+    if not isinstance(valor, str):
+        return ""
+    return " ".join(valor.split())[:_MAX_NOMBRE]
+
+
+def _describir_vista(vista) -> str:
+    """Describe la vista que el usuario tiene en pantalla, para el system prompt.
+
+    Sin esto el chat no sabia que periodo/filtros estaba mirando el usuario y caia en su
+    default (el anio completo): preguntado por el 62% que mostraba el Ejecutivo con la ventana
+    'mes' (937/1514), respondio sobre el anio entero (1487/2632 = 56%). Devuelve "" si no
+    llega ningun dato de vista utilizable, para no ensuciar el prompt.
+    """
+    if not isinstance(vista, dict):
+        return ""
+
+    partes = []
+    tab = vista.get("tab")
+    if tab in _TABS_VALIDAS:
+        partes.append(f"pestana '{tab}'")
+    ventana = vista.get("ventana")
+    if ventana in _VENTANAS_VALIDAS:
+        partes.append(f"ventana de tiempo '{ventana}'")
+    fecha = vista.get("fecha")
+    if isinstance(fecha, str) and _FECHA_RE.match(fecha):
+        partes.append(f"fecha ancla {fecha}")
+    if not partes:
+        return ""
+
+    empresa = _texto_seguro(vista.get("empresa"))
+    sucursal = _texto_seguro(vista.get("sucursal"))
+    partes.append(f"empresa '{empresa}'" if empresa else "todas las empresas (sin filtro)")
+    partes.append(f"sucursal '{sucursal}'" if sucursal else "todas las sucursales (sin filtro)")
+
+    return (
+        " VISTA ACTIVA DEL PANEL, o sea lo que el usuario esta viendo en pantalla ahora mismo: "
+        + "; ".join(partes)
+        + ". Si la pregunta es sobre un numero que el usuario ve en el panel ('que es este 62%', "
+        "'por que dice esto', 'como va esto') o no aclara otro periodo ni otro filtro, llama a "
+        "las tools con EXACTAMENTE estos parametros (ventana, fecha, empresa, sucursal): con "
+        "cualquier otro periodo el numero no va a coincidir con el que el usuario tiene delante. "
+        "Si el usuario pide explicitamente otro periodo, otra empresa u otra sucursal, ese pedido "
+        "gana sobre la vista activa."
+    )
+
+
+def _system_instruction(vista=None) -> str:
     hoy = datetime.now(PARAGUAY_TZ).strftime("%Y-%m-%d")
     return (
         f"Hoy es {hoy} (hora Paraguay). Usa siempre esta fecha como 'ahora' -- "
@@ -47,11 +121,13 @@ def _system_instruction() -> str:
         "en formato YYYY-MM-DD (usa la fecha de hoy de arriba si dicen 'hoy') en las tools que lo "
         "acepten -- eso filtra por el dia exacto en vez de traer el acumulado del mes o del anio, "
         "que es un dato distinto al que te estan pidiendo. Si preguntan por 'esta semana' o 'esta "
-        "quincena', pasa ventana='semana'/'quincena' JUNTO CON fecha=hoy (o el dia puntual dentro "
-        "de esa semana/quincena si lo mencionan) -- la tool calcula sola el rango exacto (semana "
-        "ISO lunes a domingo; quincena dia 1-15 o 16-fin de mes), nunca asumas vos las fechas del "
-        "rango. Igual tenes que mandar 'anio' porque la tool lo exige, pero con 'fecha' o con "
-        "ventana='semana'/'quincena' presentes el resto de mes/anio se ignora. "
+        "quincena' o 'este trimestre', pasa ventana='semana'/'quincena'/'trimestre' JUNTO CON "
+        "fecha=hoy (o el dia puntual dentro de ese periodo si lo mencionan) -- la tool calcula sola "
+        "el rango exacto (semana ISO lunes a domingo; quincena dia 1-15 o 16-fin de mes; trimestre "
+        "calendario), nunca asumas vos las fechas del rango. Igual tenes que mandar 'anio' porque "
+        "la tool lo exige, pero con 'fecha' o con una ventana de rango presente el resto de "
+        "mes/anio se ignora. ventana='mes' necesita 'mes' (o 'fecha') y ventana='anio' necesita "
+        "'anio' (o 'fecha'): si falta, la tool devuelve un error en vez de un resultado vacio. "
         "Sos un asistente del Panel de Control de auditoria interna. Ayudas con dos "
         "tipos de pregunta: (1) preguntas sobre los datos de auditoria ya cargados -- "
         "usa las tools disponibles, nunca inventes numeros ni nombres de empresa/"
@@ -93,7 +169,14 @@ def _system_instruction() -> str:
         "cada una) -- respondelas directo, sin necesitar ninguna tool, basandote "
         f"UNICAMENTE en esta descripcion real de las pestanas:\n{PESTANAS_PANEL}\n"
         "Si una tool devuelve un error, pedile al usuario que aclare en vez de "
-        "adivinar. Respondes siempre en espanol, de forma breve y concreta."
+        "adivinar. Respondes siempre en espanol, de forma breve y concreta. "
+        "NUNCA recalcules, redondees ni deduzcas por tu cuenta los numeros de una tool: "
+        "'porcentaje', 'cumplidas' y 'esperadas' se citan tal cual vienen en el resultado, y "
+        "si no los cita ninguna tool no existen. Si un numero que menciona el usuario no "
+        "coincide con el del tool, decilo explicitamente (lo mas probable es que este "
+        "mirando otro periodo o otro filtro) en vez de acomodar cifras para que cuadren "
+        "con lo que el usuario dijo."
+        + _describir_vista(vista)
     )
 
 _FECHA_PROP = {
@@ -105,12 +188,16 @@ _FECHA_PROP = {
     ),
 }
 _VENTANA_PROP = {
-    "type": "string", "enum": ["mes", "anio", "semana", "quincena"],
+    "type": "string", "enum": list(_VENTANAS_VALIDAS),
     "description": (
-        "mes = solo Diario/Semanal/Quincenal/Mensual; anio = incluye tambien "
-        "Trimestral/Cuatrimestral/Semestral/Anual; semana/quincena = un rango de "
-        "dias puntual (requiere 'fecha' como ancla, ej. hoy, para saber cual "
-        "semana ISO lunes-domingo o cual quincena dia 1-15/16-fin de mes)."
+        "Las mismas 6 ventanas de tiempo que el panel. Cada una cuenta solo las "
+        "frecuencias cuyo periodo completo cabe dentro: dia = solo Diario; semana = "
+        "Diario/Semanal; quincena = agrega Quincenal; mes = agrega Mensual; trimestre = "
+        "agrega Trimestral; anio = agrega tambien Cuatrimestral/Semestral/Anual. "
+        "dia/semana/quincena/trimestre necesitan 'fecha' como ancla (ej. hoy) para saber "
+        "cual dia, cual semana ISO lunes-domingo, cual quincena (dia 1-15 / 16-fin de mes) "
+        "o cual trimestre calcular; mes necesita 'mes' (o 'fecha') y anio necesita 'anio' "
+        "(o 'fecha')."
     ),
 }
 _RESPONSABLE_PROP = {"type": "string", "description": "Nombre exacto del auditor responsable (ver listar_valores)"}
@@ -221,14 +308,15 @@ TOOLS = [
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
                         "responsable": _RESPONSABLE_PROP,
-                        "ventana": {
-                            "type": "string", "enum": ["semana", "quincena"],
-                            "description": "Opcional. Solo para acotar a una semana o quincena puntual (requiere 'fecha' como ancla). Si se omite, se usa mes/anio.",
-                        },
+                        "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
-                            "description": "1-12. Si se omite, trae anomalias de todo el anio, no de un mes en particular.",
+                            "description": (
+                                "1-12. Si se omite (y sin 'ventana' ni 'fecha'), trae anomalias de "
+                                "todo el anio, no de un mes en particular. Con ventana='mes' es "
+                                "obligatorio mandar 'mes' o 'fecha'."
+                            ),
                         },
                         "fecha": _FECHA_PROP,
                     },
@@ -373,6 +461,9 @@ class handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
         contents = body.get("contents") or []
+        # Estado de vista del panel (pestana/ventana/fecha/filtros) -- opcional a proposito: si
+        # el cliente no lo manda, el prompt queda como antes en vez de fallar.
+        vista = body.get("vista")
         if not contents:
             self._send_json(400, {"error": "Falta 'contents'"})
             return
@@ -383,7 +474,7 @@ class handler(BaseHTTPRequestHandler):
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
                 json={
                     "contents": contents,
-                    "systemInstruction": {"parts": [{"text": _system_instruction()}]},
+                    "systemInstruction": {"parts": [{"text": _system_instruction(vista)}]},
                     "tools": TOOLS,
                 },
                 timeout=30,

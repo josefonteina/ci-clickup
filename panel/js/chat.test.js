@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml, construirTarjetaResumen, tarjetaResumenAHtml } from "./chat.js";
+import { filtrarPorVentana, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
 
 const INSTANCES = [
   {
@@ -133,9 +134,9 @@ test("ejecutarTool: get_cumplimiento con 'fecha' responde el dia puntual, no el 
 
 test("instanciasFiltradas: ventana 'semana' prioriza sobre mes/anio y filtra por rango ISO lunes-domingo", () => {
   const instances = [
-    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" }, // lunes, semana A
-    { cod: 6, empresa: "NEOMARKET SA", due_date: "2020-06-18T12:00:00Z" }, // jueves, misma semana A
-    { cod: 7, empresa: "NEOMARKET SA", due_date: "2020-06-10T12:00:00Z" }, // semana anterior
+    { cod: 1, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-15T23:59:00Z" }, // lunes, semana A
+    { cod: 6, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-18T12:00:00Z" }, // jueves, misma semana A
+    { cod: 7, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-10T12:00:00Z" }, // semana anterior
   ];
   const resultado = instanciasFiltradas(instances, { ventana: "semana", fecha: "2020-06-15", anio: 2020 });
   assert.deepEqual(resultado.map((i) => i.cod), [1, 6]);
@@ -143,9 +144,9 @@ test("instanciasFiltradas: ventana 'semana' prioriza sobre mes/anio y filtra por
 
 test("instanciasFiltradas: ventana 'quincena' filtra por rango dia 1-15 / 16-fin de mes", () => {
   const instances = [
-    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" }, // quincena 1 (1-15)
-    { cod: 6, empresa: "NEOMARKET SA", due_date: "2020-06-18T12:00:00Z" }, // quincena 2 (16-30)
-    { cod: 7, empresa: "NEOMARKET SA", due_date: "2020-06-10T12:00:00Z" }, // quincena 1
+    { cod: 1, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-15T23:59:00Z" }, // quincena 1 (1-15)
+    { cod: 6, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-18T12:00:00Z" }, // quincena 2 (16-30)
+    { cod: 7, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-10T12:00:00Z" }, // quincena 1
   ];
   const resultado = instanciasFiltradas(instances, { ventana: "quincena", fecha: "2020-06-15", anio: 2020 });
   assert.deepEqual(resultado.map((i) => i.cod), [1, 7]);
@@ -153,8 +154,8 @@ test("instanciasFiltradas: ventana 'quincena' filtra por rango dia 1-15 / 16-fin
 
 test("instanciasFiltradas: ventana 'semana' tambien filtra por empresa/sucursal/area", () => {
   const instances = [
-    { cod: 1, empresa: "NEOMARKET SA", due_date: "2020-06-15T23:59:00Z" },
-    { cod: 2, empresa: "APOLO IMPORT SA", due_date: "2020-06-16T23:59:00Z" },
+    { cod: 1, empresa: "NEOMARKET SA", frecuencia: "Diario", due_date: "2020-06-15T23:59:00Z" },
+    { cod: 2, empresa: "APOLO IMPORT SA", frecuencia: "Diario", due_date: "2020-06-16T23:59:00Z" },
   ];
   const resultado = instanciasFiltradas(instances, { ventana: "semana", fecha: "2020-06-15", empresa: "NEOMARKET SA", anio: 2020 });
   assert.deepEqual(resultado.map((i) => i.cod), [1]);
@@ -162,9 +163,9 @@ test("instanciasFiltradas: ventana 'semana' tambien filtra por empresa/sucursal/
 
 test("ejecutarTool: get_cumplimiento con ventana 'semana' calcula sobre esa semana, no sobre el mes/anio completo", () => {
   const instances = [
-    { due_date: "2020-06-15T23:59:00Z", status_type: "closed", date_closed: "2020-06-15T00:00:00Z" }, // en la semana, cumplida
-    { due_date: "2020-06-18T23:59:00Z", status_type: "open", date_closed: null }, // en la semana, sin cumplir
-    { due_date: "2020-06-10T23:59:00Z", status_type: "closed", date_closed: "2020-06-10T00:00:00Z" }, // fuera de la semana
+    { frecuencia: "Diario", due_date: "2020-06-15T23:59:00Z", status_type: "closed", date_closed: "2020-06-15T00:00:00Z" }, // en la semana, cumplida
+    { frecuencia: "Diario", due_date: "2020-06-18T23:59:00Z", status_type: "open", date_closed: null }, // en la semana, sin cumplir
+    { frecuencia: "Diario", due_date: "2020-06-10T23:59:00Z", status_type: "closed", date_closed: "2020-06-10T00:00:00Z" }, // fuera de la semana
   ];
   const resultado = ejecutarTool(instances, "get_cumplimiento", { ventana: "semana", fecha: "2020-06-15", anio: 2020 });
   assert.deepEqual(resultado, {
@@ -557,4 +558,113 @@ test("construirTarjetaResumen: get_cumplimiento con ventana semana/quincena etiq
 
 test("construirTarjetaResumen: get_desglose(sucursal) con resultado vacio no genera tarjeta (evita burbuja vacia)", () => {
   assert.equal(construirTarjetaResumen("get_desglose", { campo: "sucursal" }, []), null);
+});
+
+// --- Paridad con el filtro de periodo del panel (regresion del 2026-08-21) -------------------
+//
+// El chat tenia su propia copia del filtro de periodo (rangoSemana/rangoQuincena a mano +
+// filtrarInstanciasPorDia, sin el filtro de frecuencia por ventana) y quedo desincronizada del
+// panel cuando este gano las 6 ventanas: medido contra el snapshot real, la quincena daba 60%
+// en el panel y 67% en el chat, y "trimestre" no existia en el chat. Estos tests comparan las
+// dos rutas contra la MISMA funcion que usa el panel para que no puedan volver a divergir.
+const INSTANCES_VENTANAS = [
+  { cod: 1, empresa: "NEOMARKET SA", frecuencia: "Diario", start_date: "2020-06-15T00:00:00Z", due_date: "2020-06-15T23:59:00Z", status_type: "open" },
+  { cod: 2, empresa: "NEOMARKET SA", frecuencia: "Semanal", start_date: "2020-06-15T00:00:00Z", due_date: "2020-06-21T23:59:00Z", status_type: "open" },
+  { cod: 3, empresa: "NEOMARKET SA", frecuencia: "Quincenal", start_date: "2020-06-16T00:00:00Z", due_date: "2020-06-30T23:59:00Z", status_type: "open" },
+  { cod: 4, empresa: "NEOMARKET SA", frecuencia: "Mensual", start_date: "2020-06-01T00:00:00Z", due_date: "2020-06-30T23:59:00Z", status_type: "open" },
+  { cod: 5, empresa: "NEOMARKET SA", frecuencia: "Trimestral", start_date: "2020-04-01T00:00:00Z", due_date: "2020-06-30T23:59:00Z", status_type: "open" },
+  { cod: 6, empresa: "NEOMARKET SA", frecuencia: "Anual", start_date: "2020-01-01T00:00:00Z", due_date: "2020-12-31T23:59:00Z", status_type: "open" },
+  { cod: 7, empresa: "NEOMARKET SA", frecuencia: "S/necesidad", start_date: "2020-06-15T00:00:00Z", due_date: null, status_type: "open" },
+];
+
+for (const ventana of ["dia", "semana", "quincena", "mes", "trimestre", "anio"]) {
+  test(`instanciasFiltradas: ventana '${ventana}' devuelve exactamente lo mismo que filtrarPorVentana (el filtro del panel)`, () => {
+    const fecha = "2020-06-15";
+    const delChat = instanciasFiltradas(INSTANCES_VENTANAS, { ventana, fecha, anio: 2020, mes: 6 });
+    const delPanel = filtrarPorVentana(INSTANCES_VENTANAS, { ventana, fecha, anio: 2020, mes: 6 });
+    assert.deepEqual(delChat.map((i) => i.cod), delPanel.map((i) => i.cod));
+  });
+}
+
+test("instanciasFiltradas: ventana 'quincena' aplica el filtro de frecuencia por ventana (una Mensual que vence dentro NO entra)", () => {
+  // El bug real: el chat contaba la Mensual que vence el 30/06 dentro de la 2da quincena de
+  // junio, el panel no (regla "el periodo completo tiene que caber en la ventana").
+  const resultado = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "quincena", fecha: "2020-06-20", anio: 2020 });
+  // Diario/Semanal/Quincenal entran; la Mensual (cod 4) y la Trimestral (cod 5), que tambien
+  // vencen el 30/06, quedan afuera porque su periodo no cabe entero en la quincena.
+  assert.deepEqual(resultado.map((i) => i.cod), [2, 3]);
+});
+
+test("instanciasFiltradas: ventana 'trimestre' (ventana nueva del panel) filtra por el trimestre de la fecha ancla", () => {
+  const resultado = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "trimestre", fecha: "2020-06-15", anio: 2020 });
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 2, 3, 4, 5]);
+});
+
+test("ejecutarTool: ventana 'trimestre' sin 'fecha' es un error explicito, no un resultado vacio en silencio", () => {
+  const resultado = ejecutarTool(INSTANCES_VENTANAS, "get_cumplimiento", { ventana: "trimestre", anio: 2020 });
+  assert.match(resultado.error, /fecha/);
+});
+
+test("ejecutarTool: ventana 'dia' sin 'fecha' es un error explicito", () => {
+  const resultado = ejecutarTool(INSTANCES_VENTANAS, "get_cumplimiento", { ventana: "dia", anio: 2020 });
+  assert.match(resultado.error, /fecha/);
+});
+
+test("ejecutarTool: ventana 'mes' sin 'mes' ni 'fecha' es un error explicito (antes devolvia cero filas en silencio)", () => {
+  const resultado = ejecutarTool(INSTANCES_VENTANAS, "get_cumplimiento", { ventana: "mes", anio: 2020 });
+  assert.match(resultado.error, /mes/);
+});
+
+test("instanciasFiltradas: ventana 'mes' con 'fecha' y sin 'mes' deriva el mes/anio de la fecha ancla", () => {
+  const resultado = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "mes", fecha: "2020-06-15" });
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 2, 3, 4]);
+});
+
+test("instanciasFiltradas: 'mes' explicito le gana al mes de la fecha ancla si vienen los dos", () => {
+  const resultado = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "mes", fecha: "2020-06-15", anio: 2020, mes: 4 });
+  assert.deepEqual(resultado.map((i) => i.cod), []);
+});
+
+test("ejecutarTool: ventana 'anio' sin 'anio' ni 'fecha' es un error explicito (antes devolvia cero filas en silencio)", () => {
+  const resultado = ejecutarTool(INSTANCES_VENTANAS, "get_cumplimiento", { ventana: "anio" });
+  assert.match(resultado.error, /anio/);
+});
+
+test("instanciasFiltradas: ventana 'anio' deriva el anio de la fecha ancla si no viene 'anio'", () => {
+  const resultado = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "anio", fecha: "2020-03-01" });
+  assert.deepEqual(resultado.map((i) => i.cod), [1, 2, 3, 4, 5, 6]);
+});
+
+test("instanciasFiltradas: el filtro sin frecuencia (anomalias/listar_instancias) SI incluye S/necesidad", () => {
+  const conFrecuencia = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "anio", anio: 2020 });
+  const sinFrecuencia = instanciasFiltradas(INSTANCES_VENTANAS, { ventana: "anio", anio: 2020 }, filtrarPorVentanaSinFrecuencia);
+  assert.ok(!conFrecuencia.some((i) => i.frecuencia === "S/necesidad"));
+  assert.ok(sinFrecuencia.some((i) => i.frecuencia === "S/necesidad"));
+});
+
+test("ejecutarTool: listar_instancias con 'fecha' lista TODA tarea que vence ese dia, no solo las Diarias", () => {
+  // Es una pregunta operativa ("cuales vencen hoy"), no un %: acotarla a la frecuencia de la
+  // ventana esconderia una Mensual que vence justo hoy.
+  const resultado = ejecutarTool(INSTANCES_VENTANAS, "listar_instancias", { fecha: "2020-06-30", anio: 2020 });
+  assert.deepEqual(resultado.tareas.map((t) => t.cod).sort(), [3, 4, 5]);
+});
+
+test("ejecutarTool: get_anomalias acepta las ventanas nuevas (dia/trimestre) sin errores", () => {
+  const instances = [
+    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 9, nombre: "T9", frecuencia: "S/necesidad", periodo: "2020-06-15",
+      start_date: "2020-06-15T00:00:00Z", due_date: "2020-06-15T23:59:00Z",
+      criterios: [{ criterio: "Faltante", resuelto: true, evidencia: "2" }] },
+  ];
+  const porDia = ejecutarTool(instances, "get_anomalias", { fecha: "2020-06-15", anio: 2020 });
+  assert.equal(porDia.total, 1);
+  const porTrimestre = ejecutarTool(instances, "get_anomalias", { ventana: "trimestre", fecha: "2020-06-15", anio: 2020 });
+  assert.equal(porTrimestre.total, 1);
+});
+
+test("construirTarjetaResumen: etiqueta las ventanas nuevas (dia/trimestre) sin confundirlas con un dia suelto", () => {
+  const counts = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
+  const trimestre = construirTarjetaResumen("get_cumplimiento", { ventana: "trimestre", fecha: "2026-08-10", anio: 2026 }, counts);
+  assert.equal(trimestre.filas[0].etiqueta, "trimestre del 2026-08-10");
+  const dia = construirTarjetaResumen("get_cumplimiento", { ventana: "dia", fecha: "2026-08-10", anio: 2026 }, counts);
+  assert.equal(dia.filas[0].etiqueta, "2026-08-10");
 });
