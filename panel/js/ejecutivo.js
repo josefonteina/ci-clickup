@@ -20,6 +20,11 @@ const TOPE_SUCURSALES_SIN_EMPRESA = 10;
 // Una fila del ranking: barra + indicador de delta. Las de empresa perforan al nivel sucursal
 // (data-ejecutivo-drill); las de sucursal setean el filtro global de la pestaña Desglose, que es
 // donde se ve el detalle por tarea de esa sucursal.
+//
+// El slot del delta se emite SIEMPRE, incluso vacio: es una columna de ancho fijo de la grilla de
+// .ejec-fila-empresa, y sin el la barra de una fila sin delta se estira hasta el borde y se lee
+// como mejor rendimiento que una fila con mayor porcentaje que si tiene delta (bug real: TIENDA
+// 87% dibujaba una barra mas larga que VE 90%).
 function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
   const atributoDrill = drillEmpresa ? ` data-ejecutivo-drill="${escapeHtml(drillEmpresa)}"` : "";
   return `<div class="ejec-fila-empresa"${atributoDrill}>
@@ -32,7 +37,7 @@ function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
       tooltip: fila.porcentaje === null ? "Sin datos aún" : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
       indice,
     })}
-    ${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos })}
+    <div class="ejec-fila-delta">${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos })}</div>
   </div>`;
 }
 

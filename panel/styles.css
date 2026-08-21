@@ -635,8 +635,20 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .ejec-ranking-encabezado h2 { margin-bottom: 0; }
 
 .ejec-nota { font-size: var(--txt-xs); color: var(--color-texto-secundario); margin: 0 0 8px; }
-.ejec-fila-empresa { display: flex; align-items: center; gap: 12px; }
-.ejec-fila-empresa .barra-fila { flex: 1; }
+/* Grilla y no flex: la columna del delta tiene ancho FIJO para que el track de la barra mida
+   exactamente lo mismo en todas las filas. Con flex, una fila sin delta (sin periodo anterior con
+   datos) le comia el espacio a la barra y la dibujaba mas larga que una fila con mejor porcentaje
+   pero con delta -- las barras del ranking dejaban de ser comparables entre si. */
+.ejec-fila-empresa { display: grid; grid-template-columns: 1fr 240px; align-items: center; gap: 12px; }
+/* 240px + nowrap: el texto mas largo ("= Sin cambio vs. período anterior") mide ~225px a 14px/600;
+   si envolviera, la fila con delta quedaria mas alta que las demas del mismo ranking. */
+.ejec-fila-delta { min-width: 0; white-space: nowrap; }
+@media (max-width: 900px) {
+  /* El delta baja abajo de la barra: asi todas las barras siguen midiendo lo mismo (el ancho
+     completo) en vez de reservar 210px que en pantalla angosta aplastarian el track. */
+  .ejec-fila-empresa { grid-template-columns: 1fr; gap: 4px; }
+  .ejec-fila-delta:not(:empty) { padding-left: 168px; white-space: normal; }
+}
 .fila-atencion { cursor: pointer; }
 .fila-atencion:hover { background: var(--color-bg); }
 
@@ -645,6 +657,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .tiles { grid-template-columns: 1fr; }
   .ejec-hero { flex-direction: column; align-items: stretch; }
   .ejec-hero-tendencia { align-items: flex-start; }
+  /* La columna de label de .barra-fila baja de 160px a 90px acá: el delta se alinea con ella. */
+  .ejec-fila-delta:not(:empty) { padding-left: 98px; }
 }
 
 /* Contenedor de ancho maximo. Sin esto, en un monitor ancho las filas de tabla se estiran de

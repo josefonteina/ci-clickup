@@ -171,3 +171,23 @@ test("renderEjecutivo: en modo sucursal se puede volver a la comparacion de empr
   assert.match(container.innerHTML, /data-ejecutivo-modo="empresa"/);
   assert.match(container.innerHTML, /Cumplimiento por sucursal/);
 });
+
+// Bug real (2026-08-21): TIENDA con 87% dibujaba una barra mas larga que VE con 90%, porque la
+// fila sin delta no emitia ningun slot y la barra (flex: 1) se estiraba hasta el borde. El slot
+// vacio es lo que mantiene identico el ancho del track y hace comparables las barras entre si.
+test("renderEjecutivo: toda fila del ranking emite el slot del delta, tambien sin periodo anterior", () => {
+  const container = {};
+  const todas = [
+    // A-UNO tiene julio y agosto -> delta calculable. A-DOS solo agosto -> deltaPuntos null.
+    cerrada({ empresa: "A", sucursal: "A-UNO", periodo: "Julio 2026", start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T00:00:00Z", date_closed: "2026-07-05T00:00:00Z" }),
+    cerrada({ empresa: "A", sucursal: "A-UNO" }),
+    cerrada({ empresa: "A", sucursal: "A-DOS" }),
+  ];
+  renderEjecutivo(container, todas, {
+    ...OPCIONES, todasLasInstancias: todas, ejecutivoModo: "sucursal", ejecutivoEmpresa: "A",
+  });
+  const slots = container.innerHTML.match(/class="ejec-fila-delta"/g) || [];
+  assert.equal(slots.length, 2);
+  // Y el de A-DOS queda vacio, no ausente.
+  assert.match(container.innerHTML, /<div class="ejec-fila-delta"><\/div>/);
+});
