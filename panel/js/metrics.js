@@ -571,6 +571,41 @@ export function requiereAtencion(instances, { limite = 10, minEsperadas = 3 } = 
 // Recibe el dataset SIN filtrar por empresa a proposito: la vista Ejecutiva compara empresas
 // entre si, asi que aplicarle el filtro global de empresa la dejaria con una sola fila. Es la
 // misma asimetria (y por la misma razon) que el modo "Por Empresa" de la pestaña Evolucion.
+// Ranking de sucursales, el nivel de abajo del de empresas. Dos diferencias con el de empresas,
+// las dos por los datos reales (ci_clickup.xlsx: 51 pares empresa+sucursal, 27 de ellos de
+// NEOMARKET SA sola):
+//
+//  - Agrupa por empresa+sucursal, NUNCA por nombre de sucursal: hay 51 pares pero solo 35 nombres
+//    unicos -- "MATRIZ" la comparten 14 empresas. Agrupar por nombre fusionaria sucursales de
+//    empresas distintas en una sola fila con un porcentaje que no significa nada.
+//  - Ordena de PEOR a mejor y acepta un limite: 51 barras no son una vista ejecutiva. Al revés
+//    del de empresas, que son 15 y se muestran todas de mejor a peor.
+export function rankingSucursalesConDelta(instances, { ventana, fecha, empresa, limite }, now = new Date()) {
+  const alcance = empresa ? instances.filter((i) => i.empresa === empresa) : instances;
+  const porSucursal = new Map();
+  for (const i of alcance) {
+    const clave = `${i.empresa} ${i.sucursal}`;
+    if (!porSucursal.has(clave)) porSucursal.set(clave, { empresa: i.empresa, sucursal: i.sucursal, grupo: [] });
+    porSucursal.get(clave).grupo.push(i);
+  }
+  const filas = Array.from(porSucursal.values())
+    .map(({ empresa: emp, sucursal, grupo }) => {
+      const { actual, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
+      return { empresa: emp, sucursal, ...actual, deltaPuntos };
+    });
+
+  // Seleccionar y mostrar son dos ordenes distintos, y confundirlos invierte el sentido de la
+  // seccion: el limite se queda con las PEORES (lo que la vista ejecutiva necesita), pero la
+  // lista se devuelve de MEJOR a peor, igual que el ranking de empresas. Cortar las primeras de
+  // una lista ya ordenada mejor-primero daria las 10 mejores.
+  //
+  // Una sucursal sin datos (porcentaje null) queda ultima en los dos ordenes: no es un 0% real,
+  // asi que no compite por entrar al limite ni encabeza la lista.
+  const peoresPrimero = [...filas].sort((a, b) => (a.porcentaje ?? 101) - (b.porcentaje ?? 101));
+  const seleccion = limite ? peoresPrimero.slice(0, limite) : filas;
+  return seleccion.sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+}
+
 export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new Date()) {
   const porEmpresa = new Map();
   for (const i of instances) {

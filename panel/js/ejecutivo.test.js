@@ -115,3 +115,59 @@ test("renderEjecutivo: muestra el delta contra el periodo anterior cuando hay da
   assert.match(container.innerHTML, /delta-sube/);
   assert.match(container.innerHTML, /\+100 pts/);
 });
+
+// --- Ranking con drill-down empresa -> sucursal ---
+
+test("renderEjecutivo: por defecto compara empresas y ofrece el toggle a sucursal", () => {
+  const container = {};
+  const todas = [cerrada({ empresa: "A" }), instanciaBase({ empresa: "B" })];
+  renderEjecutivo(container, todas, { ...OPCIONES, todasLasInstancias: todas });
+  assert.match(container.innerHTML, /Cumplimiento por empresa/);
+  assert.match(container.innerHTML, /data-ejecutivo-modo="sucursal"/);
+});
+
+test("renderEjecutivo: en modo sucursal con una empresa perforada lista solo sus sucursales", () => {
+  const container = {};
+  const todas = [
+    cerrada({ empresa: "A", sucursal: "A-UNO" }),
+    instanciaBase({ empresa: "A", sucursal: "A-DOS" }),
+    instanciaBase({ empresa: "B", sucursal: "B-UNO" }),
+  ];
+  renderEjecutivo(container, todas, {
+    ...OPCIONES, todasLasInstancias: todas, ejecutivoModo: "sucursal", ejecutivoEmpresa: "A",
+  });
+  // Se afirma sobre los id de las barras, no sobre todo el HTML: la tabla "Requiere atencion"
+  // tambien nombra sucursales y haria pasar (o fallar) el test por el motivo equivocado.
+  assert.match(container.innerHTML, /id="ejec-sucursal-A-A-UNO"/);
+  assert.match(container.innerHTML, /id="ejec-sucursal-A-A-DOS"/);
+  assert.doesNotMatch(container.innerHTML, /id="ejec-sucursal-B-B-UNO"/);
+});
+
+// Con 51 pares empresa+sucursal en el Excel real, una lista plana no es una vista ejecutiva.
+test("renderEjecutivo: en modo sucursal sin empresa perforada muestra las peores etiquetadas con su empresa", () => {
+  const container = {};
+  const todas = [cerrada({ empresa: "A", sucursal: "MATRIZ" }), instanciaBase({ empresa: "B", sucursal: "MATRIZ" })];
+  renderEjecutivo(container, todas, {
+    ...OPCIONES, todasLasInstancias: todas, ejecutivoModo: "sucursal", ejecutivoEmpresa: null,
+  });
+  // Sin la empresa en la etiqueta, las dos filas se leerian como la misma sucursal.
+  assert.match(container.innerHTML, /A · MATRIZ/);
+  assert.match(container.innerHTML, /B · MATRIZ/);
+});
+
+test("renderEjecutivo: la barra de empresa perfora a sucursal en vez de setear un filtro muerto", () => {
+  const container = {};
+  const todas = [cerrada({ empresa: "A" })];
+  renderEjecutivo(container, todas, { ...OPCIONES, todasLasInstancias: todas });
+  assert.match(container.innerHTML, /data-ejecutivo-drill="A"/);
+});
+
+test("renderEjecutivo: en modo sucursal se puede volver a la comparacion de empresas", () => {
+  const container = {};
+  const todas = [cerrada({ empresa: "A", sucursal: "A-UNO" })];
+  renderEjecutivo(container, todas, {
+    ...OPCIONES, todasLasInstancias: todas, ejecutivoModo: "sucursal", ejecutivoEmpresa: "A",
+  });
+  assert.match(container.innerHTML, /data-ejecutivo-modo="empresa"/);
+  assert.match(container.innerHTML, /Cumplimiento por sucursal/);
+});

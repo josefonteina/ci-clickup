@@ -345,6 +345,8 @@ function renderizarTab(tab) {
     renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
       ...opcionesVentana,
       todasLasInstancias: state.snapshot.instances,
+      ejecutivoModo: state.ejecutivoModo,
+      ejecutivoEmpresa: state.ejecutivoEmpresa,
     });
   } else if (tab === "resumen") {
     renderResumen(document.getElementById("tab-resumen"), filtradas, {
@@ -735,6 +737,27 @@ function wireFiltros() {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
     if (comentarioEl) {
       comentarioEl.classList.toggle("comentario-expandido");
+      return;
+    }
+
+    // Toggle de nivel del ranking de la pestaña Ejecutivo. Volver a "empresa" limpia la empresa
+    // perforada; ir a "sucursal" la conserva, para que el toggle sirva tambien para volver a un
+    // nivel ya perforado (mismo bug que se corrigio en el toggle de Evolucion).
+    const modoEjecutivoEl = e.target.closest("[data-ejecutivo-modo]");
+    if (modoEjecutivoEl) {
+      state.ejecutivoModo = modoEjecutivoEl.dataset.ejecutivoModo;
+      if (state.ejecutivoModo === "empresa") state.ejecutivoEmpresa = null;
+      rerender();
+      return;
+    }
+
+    // Click en una barra de empresa: perfora al nivel sucursal de esa empresa. Antes seteaba
+    // state.filtro con tab "ejecutivo", que renderEjecutivo nunca lee -- el click no hacia nada.
+    const drillEl = e.target.closest("[data-ejecutivo-drill]");
+    if (drillEl) {
+      state.ejecutivoEmpresa = drillEl.dataset.ejecutivoDrill;
+      state.ejecutivoModo = "sucursal";
+      rerender();
       return;
     }
 

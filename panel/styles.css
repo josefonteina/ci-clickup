@@ -626,6 +626,14 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .tile-clickeable:hover { box-shadow: var(--sombra-hover); transform: translateY(-2px); }
 .tile-clickeable:active { transform: scale(0.98); }
 
+/* Titulo de la seccion y su toggle de nivel en la misma linea. El toggle a la derecha para que
+   el titulo siga siendo lo primero que se lee. */
+.ejec-ranking-encabezado {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sp-3); flex-wrap: wrap;
+}
+.ejec-ranking-encabezado h2 { margin-bottom: 0; }
+
 .ejec-nota { font-size: var(--txt-xs); color: var(--color-texto-secundario); margin: 0 0 8px; }
 .ejec-fila-empresa { display: flex; align-items: center; gap: 12px; }
 .ejec-fila-empresa .barra-fila { flex: 1; }

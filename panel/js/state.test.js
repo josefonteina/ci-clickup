@@ -30,6 +30,7 @@ test("round-trip: deserializar(serializar(estado)) devuelve el mismo estado de v
     empresa: "NEOMARKET SA", sucursal: "BOX AHO AHO", ventana: "quincena",
     fecha: "2026-08-05", tab: "anomalias", agruparPor: "responsable",
     evolucionModo: "sector", evolucionSucursal: "CD LUQUE", evolucionSector: "SALA VENTA",
+    ejecutivoModo: "sucursal", ejecutivoEmpresa: "NEOMARKET SA",
     filtro: { tab: "desglose", campo: "sucursal", valor: "CDE" },
     anomaliasFiltros: [{ campo: "criterio", valor: "Faltante: grave, urgente" }],
     desgloseBusqueda: "arqueo", anomaliasBusqueda: "", historicoBusqueda: "", evolucionBusqueda: "sala",
@@ -66,10 +67,11 @@ test("deserializarEstado: tolera el '#' inicial", () => {
 });
 
 test("deserializarEstado: un valor de enum invalido cae al default sin lanzar", () => {
-  const s = deserializarEstado("v=trimestreX&tab=inexistente&em=nada&g=raro", crearEstadoInicial(NOW));
+  const s = deserializarEstado("v=trimestreX&tab=inexistente&em=nada&g=raro&jm=nivelInexistente", crearEstadoInicial(NOW));
   assert.equal(s.ventana, "mes");
   assert.equal(s.tab, "ejecutivo");
   assert.equal(s.evolucionModo, "empresa");
+  assert.equal(s.ejecutivoModo, "empresa");
   assert.equal(s.agruparPor, "area");
 });
 

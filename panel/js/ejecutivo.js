@@ -6,12 +6,69 @@
 // (nunca toca document) -- por eso se puede testear con `const container = {}` sin jsdom.
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
-  requiereAtencion, rankingEmpresasConDelta, resumenEstados, anomaliasDe, tareasBajaFrecuencia,
+  requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe, tareasBajaFrecuencia,
   clasificar,
 } from "./metrics.js";
 import {
   donutSVG, sparklineSVG, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
 } from "./charts.js";
+
+// Sin empresa perforada, "por sucursal" son las 51 sucursales del Excel real (27 de NEOMARKET SA
+// sola): se muestran solo las peores, que es lo que una vista ejecutiva necesita responder.
+const TOPE_SUCURSALES_SIN_EMPRESA = 10;
+
+// Una fila del ranking: barra + indicador de delta. Las de empresa perforan al nivel sucursal
+// (data-ejecutivo-drill); las de sucursal setean el filtro global de la pestaña Desglose, que es
+// donde se ve el detalle por tarea de esa sucursal.
+function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
+  const atributoDrill = drillEmpresa ? ` data-ejecutivo-drill="${escapeHtml(drillEmpresa)}"` : "";
+  return `<div class="ejec-fila-empresa"${atributoDrill}>
+    ${barraHorizontalHTML({
+      id,
+      label,
+      porcentaje: fila.porcentaje,
+      color: clasificar(fila.porcentaje),
+      ...(drillEmpresa ? {} : { filtroCampo: "sucursal", filtroValor: fila.sucursal, filtroTab: "desglose" }),
+      tooltip: fila.porcentaje === null ? "Sin datos aún" : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
+      indice,
+    })}
+    ${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos })}
+  </div>`;
+}
+
+function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales }) {
+  const porSucursal = modo === "sucursal";
+  const filas = porSucursal ? rankingSucursales : ranking;
+  const titulo = porSucursal
+    ? `Cumplimiento por sucursal${empresa ? ` — ${escapeHtml(empresa)}` : ""}`
+    : "Cumplimiento por empresa";
+  const nota = porSucursal
+    ? (empresa
+      ? "Todas las sucursales de esta empresa, de mejor a peor."
+      : `Las ${TOPE_SUCURSALES_SIN_EMPRESA} sucursales con menor cumplimiento de todas las empresas, de mejor a peor. Clickeá una empresa para ver todas las suyas.`)
+    : "Compara todas las empresas entre sí: no aplica el filtro de empresa ni de sucursal.";
+
+  return `
+    <div class="ejec-ranking-encabezado">
+      <h2>${titulo}</h2>
+      <div class="toggle" role="group" aria-label="Nivel del ranking">
+        <button type="button" class="toggle-btn${porSucursal ? "" : " toggle-activo"}" data-ejecutivo-modo="empresa">Por empresa</button>
+        <button type="button" class="toggle-btn${porSucursal ? " toggle-activo" : ""}" data-ejecutivo-modo="sucursal">Por sucursal</button>
+      </div>
+    </div>
+    <p class="ejec-nota">${nota}</p>
+    <div class="grafico-barras">
+      ${filas.length === 0 ? `<p class="estado-vacio">Sin datos aún</p>` : filas.map((f, idx) => filaRankingHTML({
+        id: porSucursal ? `ejec-sucursal-${f.empresa}-${f.sucursal}` : `ejec-empresa-${f.empresa}`,
+        // La empresa va en la etiqueta cuando se mezclan varias: "MATRIZ" la comparten 14
+        // empresas en el Excel real, asi que sin eso dos filas se leerian como la misma sucursal.
+        label: porSucursal ? (empresa ? f.sucursal : `${f.empresa} · ${f.sucursal}`) : f.empresa,
+        fila: f,
+        drillEmpresa: porSucursal ? null : f.empresa,
+        indice: idx,
+      })).join("")}
+    </div>`;
+}
 
 const ETIQUETAS_ESTADO = {
   cumplida_a_tiempo: "Cumplidas a tiempo",
@@ -45,6 +102,7 @@ function filaAtencionHTML(f) {
 
 export function renderEjecutivo(container, instances, {
   ventana, anio, mes, fecha, todasLasInstancias = [], now = new Date(),
+  ejecutivoModo = "empresa", ejecutivoEmpresa = null,
 }) {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
@@ -57,6 +115,15 @@ export function renderEjecutivo(container, instances, {
     .filter((s) => s.estado === "vencida").length;
   const atencion = requiereAtencion(instances, { limite: 10 }, now);
   const ranking = rankingEmpresasConDelta(todasLasInstancias, { ventana, fecha }, now);
+  // Igual que el ranking de empresas, se calcula sobre todasLasInstancias (sin los filtros
+  // globales): la seccion compara entre si, y con el filtro aplicado quedaria una sola fila.
+  const rankingSucursales = rankingSucursalesConDelta(todasLasInstancias, {
+    ventana, fecha,
+    empresa: ejecutivoEmpresa,
+    // Perforada una empresa se muestran TODAS sus sucursales (27 como maximo, NEOMARKET SA);
+    // sin perforar hay 51 y solo entran las peores.
+    limite: ejecutivoEmpresa ? null : TOPE_SUCURSALES_SIN_EMPRESA,
+  }, now);
 
   container.innerHTML = `
     <div class="ejec-hero card">
@@ -100,24 +167,7 @@ export function renderEjecutivo(container, instances, {
       { clase: "vencida_abierta", valor: estados.vencida_abierta, etiqueta: ETIQUETAS_ESTADO.vencida_abierta },
     ] })}
 
-    <h2>Cumplimiento por empresa</h2>
-    <p class="ejec-nota">Compara todas las empresas entre sí: no aplica el filtro de empresa ni de sucursal.</p>
-    <div class="grafico-barras">
-      ${ranking.length === 0 ? `<p class="estado-vacio">Sin datos aún</p>` : ranking.map((r, idx) => `
-        <div class="ejec-fila-empresa">
-          ${barraHorizontalHTML({
-            id: `ejec-empresa-${r.empresa}`,
-            label: r.empresa,
-            porcentaje: r.porcentaje,
-            color: clasificar(r.porcentaje),
-            filtroCampo: "empresa",
-            filtroValor: r.empresa,
-            tooltip: r.porcentaje === null ? "Sin datos aún" : `${r.cumplidas} de ${r.esperadas} instancias cumplidas`,
-            indice: idx,
-          })}
-          ${indicadorDeltaHTML({ deltaPuntos: r.deltaPuntos })}
-        </div>`).join("")}
-    </div>
+    ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
 
     <h2>Requiere atención</h2>
     ${atencion.length === 0 ? `<p class="estado-vacio">No hay tareas que requieran atención en esta selección.</p>` : `

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rangoCalendario, anclaAlCambiarVentana } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -997,6 +997,63 @@ test("rankingEmpresasConDelta: una fila por empresa, ordenada por porcentaje des
   assert.equal(r[0].deltaPuntos, 50);
   assert.equal(r[1].porcentaje, 0);
   assert.equal(r[1].deltaPuntos, -100);
+});
+
+// La clave de agrupacion es empresa+sucursal, NO sucursal sola: en ci_clickup.xlsx hay 51 pares
+// (empresa, sucursal) pero solo 35 nombres unicos -- "MATRIZ" la comparten 14 empresas. Agrupar
+// por nombre de sucursal fusionaria sucursales de empresas distintas en una barra sin sentido.
+test("rankingSucursalesConDelta: dos empresas con una sucursal del mismo nombre no se fusionan", () => {
+  const mm = (m) => String(m).padStart(2, "0");
+  const inst = (empresa, sucursal, mes, cerrada) => instAtencion({
+    empresa, sucursal,
+    start_date: `2026-${mm(mes)}-01T00:00:00Z`, due_date: `2026-${mm(mes)}-28T00:00:00Z`,
+    ...(cerrada ? { status_type: "closed", status: "ejecutado", date_closed: `2026-${mm(mes)}-05T00:00:00Z` } : {}),
+  });
+  const instances = [
+    inst("A", "MATRIZ", 8, true),
+    inst("B", "MATRIZ", 8, false),
+  ];
+  const r = rankingSucursalesConDelta(instances, { ventana: "mes", fecha: "2026-08-01" }, AHORA_ATENCION);
+  assert.equal(r.length, 2);
+  // Mejor primero, igual que el ranking de empresas: A con 100% antes que B con 0%.
+  assert.deepEqual(r.map((x) => [x.empresa, x.sucursal, x.porcentaje]), [["A", "MATRIZ", 100], ["B", "MATRIZ", 0]]);
+});
+
+test("rankingSucursalesConDelta: acota a una empresa cuando se le pasa una", () => {
+  const inst = (empresa, sucursal) => instAtencion({ empresa, sucursal });
+  const instances = [inst("A", "S1"), inst("A", "S2"), inst("B", "S3")];
+  const r = rankingSucursalesConDelta(instances, { ventana: "mes", fecha: "2026-08-01", empresa: "A" }, AHORA_ATENCION);
+  assert.deepEqual(r.map((x) => x.sucursal), ["S1", "S2"]);
+});
+
+// Sin empresa son 51 sucursales en el Excel real: la vista ejecutiva muestra solo las peores.
+// El invariante mas facil de romper de toda la funcion: el limite SELECCIONA las peores, pero la
+// lista se MUESTRA de mejor a peor. Cortar las primeras de una lista ya ordenada mejor-primero
+// daria las 10 MEJORES -- lo contrario de lo que la vista ejecutiva necesita.
+test("rankingSucursalesConDelta: el limite se queda con las peores, no con las mejores", () => {
+  const inst = (sucursal, cerrada) => instAtencion({
+    sucursal, start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    ...(cerrada ? { status_type: "closed", status: "ejecutado", date_closed: "2026-08-05T00:00:00Z" } : {}),
+  });
+  const instances = [inst("BUENA-1", true), inst("BUENA-2", true), inst("MALA-1", false), inst("MALA-2", false)];
+  const r = rankingSucursalesConDelta(instances, { ventana: "mes", fecha: "2026-08-01", limite: 2 }, AHORA_ATENCION);
+  assert.deepEqual(r.map((x) => x.sucursal).sort(), ["MALA-1", "MALA-2"]);
+});
+
+test("rankingSucursalesConDelta: sin empresa devuelve las peores hasta el limite", () => {
+  const instances = Array.from({ length: 25 }, (_, i) => instAtencion({ empresa: "A", sucursal: `S${i}` }));
+  const r = rankingSucursalesConDelta(instances, { ventana: "mes", fecha: "2026-08-01", limite: 10 }, AHORA_ATENCION);
+  assert.equal(r.length, 10);
+});
+
+test("rankingSucursalesConDelta: ordena de mejor a peor, igual que el ranking de empresas", () => {
+  const mm = (m) => String(m).padStart(2, "0");
+  const inst = (sucursal, cerrada) => instAtencion({
+    sucursal, start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    ...(cerrada ? { status_type: "closed", status: "ejecutado", date_closed: "2026-08-05T00:00:00Z" } : {}),
+  });
+  const r = rankingSucursalesConDelta([inst("MALA", false), inst("BUENA", true)], { ventana: "mes", fecha: "2026-08-01" }, AHORA_ATENCION);
+  assert.deepEqual(r.map((x) => x.sucursal), ["BUENA", "MALA"]);
 });
 
 test("rankingEmpresasConDelta: una empresa sin datos en el periodo anterior tiene delta null", () => {
