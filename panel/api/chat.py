@@ -51,17 +51,23 @@ PESTANAS_PANEL = (
     "nunca entra al %."
 )
 
-# Valores validos de la vista activa. Tienen que seguir a VENTANAS/TABS de panel/js/state.js:
-# el bug del 2026-08-21 fue justamente que el chat quedo con la lista vieja de 4 ventanas y 5
-# pestanas cuando el panel ya tenia 6 de cada una (hay un test que compara ambas listas).
+# Valores validos de la vista activa. Tienen que seguir a VENTANAS/TABS/AGRUPACIONES/
+# MODOS_EVOLUCION de panel/js/state.js: el bug del 2026-08-21 fue justamente que el chat quedo
+# con la lista vieja de 4 ventanas y 5 pestanas cuando el panel ya tenia 6 de cada una (hay un
+# test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
 _TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico")
+_AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable")
+_MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_NOMBRE = 80
+# "todas" es el centinela de sin-filtro del panel (state.empresa/state.sucursal arrancan asi,
+# ver crearEstadoInicial en state.js), no el nombre de una empresa.
+_SIN_FILTRO = ("todas", "todos", "")
 
 
 def _texto_seguro(valor) -> str:
-    """Nombre de empresa/sucursal listo para interpolar en el system prompt.
+    """Texto de la vista listo para interpolar en el system prompt.
 
     Llega del navegador, asi que se colapsa a una sola linea (un salto de linea permitiria
     colar algo con forma de instruccion del sistema) y se recorta a un largo razonable.
@@ -71,6 +77,23 @@ def _texto_seguro(valor) -> str:
     return " ".join(valor.split())[:_MAX_NOMBRE]
 
 
+def _filtro_seguro(valor) -> str:
+    """Igual que _texto_seguro pero devuelve "" para el centinela "todas"/"todos"."""
+    limpio = _texto_seguro(valor)
+    return "" if limpio.lower() in _SIN_FILTRO else limpio
+
+
+def _describir_chip(chip) -> str:
+    if not isinstance(chip, dict):
+        return ""
+    campo = _texto_seguro(chip.get("campo"))
+    valor = _texto_seguro(chip.get("valor"))
+    if not campo or not valor:
+        return ""
+    tab = _texto_seguro(chip.get("tab"))
+    return f"{campo} = {valor}" + (f" (en {tab})" if tab else "")
+
+
 def _describir_vista(vista) -> str:
     """Describe la vista que el usuario tiene en pantalla, para el system prompt.
 
@@ -78,6 +101,10 @@ def _describir_vista(vista) -> str:
     default (el anio completo): preguntado por el 62% que mostraba el Ejecutivo con la ventana
     'mes' (937/1514), respondio sobre el anio entero (1487/2632 = 56%). Devuelve "" si no
     llega ningun dato de vista utilizable, para no ensuciar el prompt.
+
+    Los filtros de empresa/sucursal ademas se aplican a los argumentos de las tools del lado
+    del navegador (aplicarVista en chat.js) -- describirlos aca es para que el modelo pueda
+    explicar QUE esta mirando el usuario, no para que se acuerde de copiarlos.
     """
     if not isinstance(vista, dict):
         return ""
@@ -95,20 +122,51 @@ def _describir_vista(vista) -> str:
     if not partes:
         return ""
 
-    empresa = _texto_seguro(vista.get("empresa"))
-    sucursal = _texto_seguro(vista.get("sucursal"))
+    empresa = _filtro_seguro(vista.get("empresa"))
+    sucursal = _filtro_seguro(vista.get("sucursal"))
     partes.append(f"empresa '{empresa}'" if empresa else "todas las empresas (sin filtro)")
     partes.append(f"sucursal '{sucursal}'" if sucursal else "todas las sucursales (sin filtro)")
+
+    # Cada ajuste se describe solo si el usuario esta en la pestana que lo usa: decirle
+    # "Desglose agrupado por area" estando en Ejecutivo sugiere que mira otra pantalla.
+    agrupar = vista.get("agruparPor")
+    if tab == "desglose" and agrupar in _AGRUPACIONES_VALIDAS:
+        partes.append(f"Desglose agrupado por {agrupar}")
+
+    modo = vista.get("evolucionModo")
+    if tab == "evolucion" and modo in _MODOS_EVOLUCION_VALIDOS:
+        detalle = f"Evolucion en nivel '{modo}'"
+        drill = [
+            _filtro_seguro(vista.get("evolucionSucursal")),
+            _filtro_seguro(vista.get("evolucionSector")),
+        ]
+        drill = [d for d in drill if d]
+        if drill:
+            detalle += " perforada en " + " / ".join(drill)
+        partes.append(detalle)
+
+    chip = _describir_chip(vista.get("filtro"))
+    if chip:
+        partes.append(f"chip de filtro activo en la tabla: {chip}")
+    anomalias = vista.get("anomaliasFiltros")
+    if isinstance(anomalias, list):
+        chips = [c for c in (_describir_chip(c) for c in anomalias) if c]
+        if chips:
+            partes.append("filtros de la tabla de Anomalias: " + "; ".join(chips))
 
     return (
         " VISTA ACTIVA DEL PANEL, o sea lo que el usuario esta viendo en pantalla ahora mismo: "
         + "; ".join(partes)
-        + ". Si la pregunta es sobre un numero que el usuario ve en el panel ('que es este 62%', "
-        "'por que dice esto', 'como va esto') o no aclara otro periodo ni otro filtro, llama a "
-        "las tools con EXACTAMENTE estos parametros (ventana, fecha, empresa, sucursal): con "
-        "cualquier otro periodo el numero no va a coincidir con el que el usuario tiene delante. "
-        "Si el usuario pide explicitamente otro periodo, otra empresa u otra sucursal, ese pedido "
-        "gana sobre la vista activa."
+        + ". Este bloque se recalcula y te llega ACTUALIZADO en cada pregunta, no solo en la "
+        "primera: si el usuario cambia de pestana, de filtro o de periodo, lo de arriba ya "
+        "refleja el cambio, asi que nunca le digas que no tenes acceso a lo que esta viendo ni "
+        "que solo lo recibiste al inicio. Ademas, el filtro de empresa/sucursal y el periodo de "
+        "esta vista se aplican SOLOS a los argumentos de cada tool: el campo 'filtros_aplicados' "
+        "que viene con cada resultado te dice con que se consulto de verdad -- citalo si el "
+        "usuario pregunta por que un numero es el que es, y nunca especules sobre de donde puede "
+        "venir un numero que el usuario ve en pantalla. Para consultar a proposito FUERA de esta "
+        "vista (otra empresa, otro periodo, o todas las empresas) manda el parametro explicito: "
+        "empresa='todas' ignora el filtro de empresa del panel."
     )
 
 
@@ -200,6 +258,10 @@ _VENTANA_PROP = {
         "(o 'fecha')."
     ),
 }
+_HEREDA = (
+    " Si se omite, se usa el filtro que el panel tenga activo (ver VISTA ACTIVA); manda "
+    "'todas' para consultar a proposito sin ese filtro."
+)
 _RESPONSABLE_PROP = {"type": "string", "description": "Nombre exacto del auditor responsable (ver listar_valores)"}
 _EMPRESA_PARA_SUCURSAL_PROP = {
     "type": "string",
@@ -226,14 +288,14 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "empresa": {"type": "string", "description": "Nombre exacto de la empresa"},
-                        "sucursal": {"type": "string", "description": "Nombre exacto de la sucursal"},
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
                         "responsable": _RESPONSABLE_PROP,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
-                            "description": "1-12, solo aplica si ventana=mes. Si se omite (ej. el usuario pide el anio completo), se asume ventana=anio automaticamente.",
+                            "description": "1-12, solo aplica si ventana=mes. Para el anio completo manda ventana='anio' explicito; si no mandas ninguna de ventana/mes/fecha se usa el periodo que el panel tiene en pantalla (ver VISTA ACTIVA).",
                         },
                         "fecha": _FECHA_PROP,
                     },
@@ -260,7 +322,7 @@ TOOLS = [
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
-                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                            "description": "1-12, solo aplica si ventana=mes. Para el anio completo manda ventana='anio' explicito; si no mandas ninguna de ventana/mes/fecha se usa el periodo que el panel tiene en pantalla (ver VISTA ACTIVA).",
                         },
                         "fecha": _FECHA_PROP,
                     },
@@ -285,7 +347,7 @@ TOOLS = [
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
-                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                            "description": "1-12, solo aplica si ventana=mes. Para el anio completo manda ventana='anio' explicito; si no mandas ninguna de ventana/mes/fecha se usa el periodo que el panel tiene en pantalla (ver VISTA ACTIVA).",
                         },
                         "fecha": _FECHA_PROP,
                     },
@@ -313,9 +375,9 @@ TOOLS = [
                         "mes": {
                             "type": "integer",
                             "description": (
-                                "1-12. Si se omite (y sin 'ventana' ni 'fecha'), trae anomalias de "
-                                "todo el anio, no de un mes en particular. Con ventana='mes' es "
-                                "obligatorio mandar 'mes' o 'fecha'."
+                                "1-12. Con ventana='mes' es obligatorio mandar 'mes' o 'fecha'. Si "
+                                "no mandas ninguna de ventana/mes/fecha se usa el periodo del panel "
+                                "(ver VISTA ACTIVA); para todo el anio manda ventana='anio'."
                             ),
                         },
                         "fecha": _FECHA_PROP,
@@ -369,7 +431,7 @@ TOOLS = [
                         "anio": {"type": "integer"},
                         "mes": {
                             "type": "integer",
-                            "description": "1-12, solo aplica si ventana=mes. Si se omite, se asume ventana=anio automaticamente.",
+                            "description": "1-12, solo aplica si ventana=mes. Para el anio completo manda ventana='anio' explicito; si no mandas ninguna de ventana/mes/fecha se usa el periodo que el panel tiene en pantalla (ver VISTA ACTIVA).",
                         },
                         "fecha": _FECHA_PROP,
                     },

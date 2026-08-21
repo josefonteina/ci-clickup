@@ -154,6 +154,67 @@ export function instanciasFiltradas(instances, args, fnVentana = filtrarPorVenta
   return porEmpresaSucursalArea(base, args, instances);
 }
 
+// "todas" es el centinela de sin-filtro del panel (state.empresa/state.sucursal arrancan en
+// "todas", ver crearEstadoInicial en state.js), no un nombre de empresa: buscarlo con
+// resolverNombre daria un error de "no encontre todas". Tambien es el opt-out con el que el
+// modelo pide explicitamente ignorar el filtro del panel ("y las demas empresas?").
+const SENTINELA_TODAS = /^tod[oa]s$/i;
+
+function filtroDeVista(valor) {
+  if (typeof valor !== "string") return null;
+  const limpio = valor.trim();
+  return limpio && !SENTINELA_TODAS.test(limpio) ? limpio : null;
+}
+
+// Aplica la vista activa del panel a los argumentos que mando el modelo, rellenando solo los
+// huecos: lo que el modelo pide explicitamente siempre gana.
+//
+// Por que en codigo y no en el prompt: con la vista SOLO en el system prompt (primer intento del
+// 2026-08-21), el modelo la recitaba bien pero igual llamaba get_cumplimiento sin 'empresa' --
+// respondia 62% (todas las empresas) mientras el panel mostraba 54% (NEOMARKET SA, 657/1211) y
+// despues especulaba que el 54% "debia ser de una sucursal". Copiar los filtros es mecanico, asi
+// que lo hace el codigo; el prompt queda para lo que si es criterio del modelo.
+export function aplicarVista(args, vista) {
+  const efectivos = { ...args };
+
+  // Un "todas" explicito del modelo no es solo "sin valor": es "ignora el filtro del panel", asi
+  // que se anota para no volver a rellenarlo con el de la vista mas abajo.
+  const optOut = new Set();
+  for (const campo of ["empresa", "sucursal"]) {
+    const pedido = efectivos[campo];
+    if (typeof pedido === "string" && SENTINELA_TODAS.test(pedido.trim())) {
+      delete efectivos[campo];
+      optOut.add(campo);
+    }
+  }
+  if (!vista || typeof vista !== "object") return efectivos;
+
+  // campo="empresa" es justamente comparar empresas entre si (el ranking del Ejecutivo y el modo
+  // "Por Empresa" de Evolucion tampoco respetan estos filtros): inyectarlos dejaria una sola fila.
+  if (args.campo !== "empresa") {
+    for (const campo of ["empresa", "sucursal"]) {
+      if (efectivos[campo] != null || optOut.has(campo)) continue;
+      const deVista = filtroDeVista(vista[campo]);
+      if (deVista) efectivos[campo] = deVista;
+    }
+  }
+
+  const anclaVista = typeof vista.fecha === "string" && FECHA_RE.test(vista.fecha) ? vista.fecha : null;
+  const sinPeriodo = args.ventana == null && args.fecha == null && args.mes == null;
+  if (sinPeriodo) {
+    // El modelo no acoto ningun periodo: se usa el que el panel tiene en pantalla en vez del
+    // default historico de "anio", que respondia el acumulado del ano a una pregunta sobre el mes.
+    if (typeof vista.ventana === "string") efectivos.ventana = vista.ventana;
+    if (anclaVista) efectivos.fecha = anclaVista;
+  } else if (args.ventana != null && args.fecha == null && anclaVista) {
+    // Ventana de rango sin su ancla: se completa con la del panel en vez de fallar.
+    efectivos.fecha = anclaVista;
+  }
+  // Si el modelo mando 'mes' o 'fecha' sin ventana, no se toca nada: agregarle una fecha ancla a
+  // una consulta por mes la convertiria en una consulta de un dia (ver ventanaEfectiva).
+  return efectivos;
+}
+
 export function valoresUnicos(instances, campo) {
   return [...new Set(instances.map((i) => i[campo]).filter(Boolean))].sort();
 }
@@ -458,12 +519,21 @@ async function enviarPregunta(textoUsuario) {
       return;
     }
 
-    const resultado = ejecutarTool(getInstances(), functionCall.name, functionCall.args || {}, getHistorico());
-    const tarjeta = construirTarjetaResumen(functionCall.name, functionCall.args || {}, resultado);
+    // Los filtros y el periodo de la vista activa se aplican aca, no en el prompt (ver
+    // aplicarVista). "filtros_aplicados" viaja fuera de "result" para que el modelo pueda decir
+    // con que se consulto de verdad sin cambiarle el shape a ninguna tool.
+    const args = aplicarVista(functionCall.args || {}, getVista());
+    const resultado = ejecutarTool(getInstances(), functionCall.name, args, getHistorico());
+    const tarjeta = construirTarjetaResumen(functionCall.name, args, resultado);
     if (tarjeta) ultimaTarjeta = tarjeta;
     chatHistory.push({
       role: "user",
-      parts: [{ functionResponse: { name: functionCall.name, response: { result: resultado } } }],
+      parts: [{
+        functionResponse: {
+          name: functionCall.name,
+          response: { result: resultado, filtros_aplicados: args },
+        },
+      }],
     });
     vueltas++;
   }

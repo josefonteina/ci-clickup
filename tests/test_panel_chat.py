@@ -113,3 +113,119 @@ def test_todas_las_tools_con_ventana_usan_el_mismo_enum():
             if ventana is None:
                 continue
             assert set(ventana["enum"]) == set(chat._VENTANA_PROP["enum"]), tool["name"]
+
+
+# --- Segunda vuelta del 2026-08-21: la vista tambien tiene que describir tab/filtros y decir
+# --- que llega actualizada en cada pregunta (el modelo afirmaba que solo la recibia al inicio).
+
+def test_describir_vista_trata_todas_como_sin_filtro():
+    # "todas" es el centinela del panel (crearEstadoInicial en state.js), no un nombre real.
+    texto = chat._describir_vista({
+        "tab": "ejecutivo", "ventana": "mes", "fecha": "2026-08-21",
+        "empresa": "todas", "sucursal": "todas",
+    })
+    # No debe describirlo como si "todas" fuera el nombre del filtro (el texto igual menciona
+    # empresa='todas' mas abajo, como opt-out para el modelo -- eso es otra cosa).
+    assert "empresa 'todas'" not in texto
+    assert "sucursal 'todas'" not in texto
+    assert "todas las empresas" in texto.lower()
+    assert "todas las sucursales" in texto.lower()
+
+
+def test_describir_vista_incluye_la_agrupacion_del_desglose():
+    texto = chat._describir_vista({"tab": "desglose", "ventana": "mes", "fecha": "2026-08-21", "agruparPor": "frecuencia"})
+    assert "frecuencia" in texto
+
+
+def test_describir_vista_ignora_una_agrupacion_inventada():
+    texto = chat._describir_vista({"tab": "desglose", "ventana": "mes", "fecha": "2026-08-21", "agruparPor": "horoscopo"})
+    assert "horoscopo" not in texto
+
+
+def test_describir_vista_incluye_el_drill_down_de_evolucion():
+    texto = chat._describir_vista({
+        "tab": "evolucion", "ventana": "anio", "fecha": "2026-08-21",
+        "evolucionModo": "sector", "evolucionSucursal": "BOX ABASTO", "evolucionSector": "SALA VENTA",
+    })
+    assert "sector" in texto
+    assert "BOX ABASTO" in texto
+    assert "SALA VENTA" in texto
+
+
+def test_describir_vista_incluye_los_chips_de_filtro_de_las_tablas():
+    texto = chat._describir_vista({
+        "tab": "anomalias", "ventana": "mes", "fecha": "2026-08-21",
+        "filtro": {"tab": "desglose", "campo": "cod", "valor": "55"},
+        "anomaliasFiltros": [{"campo": "area", "valor": "Finanzas"}],
+    })
+    assert "cod" in texto and "55" in texto
+    assert "area" in texto and "Finanzas" in texto
+
+
+def test_describir_vista_ignora_chips_con_forma_invalida():
+    texto = chat._describir_vista({
+        "tab": "anomalias", "ventana": "mes", "fecha": "2026-08-21",
+        "filtro": "no soy un dict", "anomaliasFiltros": "tampoco",
+    })
+    assert "no soy un dict" not in texto
+    assert "tampoco" not in texto
+
+
+def test_system_instruction_aclara_que_la_vista_llega_en_cada_pregunta():
+    # El modelo le dijo al usuario que solo recibia el contexto "al inicio de la conversacion".
+    texto = chat._system_instruction({"tab": "ejecutivo", "ventana": "mes", "fecha": "2026-08-21"})
+    assert "cada pregunta" in texto
+
+
+def test_system_instruction_avisa_que_los_filtros_de_la_vista_ya_se_aplican_solos():
+    texto = chat._system_instruction({"tab": "ejecutivo", "ventana": "mes", "fecha": "2026-08-21"})
+    assert "filtros_aplicados" in texto
+
+
+def _lista_de_state_js(nombre):
+    ruta = os.path.join(os.path.dirname(__file__), "..", "panel", "js", "state.js")
+    with open(ruta, encoding="utf-8") as fh:
+        crudo = re.search(rf"export const {nombre} = \[(.*?)\]", fh.read(), re.S).group(1)
+    return set(re.findall(r'"([^"]+)"', crudo))
+
+
+def test_las_listas_de_la_vista_siguen_a_state_js():
+    assert set(chat._TABS_VALIDAS) == _lista_de_state_js("TABS")
+    assert set(chat._AGRUPACIONES_VALIDAS) == _lista_de_state_js("AGRUPACIONES")
+    assert set(chat._MODOS_EVOLUCION_VALIDOS) == _lista_de_state_js("MODOS_EVOLUCION")
+
+
+def _descripciones_de_tools():
+    for grupo in chat.TOOLS:
+        for tool in grupo["functionDeclarations"]:
+            yield tool["name"], tool["description"]
+            for nombre, prop in tool["parameters"]["properties"].items():
+                yield f"{tool['name']}.{nombre}", prop.get("description", "")
+
+
+def test_ninguna_tool_sigue_prometiendo_el_default_viejo_de_anio():
+    # Omitir ventana/mes/fecha ya no cae en "anio": ahora usa el periodo de la vista activa
+    # (aplicarVista en chat.js). Una descripcion que siga diciendo lo viejo hace que el modelo
+    # crea que pregunto por el anio cuando en realidad pregunto por lo que hay en pantalla.
+    for nombre, descripcion in _descripciones_de_tools():
+        assert "se asume ventana=anio" not in descripcion, nombre
+
+
+def test_las_tools_documentan_el_opt_out_de_empresa():
+    props = {}
+    for grupo in chat.TOOLS:
+        for tool in grupo["functionDeclarations"]:
+            if tool["name"] == "get_cumplimiento":
+                props = tool["parameters"]["properties"]
+    assert "todas" in props["empresa"]["description"]
+
+
+def test_describir_vista_no_menciona_ajustes_de_otras_pestanas():
+    # Mencionar "Desglose agrupado por area" estando en Ejecutivo sugiere que el usuario esta
+    # mirando el Desglose: cada ajuste se describe solo en su propia pestana.
+    texto = chat._describir_vista({
+        "tab": "ejecutivo", "ventana": "mes", "fecha": "2026-08-21",
+        "agruparPor": "area", "evolucionModo": "empresa",
+    })
+    assert "agrupado por" not in texto
+    assert "Evolucion en nivel" not in texto

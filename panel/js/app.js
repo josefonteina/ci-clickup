@@ -952,6 +952,12 @@ async function iniciarDashboard() {
         fecha: state.fecha,
         empresa: state.empresa,
         sucursal: state.sucursal,
+        agruparPor: state.agruparPor,
+        evolucionModo: state.evolucionModo,
+        evolucionSucursal: state.evolucionSucursal,
+        evolucionSector: state.evolucionSector,
+        filtro: state.filtro,
+        anomaliasFiltros: state.anomaliasFiltros,
       }),
     );
     dashboardInitialized = true;

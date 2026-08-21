@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml, construirTarjetaResumen, tarjetaResumenAHtml } from "./chat.js";
+import { aplicarVista, ventanaEfectiva } from "./chat.js";
 import { filtrarPorVentana, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
 
 const INSTANCES = [
@@ -667,4 +668,80 @@ test("construirTarjetaResumen: etiqueta las ventanas nuevas (dia/trimestre) sin 
   assert.equal(trimestre.filas[0].etiqueta, "trimestre del 2026-08-10");
   const dia = construirTarjetaResumen("get_cumplimiento", { ventana: "dia", fecha: "2026-08-10", anio: 2026 }, counts);
   assert.equal(dia.filas[0].etiqueta, "2026-08-10");
+});
+
+// --- La vista activa se aplica a los args de la tool, no solo al prompt (2026-08-21, 2da vuelta) -
+//
+// Pasarle la vista al system prompt no alcanzo: con el panel en NEOMARKET SA + ventana mes
+// (657/1211 = 54%), el modelo llamo get_cumplimiento SIN empresa y respondio 62% (todas las
+// empresas), y despues especulo que el 54% "debe ser de una sucursal". Los filtros de la vista
+// se aplican ahora en codigo, que es determinista, en vez de depender de que el modelo se
+// acuerde de copiarlos.
+const VISTA_NEO = { tab: "ejecutivo", ventana: "mes", fecha: "2026-08-21", empresa: "NEOMARKET SA", sucursal: "todas" };
+
+test("aplicarVista: rellena empresa/sucursal desde la vista activa si el modelo no las manda", () => {
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursal: "BOX ABASTO" });
+  assert.equal(args.empresa, "NEOMARKET SA");
+  assert.equal(args.sucursal, "BOX ABASTO");
+});
+
+test("aplicarVista: no pisa una empresa/sucursal que el modelo mando explicitamente", () => {
+  const args = aplicarVista({ anio: 2026, empresa: "APOLO IMPORT SA" }, VISTA_NEO);
+  assert.equal(args.empresa, "APOLO IMPORT SA");
+});
+
+test("aplicarVista: 'todas' en la vista es el centinela de sin-filtro del panel, no un nombre", () => {
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, empresa: "todas", sucursal: "todas" });
+  assert.equal(args.empresa, undefined);
+  assert.equal(args.sucursal, undefined);
+});
+
+test("aplicarVista: 'todas' mandado por el modelo es el opt-out explicito (borra el filtro, no lo busca como nombre)", () => {
+  const args = aplicarVista({ anio: 2026, empresa: "todas" }, VISTA_NEO);
+  assert.equal(args.empresa, undefined);
+});
+
+test("aplicarVista: usa la ventana y la fecha ancla de la vista si el modelo no acota ningun periodo", () => {
+  const args = aplicarVista({ anio: 2026 }, VISTA_NEO);
+  assert.equal(args.ventana, "mes");
+  assert.equal(args.fecha, "2026-08-21");
+});
+
+test("aplicarVista: respeta una ventana explicita del modelo (pregunta por el anio completo)", () => {
+  const args = aplicarVista({ anio: 2026, ventana: "anio" }, VISTA_NEO);
+  assert.equal(args.ventana, "anio");
+});
+
+test("aplicarVista: completa la fecha ancla si el modelo mando ventana de rango y se olvido la fecha", () => {
+  const args = aplicarVista({ anio: 2026, ventana: "quincena" }, VISTA_NEO);
+  assert.equal(args.fecha, "2026-08-21");
+});
+
+test("aplicarVista: un mes explicito NO recibe fecha ancla (con fecha, la ventana efectiva pasaria a ser 'dia')", () => {
+  const args = aplicarVista({ anio: 2026, mes: 7 }, VISTA_NEO);
+  assert.equal(args.fecha, undefined);
+  assert.equal(ventanaEfectiva(args), "mes");
+});
+
+test("aplicarVista: al comparar empresas (campo='empresa') no inyecta el filtro de empresa/sucursal", () => {
+  const args = aplicarVista({ anio: 2026, campo: "empresa" }, { ...VISTA_NEO, sucursal: "BOX ABASTO" });
+  assert.equal(args.empresa, undefined);
+  assert.equal(args.sucursal, undefined);
+});
+
+test("aplicarVista: sin vista devuelve los args tal cual", () => {
+  const args = aplicarVista({ anio: 2026, mes: 7 }, null);
+  assert.deepEqual(args, { anio: 2026, mes: 7 });
+});
+
+test("aplicarVista + ejecutarTool: el % que responde el chat es el de la vista activa, no el de todas las empresas", () => {
+  const instances = [
+    { empresa: "NEOMARKET SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
+    { empresa: "APOLO IMPORT SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", date_closed: "2020-08-02T00:00:00Z", status_type: "closed" },
+  ];
+  const vista = { ventana: "mes", fecha: "2026-08-21", empresa: "NEOMARKET SA", sucursal: "todas" };
+  const conVista = ejecutarTool(instances, "get_cumplimiento", aplicarVista({ anio: 2026 }, vista));
+  assert.deepEqual([conVista.cumplidas, conVista.esperadas, conVista.porcentaje], [0, 1, 0]);
+  const sinVista = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, ventana: "mes", mes: 8 });
+  assert.deepEqual([sinVista.cumplidas, sinVista.esperadas, sinVista.porcentaje], [1, 2, 50]);
 });
