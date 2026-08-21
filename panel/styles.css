@@ -47,6 +47,11 @@
      vuelve dificil seguir una fila con el ojo de la primera a la ultima columna. */
   --ancho-contenido: 1600px;
 
+  /* Alto unico de todo control del encabezado (select, input de fecha, boton de nav, toggle,
+     descarga, icono). Sin esto cada uno lo derivaba de su propio padding y quedaban tres alturas
+     distintas en la misma fila. */
+  --alto-control: 32px;
+
   --dur-rapida: 150ms;
   --dur-media: 250ms;
   --ease-entra: cubic-bezier(0, 0, 0.2, 1);
@@ -135,14 +140,36 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 #login-submit:disabled { opacity: 0.7; cursor: wait; }
 .error { color: var(--color-bajo); margin: 0; transition: opacity 0.15s ease; }
 
+/* El encabezado se separa por funcion, no por orden de aparicion: la fila de titulo tiene lo que
+   NO cambia la vista (identidad, descargas, tema, ayuda) y la fila de filtros lo que SI la cambia.
+   Es sticky y #tabs se cuelga de --header-height, asi que cada fila que se agregue le come alto
+   util a la tabla en todo scroll -- de ahi que sean dos filas y no tres. */
 #app-header {
   position: sticky; top: 0; z-index: 12;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  padding: 10px 16px; background: var(--color-acento); color: var(--color-acento-texto);
+  padding: 10px 0; background: var(--color-acento); color: var(--color-acento-texto);
   transition: box-shadow var(--dur-media) var(--ease-entra);
 }
 #app-header.con-sombra { box-shadow: var(--sombra-flotante); }
-#app-header h1 { margin: 0; font-size: var(--txt-base); font-weight: 700; letter-spacing: 0.02em; }
+
+.header-interno { display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 16px; }
+.header-fila { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+
+/* margin-left: auto en vez de justify-content: space-between -- si el titulo envuelve en una
+   pantalla angosta, las acciones siguen pegadas a la derecha en vez de repartirse solas. */
+.header-acciones {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-left: auto;
+}
+
+#app-header h1 {
+  display: flex; flex-direction: column; margin: 0;
+  font-size: var(--txt-base); font-weight: 700; letter-spacing: 0.02em; line-height: 1.25;
+}
+.header-subtitulo {
+  font-size: var(--txt-xs); font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase; opacity: 0.72;
+}
+
+#ultima-actualizacion { font-size: var(--txt-xs); opacity: 0.85; white-space: nowrap; }
 
 #filtros-mobile { color: var(--color-acento-texto); }
 #filtros-mobile summary {
@@ -152,23 +179,39 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 #filtros-mobile summary::-webkit-details-marker { display: none; }
 #filtros-mobile summary:hover { background: rgba(255, 255, 255, 0.12); }
 #filtros-controles {
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding-top: 10px;
+  display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; padding-top: 10px;
 }
-#filtros-controles select {
-  padding: 6px 8px; border: 1px solid var(--color-borde); border-radius: 6px; background: var(--color-bg-card); color: var(--color-texto);
+/* La ventana de tiempo se va a la derecha: es la eleccion mas puntual de la fila y separarla de
+   los dos selects evita leer todo como una sola tira de controles. Con flex-wrap, si envuelve
+   sigue quedando alineada a la derecha. */
+#filtros-controles #toggle-ventana { margin-left: auto; }
+
+#filtros-controles select,
+#filtros-controles input {
+  height: var(--alto-control); padding: 0 8px;
+  border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg-card); color: var(--color-texto);
+  font-family: inherit; font-size: var(--txt-sm);
 }
+#filtros-controles select { padding-right: 4px; }
+#filtros-controles #filtro-anio { width: 5.5em; }
 
 @media (min-width: 641px) {
   #filtros-mobile summary { cursor: default; pointer-events: none; display: none; }
   #filtros-controles { padding-top: 0; }
 }
 
+/* Mismo velo blanco que .btn-icono: --color-borde se pierde sobre el azul del encabezado (en
+   tema oscuro queda mas oscuro que el fondo del propio boton). */
 .btn-descarga {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border: 1px solid var(--color-borde); border-radius: 6px;
-  background: var(--color-acento); color: var(--color-acento-texto); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--alto-control); padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16); color: var(--color-acento-texto); cursor: pointer;
+  font-family: inherit; font-size: var(--txt-sm); line-height: 1;
   transition: background-color var(--dur-media) var(--ease-entra);
 }
+.btn-descarga:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
 .btn-descarga:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-descarga-icono { display: none; flex-shrink: 0; }
 .btn-descarga.btn-descarga--cargando { cursor: wait; opacity: 0.9; }
@@ -181,7 +224,11 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 @keyframes btn-descarga-girar { to { transform: rotate(360deg); } }
 
 .toggle { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--color-borde); border-radius: 6px; overflow: hidden; }
-.toggle-btn { padding: 6px 12px; border: none; background: var(--color-bg-card); color: var(--color-texto); cursor: pointer; }
+.toggle-btn {
+  height: var(--alto-control); padding: 0 12px; border: none;
+  background: var(--color-bg-card); color: var(--color-texto); cursor: pointer;
+  font-size: var(--txt-sm); line-height: 1;
+}
 .toggle-btn.toggle-activo { background: var(--color-acento); color: var(--color-acento-texto); }
 
 .punto-estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
@@ -519,7 +566,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 
 .periodo-control { display: inline-flex; align-items: center; gap: 4px; }
 .periodo-nav {
-  min-width: 32px; min-height: 32px; border: 1px solid var(--color-borde); border-radius: 6px;
+  width: var(--alto-control); height: var(--alto-control);
+  border: 1px solid var(--color-borde); border-radius: 6px;
   background: var(--color-bg-card); color: var(--color-texto); cursor: pointer; line-height: 1;
   transition: background-color var(--dur-rapida) var(--ease-entra);
 }
@@ -602,12 +650,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 #tabs { display: block; padding: 0; }
 .tabs-lista { position: relative; display: flex; gap: 4px; padding: 0 16px; }
 
-#app-header { display: block; padding: 10px 0; }
-.header-interno {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 16px; flex-wrap: wrap; padding: 0 16px;
-}
-
 /* El KPI de la vista Ejecutiva es el numero que gerencia mira primero: mas grande que el del
    Resumen, que convive con mas elementos. */
 .ejec-hero .donut-texto { font-size: var(--txt-xl); }
@@ -661,13 +703,25 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   color-scheme: light;
 }
 
-.btn-tema {
-  display: inline-flex; align-items: center; gap: var(--sp-1);
-  padding: 6px 10px; border: 1px solid var(--color-borde); border-radius: 6px;
-  background: var(--color-bg-card); color: var(--color-texto); cursor: pointer;
-  font-size: var(--txt-sm);
+/* Botones cuadrados de la fila de titulo (tema y ayuda). Van sobre --color-acento, asi que se
+   dibujan con velos blancos como .btn-descarga--secundario en vez de --color-borde, que sobre el
+   azul del encabezado no se ve. */
+.btn-icono {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--alto-control); height: var(--alto-control); padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08); color: var(--color-acento-texto); cursor: pointer;
+  font-size: var(--txt-sm); font-weight: 600; line-height: 1;
+  transition: background-color var(--dur-rapida) var(--ease-entra);
 }
-.btn-tema:hover { border-color: var(--color-acento-hover); }
+.btn-icono:hover { background: rgba(255, 255, 255, 0.2); }
+
+.icono-tema { display: none; }
+#btn-tema[data-tema-activa="sistema"] .icono-tema[data-tema="sistema"],
+#btn-tema[data-tema-activa="claro"] .icono-tema[data-tema="claro"],
+#btn-tema[data-tema-activa="oscuro"] .icono-tema[data-tema="oscuro"] { display: block; }
+/* Sin JS (o antes de que corra pintarTema) igual se ve un icono, no un boton vacio. */
+#btn-tema:not([data-tema-activa]) .icono-tema[data-tema="sistema"] { display: block; }
 
 #chips-globales { margin-top: 8px; }
 #chips-globales:empty { display: none; }
@@ -683,7 +737,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 
 @media print {
   /* Chrome de la app: nada de esto sirve en papel. */
-  #app-header, #tabs, .chat-burbuja, .chat-panel, .btn-descarga, .btn-tema,
+  #app-header, #tabs, .chat-burbuja, .chat-panel, .btn-descarga, .btn-icono,
   #paleta-overlay, #ayuda-overlay, #toast, .periodo-control, .toggle {
     display: none !important;
   }

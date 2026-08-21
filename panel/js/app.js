@@ -23,8 +23,14 @@ function pintarTema() {
   aplicarTema(preferenciaTema, {
     raiz: document.documentElement, mediaQuery: mqTemaOscuro, almacenamiento: window.localStorage,
   });
-  const etiqueta = document.getElementById("btn-tema-texto");
-  if (etiqueta) etiqueta.textContent = ETIQUETA_TEMA[preferenciaTema];
+  // El boton no tiene texto visible (ver comentario en index.html): la preferencia actual se
+  // comunica por aria-label/title, y data-tema-activa decide cual de los tres iconos se ve.
+  const boton = document.getElementById("btn-tema");
+  if (boton) {
+    boton.dataset.temaActiva = preferenciaTema;
+    boton.title = ETIQUETA_TEMA[preferenciaTema];
+    boton.setAttribute("aria-label", `${ETIQUETA_TEMA[preferenciaTema]}. Cambiar tema`);
+  }
 }
 
 pintarTema();
@@ -520,6 +526,34 @@ function enCampoDeTexto(destino) {
   return destino.matches("input, textarea, select") || destino.isContentEditable === true;
 }
 
+// "Filtro activo" es todo lo que el panel muestra como chip removible: los globales del
+// encabezado (empresa/sucursal, elegidos en los dropdowns) y el drill-down de la pestaña (la
+// barra clickeada en Desglose o Anomalías). Antes Esc solo limpiaba el drill-down, asi que con
+// una empresa elegida en el dropdown no hacia nada -- justo el caso mas comun.
+function hayFiltrosActivos() {
+  return state.filtro !== null
+    || state.anomaliasFiltros.length > 0
+    || state.empresa !== "todas"
+    || state.sucursal !== "todas";
+}
+
+// El periodo y la ventana NO se limpian a proposito: son el recorte de tiempo de la vista, no un
+// filtro, y no tienen chip removible. Volver a "hoy" con Esc seria una sorpresa, no un atajo.
+function limpiarFiltros() {
+  state.filtro = null;
+  state.anomaliasFiltros = [];
+  if (state.empresa !== "todas") {
+    state.empresa = "todas";
+    // la sucursal/sector perforados en Evolucion pertenecian a la empresa anterior
+    state.evolucionSucursal = null;
+    state.evolucionSector = null;
+    poblarSucursales(state.snapshot.instances, "todas");
+  }
+  state.sucursal = "todas";
+  sincronizarControles();
+  rerender();
+}
+
 function wireAtajosGlobales() {
   const ayuda = document.getElementById("ayuda-overlay");
 
@@ -535,11 +569,7 @@ function wireAtajosGlobales() {
     if (e.key === "Escape") {
       if (paleta.abierta) return cerrarPaleta();
       if (!ayuda.hidden) { ayuda.hidden = true; return; }
-      if (state.filtro || state.anomaliasFiltros.length > 0) {
-        state.filtro = null;
-        state.anomaliasFiltros = [];
-        rerender();
-      }
+      if (hayFiltrosActivos()) limpiarFiltros();
       return;
     }
 
@@ -577,6 +607,13 @@ function wireAtajosGlobales() {
   });
 
   ayuda.addEventListener("click", (e) => { if (e.target === ayuda) ayuda.hidden = true; });
+
+  // El diálogo nacio accesible solo por la tecla "?"; el boton del encabezado se agrego despues
+  // y hay que cablearlo aca. Alterna en vez de solo abrir: el mismo boton es lo primero que se
+  // busca para cerrarlo.
+  document.getElementById("btn-ayuda").addEventListener("click", () => {
+    ayuda.hidden = !ayuda.hidden;
+  });
 }
 
 function wireFiltros() {

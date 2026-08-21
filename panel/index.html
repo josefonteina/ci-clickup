@@ -44,8 +44,21 @@
                 <span class="btn-descarga-texto">Todo el año</span>
               </button>
             </div>
+            <!-- Un icono por preferencia; CSS muestra solo el de data-tema-activa (lo setea
+                 pintarTema en app.js). El estado actual viaja en aria-label, no en texto
+                 visible: con tres estados, el texto "Tema: sistema" era el elemento mas ancho
+                 de la fila de acciones. -->
             <button type="button" id="btn-tema" class="btn-icono" aria-label="Cambiar tema">
-              <span id="btn-tema-texto" class="btn-icono-texto">Sistema</span>
+              <svg class="icono-tema" data-tema="sistema" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" />
+              </svg>
+              <svg class="icono-tema" data-tema="claro" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4.5" />
+                <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8" />
+              </svg>
+              <svg class="icono-tema" data-tema="oscuro" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 13.2A8.7 8.7 0 1 1 10.8 3a7 7 0 0 0 10.2 10.2z" />
+              </svg>
             </button>
             <button type="button" id="btn-ayuda" class="btn-icono" aria-label="Ver atajos de teclado" title="Atajos de teclado (?)">?</button>
           </div>
@@ -131,7 +144,7 @@
           <li><span><kbd>1</kbd>…<kbd>6</kbd></span> Ir a una pestaña</li>
           <li><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span> Período anterior / siguiente</li>
           <li><span><kbd>/</kbd></span> Buscar dentro de la pestaña activa</li>
-          <li><span><kbd>Esc</kbd></span> Cerrar este diálogo o limpiar los filtros</li>
+          <li><span><kbd>Esc</kbd></span> Cerrar este diálogo, o limpiar empresa, sucursal y desglose</li>
           <li><span><kbd>?</kbd></span> Mostrar esta ayuda</li>
         </ul>
         <p class="paleta-pie">Esc para cerrar</p>
