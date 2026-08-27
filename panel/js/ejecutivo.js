@@ -6,8 +6,8 @@
 // (nunca toca document) -- por eso se puede testear con `const container = {}` sin jsdom.
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
-  requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe, tareasBajaFrecuencia,
-  clasificar,
+  requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe,
+  bajaFrecuenciaVencida, claveNatural, clasificar,
 } from "./metrics.js";
 import {
   donutSVG, sparklineSVG, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
@@ -105,6 +105,19 @@ function filaAtencionHTML(f) {
   </tr>`;
 }
 
+// Fila del segundo bloque. Lleva el periodo (H1 2026, 1er Trimestre 2026) porque es lo unico que
+// explica por que una tarea aparece fuera del periodo en pantalla; el resto de la fila calca a
+// filaAtencionHTML para que las dos tablas se lean igual.
+function filaArrastradaHTML(f) {
+  return `<tr class="fila-atencion" role="button" tabindex="0" data-filtro-campo="cod" data-filtro-valor="${f.cod}" data-filtro-tab="desglose">
+    <td>${escapeHtml(f.empresa)}</td>
+    <td>${escapeHtml(f.sucursal)}</td>
+    <td>Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
+    <td>${escapeHtml(f.periodo)}</td>
+    <td class="badge-bajo">${f.diasAtraso} d de atraso</td>
+  </tr>`;
+}
+
 export function renderEjecutivo(container, instances, {
   ventana, anio, mes, fecha, todasLasInstancias = [], now = new Date(),
   ejecutivoModo = "empresa", ejecutivoEmpresa = null,
@@ -114,11 +127,28 @@ export function renderEjecutivo(container, instances, {
   const { actual, deltaPuntos } = compararConPeriodoAnterior(instances, { ventana, fecha }, now);
   const serie = serieDePeriodos(instances, { ventana, fecha, cantidad: 12 }, now);
   const estados = resumenEstados(delPeriodo, now);
-  const anomalias = anomaliasDe(filtrarPorVentanaSinFrecuencia(instances, opcionesVentana));
-  const bajaEnRiesgo = tareasBajaFrecuencia(instances, ventana, now)
-    .flatMap((t) => t.sucursales)
-    .filter((s) => s.estado === "vencida").length;
-  const atencion = requiereAtencion(instances, { limite: 10 }, now);
+  // Sin filtrar por frecuencia: lo usan las dos secciones OPERATIVAS (que hay que hacer / que
+  // salio mal), no las de porcentaje. Una Mensual que vence dentro de la quincena en pantalla, o
+  // una anomalia de una S/necesidad, tienen que verse aunque esa frecuencia no entre al % de la
+  // ventana -- acotarlas por frecuencia esconderia justo lo accionable.
+  const delPeriodoSinFrecuencia = filtrarPorVentanaSinFrecuencia(instances, opcionesVentana);
+  const anomalias = anomaliasDe(delPeriodoSinFrecuencia);
+  // Acotada al periodo en pantalla, igual que todo el resto de la pestaña. Con el año entero, una
+  // vez cerrado el mes las Diario/Semanal/Quincenal/Mensual vencidas ahi ya no se van a ejecutar
+  // nunca, pero seguian encabezando la lista por ser las de mayor atraso -- empujando fuera del
+  // tope de 10 justo lo que todavia se puede hacer.
+  const atencion = requiereAtencion(delPeriodoSinFrecuencia, { limite: 10 }, now);
+  // Segundo bloque de "Requiere atencion": las cuatro frecuencias largas vencidas sin cerrar, de
+  // cualquier periodo del año. Son las unicas que NO mueren al cerrar el mes, pero la ventana
+  // "mes" las ubica por start_date -- una Semestral H1 vive en el balde de enero todo el semestre
+  // y no aparece ni en junio ni en julio. Sin esto no las ve nadie: el tile tampoco las contaba.
+  //
+  // Se excluye lo que ya entro al bloque del periodo (la ventana "anio" las incluye a todas), asi
+  // que la duplicacion se resuelve sola, sin tratar esa ventana como caso especial.
+  const arrastradas = bajaFrecuenciaVencida(instances, {
+    limite: 10,
+    excluir: new Set(delPeriodoSinFrecuencia.map(claveNatural)),
+  }, now);
   const ranking = rankingEmpresasConDelta(todasLasInstancias, { ventana, fecha }, now);
   // Igual que el ranking de empresas, se calcula sobre todasLasInstancias (sin los filtros
   // globales): la seccion compara entre si, y con el filtro aplicado quedaria una sola fila.
@@ -159,7 +189,7 @@ export function renderEjecutivo(container, instances, {
         filtroCampo: "periodoActual", filtroValor: "todas", filtroTab: "anomalias",
       })}
       ${tileHTML({
-        valor: bajaEnRiesgo, etiqueta: "Baja frecuencia vencida", clase: "medio",
+        valor: arrastradas.length, etiqueta: "Baja frecuencia vencida", clase: "medio",
         detalle: "Trimestral, cuatrimestral, semestral y anual",
       })}
     </div>
@@ -175,11 +205,21 @@ export function renderEjecutivo(container, instances, {
     ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
 
     <h2>Requiere atención</h2>
+    <p class="ejec-nota">Solo del período en pantalla: lo que todavía se puede ejecutar o reclamar.</p>
     ${atencion.length === 0 ? `<p class="estado-vacio">No hay tareas que requieran atención en esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th><th scope="col">Situación</th>
       </tr></thead><tbody>
         ${atencion.map(filaAtencionHTML).join("")}
+      </tbody></table></div>`}
+
+    ${arrastradas.length === 0 ? "" : `
+      <h3>Arrastradas de baja frecuencia</h3>
+      <p class="ejec-nota">Vencidas sin cerrar de períodos anteriores. Se listan igual porque, al revés de las Diario/Semanal/Quincenal/Mensual, todavía se pueden ejecutar.</p>
+      <div class="tabla-scroll"><table><thead><tr>
+        <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th><th scope="col">Período</th><th scope="col">Situación</th>
+      </tr></thead><tbody>
+        ${arrastradas.map(filaArrastradaHTML).join("")}
       </tbody></table></div>`}
   `;
 }

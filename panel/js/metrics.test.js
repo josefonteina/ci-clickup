@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1108,4 +1108,75 @@ test("anclaAlCambiarVentana: subir de granularidad dentro del periodo en curso t
   assert.equal(anclaAlCambiarVentana({
     ventanaAnterior: "semana", ventanaNueva: "trimestre", fecha: "2026-08-17", hoy: "2026-08-20",
   }), "2026-08-20");
+});
+
+// --- bajaFrecuenciaVencida -------------------------------------------------------------------
+// Trimestral/Cuatrimestral/Semestral/Anual vencidas sin cerrar. No mueren al cerrar el mes (a
+// diferencia de las cuatro frecuencias cortas) y la ventana `mes` del panel las ubica por
+// start_date, asi que una Semestral H1 vive en el balde de enero todo el semestre y no aparece
+// en ningun mes donde alguien la busque. Ver CLAUDE.md, pestania Ejecutivo.
+function instBaja(over) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 77, nombre: "Inventario semestral",
+    frecuencia: "Semestral", area: "STOCK", periodo: "H1 2026",
+    start_date: "2026-01-01T00:00:00Z", due_date: "2026-06-30T00:00:00Z",
+    status_type: "open", status: "pendiente", date_closed: null,
+    ...over,
+  };
+}
+const AHORA_BAJA = new Date("2026-07-20T00:00:00Z");
+
+test("bajaFrecuenciaVencida: lista la vencida sin cerrar con su periodo y dias de atraso", () => {
+  const r = bajaFrecuenciaVencida([instBaja()], {}, AHORA_BAJA);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].periodo, "H1 2026");
+  assert.equal(r[0].frecuencia, "Semestral");
+  assert.equal(r[0].diasAtraso, 20);
+});
+
+test("bajaFrecuenciaVencida: ignora las cerradas y las que todavia estan en plazo", () => {
+  const cerrada = instBaja({ status_type: "closed", date_closed: "2026-06-20T00:00:00Z" });
+  const enPlazo = instBaja({ periodo: "H2 2026", due_date: "2026-12-31T00:00:00Z" });
+  assert.equal(bajaFrecuenciaVencida([cerrada, enPlazo], {}, AHORA_BAJA).length, 0);
+});
+
+test("bajaFrecuenciaVencida: ignora las frecuencias cortas, que si mueren al cerrar el periodo", () => {
+  const mensual = instBaja({ frecuencia: "Mensual", periodo: "Junio 2026" });
+  const diario = instBaja({ frecuencia: "Diario", periodo: "2026-06-30" });
+  assert.equal(bajaFrecuenciaVencida([mensual, diario], {}, AHORA_BAJA).length, 0);
+});
+
+// El caso que el tile "Baja frecuencia vencida" reportaba mal: mira solo la instancia de
+// start_date mas reciente por tarea+sucursal, asi que un Q1 nunca ejecutado queda tapado por el
+// Q3 vigente en plazo y la tarea cuenta como "en plazo". Medido contra el fixture real: el tile
+// decia 0 con 10 instancias vencidas.
+test("bajaFrecuenciaVencida: una vencida vieja no queda tapada por un periodo posterior en plazo", () => {
+  const q1 = instBaja({ frecuencia: "Trimestral", periodo: "1er Trimestre 2026", cod: 5,
+    start_date: "2026-01-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z" });
+  const q3 = instBaja({ frecuencia: "Trimestral", periodo: "3er Trimestre 2026", cod: 5,
+    start_date: "2026-07-01T00:00:00Z", due_date: "2026-09-30T00:00:00Z" });
+  const r = bajaFrecuenciaVencida([q3, q1], {}, AHORA_BAJA);
+  assert.deepEqual(r.map((x) => x.periodo), ["1er Trimestre 2026"]);
+});
+
+test("bajaFrecuenciaVencida: ordena de mayor a menor atraso y respeta el limite", () => {
+  const vieja = instBaja({ cod: 1, due_date: "2026-01-31T00:00:00Z" });
+  const nueva = instBaja({ cod: 2, due_date: "2026-06-30T00:00:00Z" });
+  const r = bajaFrecuenciaVencida([nueva, vieja], { limite: 1 }, AHORA_BAJA);
+  assert.deepEqual(r.map((x) => x.cod), [1]);
+});
+
+// Sin esto, en la ventana "anio" toda instancia de baja frecuencia ya entra al bloque del
+// periodo y se listaria dos veces bajo el mismo titulo.
+test("bajaFrecuenciaVencida: excluye lo que ya esta listado en el bloque del periodo", () => {
+  const inst = instBaja();
+  const excluir = new Set([claveNatural(inst)]);
+  assert.equal(bajaFrecuenciaVencida([inst], { excluir }, AHORA_BAJA).length, 0);
+});
+
+test("claveNatural: distingue dos periodos de la misma tarea y sucursal", () => {
+  const q1 = instBaja({ periodo: "1er Trimestre 2026" });
+  const q2 = instBaja({ periodo: "2do Trimestre 2026" });
+  assert.notEqual(claveNatural(q1), claveNatural(q2));
+  assert.equal(claveNatural(q1), claveNatural({ ...q1, due_date: "otra" }));
 });

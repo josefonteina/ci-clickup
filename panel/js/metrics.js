@@ -317,6 +317,50 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
   return Array.from(porCod.values());
 }
 
+// Clave natural de una instancia: el mismo (empresa, sucursal, cod, periodo) con el que
+// purgar_instancias_antiguas.py deduplica lo que ya persistio en Upstash. El snapshot no trae el
+// task_id de ClickUp, asi que esta es la unica identidad estable que tiene el panel.
+export function claveNatural(inst) {
+  return `${inst.empresa}::${inst.sucursal}::${inst.cod}::${inst.periodo}`;
+}
+
+const FRECUENCIAS_BAJA = new Set(["Trimestral", "Cuatrimestral", "Semestral", "Anual"]);
+
+// Baja frecuencia vencida sin cerrar, de CUALQUIER periodo del año.
+//
+// Existe porque estas cuatro frecuencias son las unicas que NO mueren al cerrar el mes: una
+// Semestral de H1 sigue siendo ejecutable (o al menos reclamable) en septiembre, y
+// archivar_no_ejecutadas.py no las toca (su alcance son las cuatro frecuencias cortas), asi que
+// quedan abiertas indefinidamente. Pero la ventana "mes" del panel filtra por start_date, asi que
+// esa Semestral vive en el balde de enero todo el semestre: no aparece ni en junio (el mes en que
+// vencio) ni en julio. Sin esta funcion no la ve nadie.
+//
+// Dos diferencias deliberadas con tareasBajaFrecuencia (el kanban del Resumen), que responde otra
+// pregunta y por eso queda sin tocar:
+//
+//  - Una fila POR INSTANCIA, no por tarea+sucursal quedandose con la de start_date mas reciente.
+//    Esa regla esconde una vencida detras de un periodo posterior en plazo -- un Trimestral nunca
+//    ejecutado en Q1 tapado por el Q3 vigente. Medido contra el fixture: el tile decia 0 con 10
+//    instancias vencidas.
+//  - El periodo va en la fila: es el dato que explica de donde sale una tarea que no pertenece al
+//    periodo en pantalla.
+//
+// `excluir` son las claves naturales ya listadas en el bloque del periodo. En la ventana "anio"
+// toda instancia de baja frecuencia ya entra ahi, asi que esto deja el bloque vacio solo -- sin
+// tener que tratar esa ventana como un caso especial.
+export function bajaFrecuenciaVencida(instances, { limite = 10, excluir = new Set() } = {}, now = new Date()) {
+  return instances
+    .filter((i) => FRECUENCIAS_BAJA.has(i.frecuencia)
+      && estadoPeriodo(i, now) === "vencida_abierta"
+      && !excluir.has(claveNatural(i)))
+    .map((i) => ({
+      empresa: i.empresa, sucursal: i.sucursal, cod: i.cod, nombre: i.nombre,
+      frecuencia: i.frecuencia, periodo: i.periodo, diasAtraso: diasAtraso(i, now),
+    }))
+    .sort((a, b) => b.diasAtraso - a.diasAtraso)
+    .slice(0, limite);
+}
+
 export function anomaliasDe(instances) {
   const anomalias = [];
   for (const inst of instances) {

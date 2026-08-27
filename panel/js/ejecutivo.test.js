@@ -84,6 +84,41 @@ test("renderEjecutivo: la fila de atencion es clickeable al desglose por codigo 
   assert.match(container.innerHTML, /data-filtro-campo="cod" data-filtro-valor="7" data-filtro-tab="desglose"/);
 });
 
+// Los tres tests de abajo cubren el acotamiento de "Requiere atencion" al periodo en pantalla
+// (2026-08-27). Antes, la seccion recibia el dataset del anio entero mientras el resto de la
+// pestania ya trabajaba sobre el periodo: en agosto seguian listadas las Diarias de enero, que
+// ya nunca se van a ejecutar, y encima ganaban el orden por ser las de mayor atraso.
+test("renderEjecutivo: 'Requiere atención' ignora las vencidas de un periodo anterior al de la vista", () => {
+  const container = {};
+  const julio = instanciaBase({
+    cod: 8, nombre: "Arqueo de julio", frecuencia: "Diario", periodo: "2026-07-10",
+    start_date: "2026-07-10T00:00:00Z", due_date: "2026-07-10T00:00:00Z",
+  });
+  const agosto = instanciaBase({ cod: 9, nombre: "Arqueo de agosto" });
+  renderEjecutivo(container, [julio, agosto], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Arqueo de agosto/);
+  assert.doesNotMatch(container.innerHTML, /Arqueo de julio/);
+});
+
+// Guard contra "arreglarlo" cambiando a filtrarPorVentana: la seccion es operativa (que hay que
+// hacer), no un porcentaje, asi que no debe filtrar por frecuencia. Una Mensual que vence dentro
+// de la quincena en pantalla todavia se puede ejecutar y tiene que verse, aunque la frecuencia
+// Mensual no entre al % de la ventana "quincena".
+test("renderEjecutivo: 'Requiere atención' no filtra por frecuencia dentro del periodo", () => {
+  const container = {};
+  const mensual = instanciaBase({ cod: 10, nombre: "Cierre mensual" });
+  renderEjecutivo(container, [mensual], {
+    ...OPCIONES, ventana: "quincena", fecha: "2026-08-20", todasLasInstancias: [],
+  });
+  assert.match(container.innerHTML, /Cierre mensual/);
+});
+
+test("renderEjecutivo: 'Requiere atención' aclara que lo listado es del periodo en pantalla", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 7 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Solo del período en pantalla/);
+});
+
 test("renderEjecutivo: la distribucion de estados suma las cuatro categorias", () => {
   const container = {};
   renderEjecutivo(container, [cerrada({ cod: 1 }), instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
@@ -190,4 +225,59 @@ test("renderEjecutivo: toda fila del ranking emite el slot del delta, tambien si
   assert.equal(slots.length, 2);
   // Y el de A-DOS queda vacio, no ausente.
   assert.match(container.innerHTML, /<div class="ejec-fila-delta"><\/div>/);
+});
+
+// --- Arrastradas de baja frecuencia ----------------------------------------------------------
+// Segundo bloque de "Requiere atencion". Las cuatro frecuencias largas no mueren al cerrar el mes,
+// pero la ventana "mes" las ubica por start_date: una Semestral H1 (start 01/01, vence 30/06) vive
+// en el balde de enero todo el semestre y no aparece ni en junio ni en julio. Ver CLAUDE.md.
+const semestralVencida = (over) => instanciaBase({
+  cod: 77, nombre: "Inventario semestral", frecuencia: "Semestral", periodo: "H1 2026",
+  start_date: "2026-01-01T00:00:00Z", due_date: "2026-06-30T00:00:00Z", ...over,
+});
+
+test("renderEjecutivo: la baja frecuencia vencida se lista aunque no sea del periodo en pantalla", () => {
+  const container = {};
+  renderEjecutivo(container, [semestralVencida()], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Inventario semestral/);
+  assert.match(container.innerHTML, /H1 2026/);
+});
+
+test("renderEjecutivo: el bloque de arrastradas aclara por que aparecen fuera del periodo", () => {
+  const container = {};
+  renderEjecutivo(container, [semestralVencida()], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Arrastradas de baja frecuencia/);
+});
+
+test("renderEjecutivo: sin baja frecuencia vencida no se dibuja el bloque de arrastradas", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 7 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.doesNotMatch(container.innerHTML, /Arrastradas de baja frecuencia/);
+});
+
+// El tile miraba solo la instancia de start_date mas reciente por tarea+sucursal, asi que decia 0
+// con vencidas reales. Ahora cuenta el mismo conjunto que lista el bloque de arrastradas: un tile
+// en 0 arriba de una tabla con filas es peor que no tener el tile.
+test("renderEjecutivo: el tile de baja frecuencia cuenta lo mismo que lista el bloque", () => {
+  const container = {};
+  const q1 = semestralVencida({ cod: 5, frecuencia: "Trimestral", periodo: "1er Trimestre 2026",
+    start_date: "2026-01-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z" });
+  // Periodo posterior en plazo: antes tapaba a q1 y dejaba el tile en 0.
+  const q3 = semestralVencida({ cod: 5, frecuencia: "Trimestral", periodo: "3er Trimestre 2026",
+    start_date: "2026-07-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z" });
+  renderEjecutivo(container, [q3, q1], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /<span class="tile-valor">1<\/span>[\s\S]*?Baja frecuencia vencida/);
+  assert.match(container.innerHTML, /1er Trimestre 2026/);
+  assert.doesNotMatch(container.innerHTML, /3er Trimestre 2026/);
+});
+
+// En la ventana "anio" la baja frecuencia ya entra al bloque del periodo: listarla otra vez abajo
+// la mostraria dos veces bajo el mismo titulo.
+test("renderEjecutivo: en la ventana anio no se duplica la baja frecuencia en los dos bloques", () => {
+  const container = {};
+  renderEjecutivo(container, [semestralVencida()], {
+    ...OPCIONES, ventana: "anio", fecha: "2026-01-01", todasLasInstancias: [],
+  });
+  assert.doesNotMatch(container.innerHTML, /Arrastradas de baja frecuencia/);
+  assert.match(container.innerHTML, /Inventario semestral/);
 });
