@@ -2,8 +2,25 @@ name: Renovar tareas CI ClickUp
 
 on:
   schedule:
-    - cron: '13 6 * * *'   # 3:13 AM Paraguay (UTC-3) - unico disparo diario
+    - cron: '41 3 * * *'   # 00:41 Paraguay (UTC-3) - unico disparo diario programado.
+                           # Minuto y hora deliberadamente "raros": la doc de GitHub dice
+                           # que el schedule se atrasa en las puntas de hora ("high load
+                           # times include the start of every hour") y recomienda correr
+                           # "at a different time of the hour". Ademas arranca 5h19m antes
+                           # de las 06:00 PY (contra 2h47m del cron anterior de 06:13 UTC),
+                           # asi un atraso de varias horas todavia aterriza antes de que
+                           # los auditores empiecen el turno. El respaldo esta en
+                           # vigilante.yml, que redispara esto si el schedule no llego.
   workflow_dispatch:         # permite disparar manualmente desde la UI de GitHub
+
+# Un solo run a la vez: vigilante.yml puede redisparar este workflow, y dos corridas
+# simultaneas podrian intentar crear el mismo periodo a la vez (el get-or-create por
+# nombre de renovar_tareas.py no es atomico). cancel-in-progress: false -> la segunda
+# espera a que termine la primera en vez de matarla; al arrancar encuentra todos los
+# periodos ya creados y no hace nada.
+concurrency:
+  group: renovar-diario
+  cancel-in-progress: false
 
 jobs:
   renovar:

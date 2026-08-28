@@ -3,8 +3,21 @@ name: Snapshot Panel de Control
 
 on:
   schedule:
-    - cron: '0 9-23/3 * * *'   # cada 3 horas, 6am-8pm hora Paraguay (UTC-3)
+    - cron: '37 9-23/3 * * *'   # cada 3 horas, 6:37am-8:37pm hora Paraguay (UTC-3).
+                                # El minuto :37 no es cosmetico: este cron estaba en :00,
+                                # exactamente la punta de hora que la doc de GitHub nombra
+                                # como pico de carga del schedule ("high load times include
+                                # the start of every hour"), y era el unico de los 4 cron
+                                # del repo que caia ahi. Medido el 28/08/2026: 0 de 4 slots
+                                # entregados. Respaldo en vigilante.yml.
   workflow_dispatch:
+
+# Dos snapshots simultaneos escribirian la misma clave de Upstash (el ultimo gana, no
+# corrompe nada) pero es cuota gastada al aire: vigilante.yml puede redisparar este
+# workflow mientras el programado esta corriendo.
+concurrency:
+  group: panel-snapshot
+  cancel-in-progress: false
 
 jobs:
   snapshot:

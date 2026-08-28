@@ -1,0 +1,89 @@
+# .github/workflows/vigilante.yml
+name: Vigilante de disparos
+
+# Red de seguridad para el schedule de GitHub Actions, que es best-effort por diseño:
+# "The schedule event can be delayed during periods of high loads of GitHub Actions
+# workflow runs" y "if the load is sufficiently high enough, some queued jobs may be
+# dropped". No hay ninguna opcion, plan ni API para cambiar eso.
+#
+# Medido en este repo (fechas de creacion real de los runs, via `gh run list`):
+#   - renovar_diario:  13-26/08/2026 llegaba 42-96 min tarde; el 27/08 tardo 11h23m y
+#                      el 28/08, 12h24m (run creado 18:37Z = 15:37 PY).
+#   - panel_snapshot:  24-26/08 entrego 5 de 5 slots diarios; el 27/08, 2 de 5; el
+#                      28/08, 0 de 4 slots ya vencidos -- ni encolados ni descartados
+#                      con error: simplemente nunca aparecieron.
+#
+# Este workflow revisa si los disparos realmente llegaron y, si no, los lanza el mismo.
+# No necesita PAT: workflow_dispatch y repository_dispatch son las dos unicas
+# excepciones a la regla de que un evento disparado con GITHUB_TOKEN no crea un run
+# nuevo (github.blog/changelog/2022-09-08-github-actions-use-github_token-with-
+# workflow_dispatch-and-repository_dispatch).
+#
+# Riesgo residual, sin solucion dentro de Actions: los cron de este vigilante estan
+# expuestos al mismo descarte que los que vigila. Son disparos independientes, asi que
+# la probabilidad de que se caigan todos el mismo dia es menor que la de uno solo, pero
+# no es cero. Si un dia no queda ningun rastro de ninguno de los tres workflows, el
+# problema es la entrega del schedule y hay que disparar a mano desde la UI.
+
+on:
+  schedule:
+    # 05:27 / 09:27 / 13:27 / 17:27 Paraguay. Minutos fuera de la punta de hora, y
+    # desfasados de los :37 y :41 que vigilan para no competir con ellos por la cola.
+    # 4 ticks y no 6 por cuota: cada tick se factura redondeado a 1 min (ver mas abajo).
+    - cron: '27 8,12,16,20 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write   # necesario para 'gh workflow run'; el default del repo es read
+
+concurrency:
+  group: vigilante
+  cancel-in-progress: false
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+
+    steps:
+      - name: Renovar tareas - redisparar si hoy no hubo ningun run
+        run: |
+          hoy=$(date -u +%Y-%m-%d)
+          # Cuenta runs de HOY en cualquier estado (queued/in_progress/completed) y con
+          # cualquier conclusion. La condicion es "no hubo NINGUNO", no "no hubo uno
+          # exitoso", a proposito: una corrida que falla sola se redispararia en cada
+          # tick, y renovar cuesta ~28 min de cuota por corrida. Una falla ya queda
+          # visible en Actions y en la notificacion del job.
+          n=$(gh run list -R "$REPO" --workflow renovar_diario.yml --limit 50 \
+                --json createdAt \
+                --jq "[.[] | select(.createdAt | startswith(\"$hoy\"))] | length")
+          echo "runs de renovar_diario.yml hoy ($hoy): $n"
+          if [ "$n" -eq 0 ]; then
+            echo "::warning::El disparo programado de renovar_diario no llego. Redisparando."
+            gh workflow run renovar_diario.yml -R "$REPO"
+          fi
+
+      - name: Snapshot del panel - redisparar si esta rancio
+        run: |
+          # El snapshot corre cada 3h; 3h30m de margen tolera el atraso normal del
+          # schedule (40-60 min medidos en dias sanos) sin redisparar de gusto.
+          # Nota: el tick de las 08:27Z siempre va a redisparar, porque el ultimo slot
+          # del dia anterior es el de 21:37Z y la distancia es de ~10h50m. Eso es
+          # deliberado: deja un snapshot fresco a las 05:27 PY, antes de que arranque
+          # el turno, sin depender de que el slot de 09:37Z llegue.
+          # OJO con la expresion de fecha: en GNU coreutils 8.32 (el date de los
+          # runners) 'date -d "3 hours 30 minutes ago"' devuelve now +2h30m, porque
+          # el 'ago' solo niega la ULTIMA unidad (3h - 30m). Con ese valor el limite
+          # queda en el futuro, ningun run lo supera y el vigilante redispara un
+          # snapshot en cada tick. Verificado a mano; usar una sola unidad.
+          limite=$(date -u -d '210 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh run list -R "$REPO" --workflow panel_snapshot.yml --limit 50 \
+                --json createdAt \
+                --jq "[.[] | select(.createdAt > \"$limite\")] | length")
+          echo "runs de panel_snapshot.yml desde $limite: $n"
+          if [ "$n" -eq 0 ]; then
+            echo "::warning::No hubo snapshot en las ultimas 3h30m. Redisparando."
+            gh workflow run panel_snapshot.yml -R "$REPO"
+          fi

@@ -17,8 +17,9 @@ generar_snapshot_panel.py              → genera el snapshot de datos del Panel
 archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
 purgar_instancias_antiguas.py          → purga mensual de tareas NO EJECUTADO con 60+ días, persistiendo su detalle en Upstash antes de borrarlas
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
-.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py todos los días a las 3:13 AM Paraguay
-.github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 3 horas (6am-8pm Paraguay)
+.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py todos los días a las 00:41 AM Paraguay
+.github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 3 horas (6:37am-8:37pm Paraguay)
+.github/workflows/vigilante.yml       → GitHub Actions: 4 veces al día revisa si los disparos de los dos anteriores llegaron y los redispara si no
 .github/workflows/archivar_no_ejecutadas.yml → GitHub Actions: corre archivar_no_ejecutadas.py el día 5 de cada mes
 .github/workflows/purgar_instancias_antiguas.yml → GitHub Actions: corre purgar_instancias_antiguas.py el día 5 de cada mes
 feriados.json                          → feriados nacionales Paraguay 2026-2027
@@ -188,7 +189,7 @@ Para tareas que el auditor ejecuta según necesidad (sin periodo fijo), la fila 
 
 En vez de usar recurrencia de ClickUp (que salta al mes equivocado si se cierra tarde),
 el sistema crea **una tarea por período**. GitHub Actions corre `renovar_tareas.py`
-todos los días (3:13 AM Paraguay, ver sección "GitHub Actions" abajo) y crea los
+todos los días (00:41 AM Paraguay, ver sección "GitHub Actions" abajo) y crea los
 períodos nuevos que hayan llegado a su fecha de inicio.
 
 - Las tareas pasadas vencidas quedan en rojo (due date superada) — visibilidad de atrasos.
@@ -247,7 +248,7 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 Dashboard de solo lectura para gerencia y auditores: % de cumplimiento (general, por área/frecuencia/código de tarea) y vista de anomalías detectadas. Diseño completo en `docs/superpowers/specs/2026-07-16-panel-control-design.md`, plan de implementación en `docs/superpowers/plans/2026-07-16-panel-control.md`.
 
 ```
-GitHub Actions (cron cada 3 horas, 6am-8pm hora Paraguay — .github/workflows/panel_snapshot.yml)
+GitHub Actions (cron cada 3 horas, 6:37am-8:37pm hora Paraguay — .github/workflows/panel_snapshot.yml)
   └─ generar_snapshot_panel.py: recorre ClickUp en paralelo, arma una fila por instancia
        (empresa, sucursal, cod, área, frecuencia, período, fechas, checklist CRITERIOS
        completo), y publica el JSON crudo a Upstash Redis (clave "panel:snapshot")
@@ -405,12 +406,16 @@ Spec completo: `docs/superpowers/specs/2026-08-05-purga-instancias-antiguas-desi
 El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
 con un disparo programado, sin depender de que la PC esté encendida:
 
-- `13 6 * * *` → 3:13 AM Paraguay (UTC-3) — corre horas antes del objetivo de
-  las 6am para absorber los atrasos típicos del scheduler de GitHub Actions (ver quirks abajo).
-  Antes había un segundo disparo de respaldo a las 6:13 AM; se eliminó (ver commit `255afca`)
-  porque se decidió mantener un único disparo diario — si este falla o se atrasa, el respaldo
-  disponible es correr manualmente desde la UI de GitHub Actions o `renovar_diario.bat`.
-- Usa el minuto `:13` (no `:00`) para evitar la punta de hora, el momento más
+- `41 3 * * *` → 00:41 AM Paraguay (UTC-3) — corre 5h19m antes del objetivo de las 6am
+  para absorber los atrasos del scheduler de GitHub Actions (ver quirks abajo). Estuvo en
+  `13 6 * * *` (3:13 AM PY, 2h47m de margen) hasta el 2026-08-28, cuando dos atrasos de 11h23m
+  y 12h24m se comieron ese margen — ver "Degradación del schedule (2026-08-27/28)" abajo.
+  El respaldo ya no es solo manual: `vigilante.yml` redispara este workflow si el disparo
+  programado no llegó (el segundo cron de respaldo de las 6:13 AM se había eliminado en el
+  commit `255afca`, y no se restituyó: un cron extra está expuesto al mismo descarte que el
+  primero y cuesta ~28 min de cuota por corrida, mientras el vigilante cuesta ~1 min y solo
+  dispara cuando hace falta).
+- Usa el minuto `:41` (no `:00`) para evitar la punta de hora, el momento más
   congestionado de la cola de schedulers de GitHub.
 
 ⚠️ Paraguay eliminó el horario de verano en octubre 2024 y quedó fijo en UTC-3 todo el año
@@ -418,7 +423,7 @@ con un disparo programado, sin depender de que la PC esté encendida:
 que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
-- Trigger automático: cron `13 6 * * *`
+- Trigger automático: cron `41 3 * * *` (más `vigilante.yml` como red de seguridad)
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA (las 13 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — ver sección "Incorporación de las 13 empresas nuevas" abajo)
 - Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
@@ -429,6 +434,78 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 - El horario es best-effort: puede demorar minutos o horas bajo alta carga
 - Si Actions está deshabilitado: Settings → Actions → General → "Allow all actions and reusable workflows"
 - Si se salta un día, correr manualmente desde la UI o con `renovar_diario.bat`
+
+### Degradación del schedule (2026-08-27/28) y `vigilante.yml`
+
+El disparo programado de Actions se degradó de golpe y hay que entender bien qué se midió,
+porque la conclusión intuitiva ("se cayó GitHub") es la equivocada.
+
+**Lo medido** (fechas de creación real de los runs, `gh run list`, no timestamps de ClickUp):
+
+| Workflow | 13–26/08 | 27/08 | 28/08 |
+|---|---|---|---|
+| `renovar_diario` (cron 06:13 UTC) | llegaba 42–96 min tarde | **11h 23m** tarde (run creado 17:35Z) | **12h 24m** tarde (18:37Z = 15:37 PY) |
+| `panel_snapshot` (5 slots/día) | 5 de 5 slots entregados, 36–65 min tarde | **2 de 5** | **0 de 4** slots ya vencidos |
+
+Los slots faltantes del snapshot no aparecieron ni como `queued` ni como `failure`:
+simplemente nunca existieron. Es el comportamiento documentado del evento `schedule`
+("if the load is sufficiently high enough, some queued jobs may be dropped").
+
+**Lo que NO era**, descartado con evidencia y por eso no hay que volver a investigarlo:
+- **No era el incidente de GitHub.** Los dos incidentes de Actions del 26/08 se resolvieron
+  el 27/08 a las 00:26 UTC, antes del disparo de las 06:13 UTC de ese día, y el 28/08 la
+  status page no tenía ningún incidente abierto.
+- **No era la cuota de Actions.** ~1335 de 2000 min consumidos en agosto (67%): 937 de
+  renovar, 384 del snapshot. Y el agotamiento de cuota bloquea runs, no los atrasa.
+- **No era el job.** 22 corridas exitosas al hilo desde el 06/08; el snapshot completo tarda
+  ~4 min, así que ni el timeout default de 6h ni el `FAILURE_THRESHOLD` estaban en juego.
+- **No era falta de disparo.** El 27 y el 28 las tareas se crearon a las ~08:00 PY por un
+  `workflow_dispatch` manual, no por el cron. Ojo con este detalle al diagnosticar: el run
+  programado que llegó a las 15:37 PY no creó ninguna tarea (todo ya existía, el script es
+  idempotente), así que **mirar timestamps de creación en ClickUp no muestra que el cron
+  corrió** — hay que mirar `gh run list`.
+
+**Los tres cambios aplicados** (2026-08-28), todos dentro de Actions, sin PAT ni schedulers
+externos:
+1. **`panel_snapshot.yml`: cron `0 9-23/3` → `37 9-23/3`.** Estaba exactamente en la punta de
+   hora, el único de los 4 cron del repo que caía ahí, y es la única mitigación que GitHub
+   documenta: *"To decrease the chance of delay, schedule your workflow to run at a different
+   time of the hour"*.
+2. **`renovar_diario.yml`: cron `13 6` → `41 3`** (00:41 PY). No es por congestión sino por
+   margen: 5h19m hasta las 06:00 PY en vez de 2h47m. Se eligió 03:41 UTC y no antes para no
+   cruzar la medianoche de Paraguay: el workflow pasa `--desde $(date +%Y-%m-%d)`, que es la
+   fecha **UTC del runner**, y a las 00:41 PY el día UTC y el día PY todavía coinciden. Un
+   cron más temprano (ej. 01:00 UTC = 22:00 PY del día anterior) haría que creara los períodos
+   del día siguiente antes de que ese día empiece en Paraguay.
+3. **`vigilante.yml` (nuevo).** 4 ticks diarios (`27 8,12,16,20`) que preguntan por API si el
+   disparo llegó y, si no, lo lanzan con `gh workflow run`. Detalles que importan:
+   - **No necesita PAT:** `workflow_dispatch` y `repository_dispatch` son las dos únicas
+     excepciones a la regla de que un evento disparado con `GITHUB_TOKEN` no crea un run nuevo.
+     Requiere `permissions: actions: write` porque el default del repo es `read`.
+   - **Redispara renovar solo si hoy no hubo NINGÚN run**, no "ningún run exitoso": una
+     corrida que falla sola se redispararía en cada tick, a ~28 min de cuota cada una.
+   - **El tick de las 08:27Z siempre redispara el snapshot** (el slot anterior es el de 21:37Z
+     del día previo, ~10h50m antes). Es deliberado: deja un snapshot fresco a las 05:27 PY,
+     antes del turno, sin depender de que el slot de 09:37Z llegue.
+   - ⚠️ **`date -d '3 hours 30 minutes ago'` devuelve `now + 2h30m`** en GNU coreutils 8.32
+     (el `date` de los runners): el `ago` solo niega la última unidad. Con ese valor el límite
+     de frescura queda en el futuro, ningún run lo supera y el vigilante redispara en cada
+     tick. Se usa `'210 minutes ago'` — una sola unidad. Encontrado probando la lógica contra
+     el repo real antes de commitear, no por revisión del YAML.
+   - `renovar_diario.yml` y `panel_snapshot.yml` recibieron `concurrency` (grupo propio,
+     `cancel-in-progress: false`) porque ahora hay dos fuentes de disparo: dos corridas
+     simultáneas de renovar podrían intentar crear el mismo período a la vez (el
+     get-or-create por nombre no es atómico).
+
+**Riesgo residual, aceptado:** los cron del vigilante están expuestos al mismo descarte que
+los que vigilan. Son disparos independientes, así que es menos probable que se caigan todos
+el mismo día, pero no es cero — no existe ninguna opción, plan ni API de GitHub que garantice
+la entrega de un `schedule`. Si un día no hay rastro de ninguno de los tres workflows, hay
+que disparar a mano desde la UI. La alternativa evaluada y **descartada por decisión del
+usuario** (2026-08-28) fue mover el disparo afuera de GitHub: Vercel Cron no sirve (el team
+está en plan Hobby, que limita a **un disparo por día** con precisión de ±59 min y **falla el
+deploy** ante una expresión más frecuente), y quedaba Upstash QStash o una tarea local de
+Windows; se prefirió mantener todo dentro de Actions.
 
 ### Incorporación de las 13 empresas nuevas (2026-07-31)
 
