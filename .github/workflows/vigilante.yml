@@ -46,6 +46,12 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
+      # --ref explicito en los 'gh workflow run' de abajo: sin el, gh resuelve la rama
+      # default por GraphQL y falla con "Resource not accessible by integration
+      # (repository.defaultBranchRef)", porque el GITHUB_TOKEN de este workflow solo
+      # tiene 'actions: write' y esa consulta necesita permiso de contents. Verificado
+      # con un run real (33207833426) antes de confiar en el vigilante.
+      RAMA: ${{ github.ref_name }}
 
     steps:
       - name: Renovar tareas - redisparar si hoy no hubo ningun run
@@ -62,7 +68,7 @@ jobs:
           echo "runs de renovar_diario.yml hoy ($hoy): $n"
           if [ "$n" -eq 0 ]; then
             echo "::warning::El disparo programado de renovar_diario no llego. Redisparando."
-            gh workflow run renovar_diario.yml -R "$REPO"
+            gh workflow run renovar_diario.yml -R "$REPO" --ref "$RAMA"
           fi
 
       - name: Snapshot del panel - redisparar si esta rancio
@@ -85,5 +91,5 @@ jobs:
           echo "runs de panel_snapshot.yml desde $limite: $n"
           if [ "$n" -eq 0 ]; then
             echo "::warning::No hubo snapshot en las ultimas 3h30m. Redisparando."
-            gh workflow run panel_snapshot.yml -R "$REPO"
+            gh workflow run panel_snapshot.yml -R "$REPO" --ref "$RAMA"
           fi
