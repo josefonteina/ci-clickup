@@ -426,7 +426,7 @@ que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
 - Trigger automático: cron `41 3 * * *` (más `vigilante.yml` como red de seguridad)
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA (las 13 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — ver sección "Incorporación de las 13 empresas nuevas" abajo)
-- Año y fecha son dinámicos (`$(date +%Y)`, `$(date +%Y-%m-%d)`) — no hardcodear en el workflow
+- Año y fecha son dinámicos y se calculan **en hora Paraguay, una sola vez por corrida** (step `Fecha de hoy en Paraguay (UTC-3)`, outputs `steps.hoy.outputs.anio`/`.fecha`) — no hardcodear en el workflow ni volver a `$(date +%Y-%m-%d)` inline (ver punto 4 de "Degradación del schedule")
 
 ### Quirks del cron de GitHub Actions
 - Primer run tras agregar o modificar el cron puede demorar hasta 24h — GitHub tarda en descubrir el schedule
@@ -465,7 +465,8 @@ simplemente nunca existieron. Es el comportamiento documentado del evento `sched
   idempotente), así que **mirar timestamps de creación en ClickUp no muestra que el cron
   corrió** — hay que mirar `gh run list`.
 
-**Los tres cambios aplicados** (2026-08-28), todos dentro de Actions, sin PAT ni schedulers
+**Los cuatro cambios aplicados** (los tres primeros el 2026-08-28, el cuarto el 2026-08-29),
+todos dentro de Actions, sin PAT ni schedulers
 externos:
 1. **`panel_snapshot.yml`: cron `0 9-23/3` → `37 9-23/3`.** Estaba exactamente en la punta de
    hora, el único de los 4 cron del repo que caía ahí, y es la única mitigación que GitHub
@@ -473,10 +474,13 @@ externos:
    time of the hour"*.
 2. **`renovar_diario.yml`: cron `13 6` → `41 3`** (00:41 PY). No es por congestión sino por
    margen: 5h19m hasta las 06:00 PY en vez de 2h47m. Se eligió 03:41 UTC y no antes para no
-   cruzar la medianoche de Paraguay: el workflow pasa `--desde $(date +%Y-%m-%d)`, que es la
-   fecha **UTC del runner**, y a las 00:41 PY el día UTC y el día PY todavía coinciden. Un
-   cron más temprano (ej. 01:00 UTC = 22:00 PY del día anterior) haría que creara los períodos
-   del día siguiente antes de que ese día empiece en Paraguay.
+   cruzar la medianoche de Paraguay: hasta el 2026-08-29 el workflow pasaba
+   `--desde $(date +%Y-%m-%d)`, que es la fecha **UTC del runner**, y a las 00:41 PY el día UTC
+   y el día PY todavía coinciden. Un cron más temprano (ej. 01:00 UTC = 22:00 PY del día
+   anterior) habría creado los períodos del día siguiente antes de que ese día empiece en
+   Paraguay. **Ese acoplamiento entre la hora del cron y la corrección de `--desde` ya no
+   existe** (ver punto 4): la elección de `41 3` sigue siendo válida por el margen, no por el
+   borde de fecha.
 3. **`vigilante.yml` (nuevo).** 4 ticks diarios (`27 8,12,16,20`) que preguntan por API si el
    disparo llegó y, si no, lo lanzan con `gh workflow run`. Detalles que importan:
    - **No necesita PAT:** `workflow_dispatch` y `repository_dispatch` son las dos únicas
@@ -496,6 +500,28 @@ externos:
      `cancel-in-progress: false`) porque ahora hay dos fuentes de disparo: dos corridas
      simultáneas de renovar podrían intentar crear el mismo período a la vez (el
      get-or-create por nombre no es atómico).
+4. **`renovar_diario.yml`: `--anio`/`--desde` en hora Paraguay, calculados una sola vez**
+   (2026-08-29, step `Fecha de hoy en Paraguay (UTC-3)` con id `hoy`). El runner corre en UTC,
+   así que `$(date +%Y-%m-%d)` inline era la fecha UTC: mientras el único disparo era el cron
+   de las 03:41Z (00:41 PY) coincidía siempre, pero el vigilante dispara a cualquier hora —
+   el 2026-08-29 lo hizo a las 02:51Z = **23:51 PY del 28**, creando los períodos del 29
+   nueve minutos antes de que ese día empezara en Paraguay. En el borde de año nuevo era
+   peor: un disparo entre las 21:00 y las 00:00 PY del 31/12 le daba a `--anio` el ejercicio
+   siguiente. Detalles que importan:
+   - **Se usa aritmética UTC-3 (`date -u -d '3 hours ago'`) y no `TZ='America/Asuncion'`,
+     a propósito:** si la imagen del runner no tuviera tzdata, `TZ` cae **en silencio** a UTC
+     y el fix sería un no-op indetectable (verificado que eso es exactamente lo que pasa en el
+     Git Bash de Windows del entorno de desarrollo). El offset fijo es además el mismo criterio
+     ya usado en los 4 cron del repo y en `PARAGUAY_TZ` de `exportar_tareas.py`. Si Paraguay
+     vuelve a tener horario de verano por ley, hay que actualizar los tres lugares juntos.
+   - **Una sola unidad en el `-d`** (`'3 hours ago'`), por el quirk de GNU date ya documentado
+     en el punto 3.
+   - **Calculada una sola vez y compartida por los 15 steps de empresa** (vía `GITHUB_OUTPUT`),
+     no una vez por step: una corrida con mucho para crear tarda ~30 min y podría cruzar la
+     medianoche PY a mitad de camino, dejando unas empresas en un día y otras en el siguiente.
+   - **No resetea el reloj de descubrimiento del cron:** el cambio es solo dentro de los `run:`,
+     `on.schedule.cron` quedó idéntico — GitHub solo re-registra el schedule cuando cambia la
+     expresión.
 
 **Riesgo residual, aceptado:** los cron del vigilante están expuestos al mismo descarte que
 los que vigilan. Son disparos independientes, así que es menos probable que se caigan todos

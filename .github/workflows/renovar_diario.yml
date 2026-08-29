@@ -38,6 +38,29 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
+      # La fecha se calcula UNA sola vez, en hora Paraguay, y se comparte con los 15
+      # steps de abajo. Dos motivos:
+      #  1) El runner corre en UTC, y --desde/--anio tienen que ser el dia/anio de
+      #     Paraguay: vigilante.yml puede disparar este workflow a cualquier hora, y un
+      #     disparo entre las 21:00 y las 00:00 PY (00:00-03:00 UTC del dia siguiente)
+      #     creaba los periodos de manana antes de que ese dia empezara en Paraguay.
+      #     En el borde de anio nuevo era peor: --anio saltaba al ejercicio siguiente.
+      #  2) Calculada una sola vez, las 15 empresas usan la misma fecha aunque la corrida
+      #     cruce la medianoche (una corrida con mucho para crear tarda ~30 min).
+      # Se usa aritmetica UTC-3 y no TZ='America/Asuncion' a proposito: no depende de que
+      # la imagen del runner tenga tzdata (si faltara, TZ cae en silencio a UTC y el fix
+      # seria un no-op), y es el mismo criterio ya usado en los cron de este repo y en
+      # PARAGUAY_TZ de exportar_tareas.py. Paraguay quedo fijo en UTC-3 desde 2024 (sin
+      # horario de verano); si eso cambia por ley, hay que actualizar esto junto con los
+      # cron y PARAGUAY_TZ. Una sola unidad en el -d ('3 hours ago'): con varias, GNU
+      # date solo niega la ultima (ver la nota de vigilante.yml).
+      - name: Fecha de hoy en Paraguay (UTC-3)
+        id: hoy
+        run: |
+          echo "fecha=$(date -u -d '3 hours ago' +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "anio=$(date -u -d '3 hours ago' +%Y)" >> "$GITHUB_OUTPUT"
+          echo "Fecha Paraguay: $(date -u -d '3 hours ago' '+%Y-%m-%d %H:%M') (UTC: $(date -u '+%Y-%m-%d %H:%M'))"
+
       # Cada empresa en su propio step: el shell default de Actions corre con
       # `set -e`, asi que si estuvieran en un solo step, una excepcion en la
       # primera empresa aborta el step entero y las siguientes ni se ejecutan.
@@ -52,7 +75,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - NEOMARKET SA
         id: neomarket
@@ -63,7 +86,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "NEOMARKET SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "NEOMARKET SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - DUCHEFF SA
         id: ducheff
@@ -74,7 +97,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "DUCHEFF SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "DUCHEFF SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - TRENTINO SA
         id: trentino
@@ -85,7 +108,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "TRENTINO SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "TRENTINO SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - LOGIPAR SA
         id: logipar
@@ -96,7 +119,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "LOGIPAR SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "LOGIPAR SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - DON JOSE AGROGANADERA SA
         id: donjose
@@ -107,7 +130,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "DON JOSE AGROGANADERA SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "DON JOSE AGROGANADERA SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - CASAGRANDE SA
         id: casagrande
@@ -118,7 +141,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "CASAGRANDE SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "CASAGRANDE SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - BETANZOS SA
         id: betanzos
@@ -129,7 +152,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "BETANZOS SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "BETANZOS SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - SANTA MONICA SA
         id: santamonica
@@ -140,7 +163,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "SANTA MONICA SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "SANTA MONICA SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - TIEAGRI SA
         id: tieagri
@@ -151,7 +174,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "TIEAGRI SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "TIEAGRI SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - COTA SA
         id: cota
@@ -162,7 +185,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "COTA SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "COTA SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - MONTA SA
         id: monta
@@ -173,7 +196,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "MONTA SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "MONTA SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - EMPOWER SA
         id: empower
@@ -184,7 +207,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "EMPOWER SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "EMPOWER SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - SINERGIS SA
         id: sinergis
@@ -195,7 +218,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "SINERGIS SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "SINERGIS SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Renovar tareas - GREENPOINT SA
         id: greenpoint
@@ -206,7 +229,7 @@ jobs:
           CLICKUP_ADMIN_EMAIL: ${{ secrets.CLICKUP_ADMIN_EMAIL }}
           CLICKUP_WATCHER_EMAILS: ${{ secrets.CLICKUP_WATCHER_EMAILS }}
         run: |
-          python renovar_tareas.py --empresa "GREENPOINT SA" --anio $(date +%Y) --excel ci_clickup.xlsx --desde $(date +%Y-%m-%d)
+          python renovar_tareas.py --empresa "GREENPOINT SA" --anio ${{ steps.hoy.outputs.anio }} --excel ci_clickup.xlsx --desde ${{ steps.hoy.outputs.fecha }}
 
       - name: Fallar el job si alguna empresa fallo
         if: |
