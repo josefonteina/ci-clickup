@@ -1,17 +1,21 @@
 name: Renovar tareas CI ClickUp
 
 on:
-  schedule:
-    - cron: '41 3 * * *'   # 00:41 Paraguay (UTC-3) - unico disparo diario programado.
-                           # Minuto y hora deliberadamente "raros": la doc de GitHub dice
-                           # que el schedule se atrasa en las puntas de hora ("high load
-                           # times include the start of every hour") y recomienda correr
-                           # "at a different time of the hour". Ademas arranca 5h19m antes
-                           # de las 06:00 PY (contra 2h47m del cron anterior de 06:13 UTC),
-                           # asi un atraso de varias horas todavia aterriza antes de que
-                           # los auditores empiecen el turno. El respaldo esta en
-                           # vigilante.yml, que redispara esto si el schedule no llego.
-  workflow_dispatch:         # permite disparar manualmente desde la UI de GitHub
+  # Sin `schedule:` a proposito. El disparo programado de este workflow vive
+  # afuera de GitHub, en Upstash QStash (ver qstash_disparos.py): el evento
+  # `schedule` de Actions venia dropeando ~40% de los slots y atrasando el
+  # resto 1-6 horas (medido el 31/08/2026, detalle en qstash_disparos.py y en
+  # CLAUDE.md). QStash pega a la REST API de GitHub y dispara el
+  # workflow_dispatch de abajo, que si se entrega siempre.
+  #
+  # Dejar tambien el cron viejo no agregaba redundancia util -- es el mecanismo
+  # roto -- y si costaba cuota: al llegar horas tarde corria de nuevo despues de
+  # que QStash ya habia hecho el trabajo. El respaldo es vigilante.yml.
+  # tests/test_qstash_disparos.py falla si alguien vuelve a agregar `schedule:`
+  # aca sin sacar el disparo de QStash.
+  #
+  # Cadencia actual: 1 disparo diario a las 00:41 Paraguay.
+  workflow_dispatch:
 
 # Un solo run a la vez: vigilante.yml puede redisparar este workflow, y dos corridas
 # simultaneas podrian intentar crear el mismo periodo a la vez (el get-or-create por

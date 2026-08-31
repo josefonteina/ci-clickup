@@ -16,12 +16,13 @@ reasignar_auditor.py                   → sincroniza el auditor responsable de 
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
 archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
 purgar_instancias_antiguas.py          → purga mensual de tareas NO EJECUTADO con 60+ días, persistiendo su detalle en Upstash antes de borrarlas
+qstash_disparos.py                     → registra en Upstash QStash los disparos programados de los 4 workflows (el `schedule` de Actions no se entrega — ver "Disparo desde QStash")
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless de Vercel
-.github/workflows/renovar_diario.yml  → GitHub Actions: corre renovar_tareas.py todos los días a las 00:41 AM Paraguay
-.github/workflows/panel_snapshot.yml  → GitHub Actions: corre generar_snapshot_panel.py cada 3 horas (6:37am-8:37pm Paraguay)
-.github/workflows/vigilante.yml       → GitHub Actions: 4 veces al día revisa si los disparos de los dos anteriores llegaron y los redispara si no
-.github/workflows/archivar_no_ejecutadas.yml → GitHub Actions: corre archivar_no_ejecutadas.py el día 5 de cada mes
-.github/workflows/purgar_instancias_antiguas.yml → GitHub Actions: corre purgar_instancias_antiguas.py el día 5 de cada mes
+.github/workflows/renovar_diario.yml  → corre renovar_tareas.py a las 00:41 Paraguay (disparado por QStash)
+.github/workflows/panel_snapshot.yml  → corre generar_snapshot_panel.py 6 veces al día, 02:30-18:30 Paraguay (disparado por QStash)
+.github/workflows/vigilante.yml       → único que sigue en cron de Actions: 4 veces al día revisa si renovar y el snapshot llegaron, y los redispara si no (respaldo de QStash)
+.github/workflows/archivar_no_ejecutadas.yml → corre archivar_no_ejecutadas.py el día 5 de cada mes (disparado por QStash)
+.github/workflows/purgar_instancias_antiguas.yml → corre purgar_instancias_antiguas.py el día 5 de cada mes (disparado por QStash)
 feriados.json                          → feriados nacionales Paraguay 2026-2027
 tests/                                 → pytest
 ```
@@ -83,6 +84,13 @@ python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --dry-run
 python purgar_instancias_antiguas.py --excel ci_clickup.xlsx
 python purgar_instancias_antiguas.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 
+# Registrar/actualizar en QStash los disparos programados de los workflows.
+# Idempotente (upsert por schedule_id): correrlo dos veces no duplica nada.
+python qstash_disparos.py --dry-run
+python qstash_disparos.py
+python qstash_disparos.py --listar          # que hay hoy en QStash
+python qstash_disparos.py --borrar-ajenos   # limpia schedules que ya no esten en DISPAROS
+
 # Tests
 python -m pytest tests/ -v
 ```
@@ -94,6 +102,14 @@ CLICKUP_API_KEY=...
 CLICKUP_TEAM_ID=90171024921
 CLICKUP_ADMIN_EMAIL=controlinternoauditorcampo9@apolo.com.py
 CLICKUP_WATCHER_EMAILS=controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py
+```
+
+Para correr `qstash_disparos.py` hacen falta además (solo local, no son secrets de GitHub —
+ningún workflow los usa):
+
+```
+QSTASH_TOKEN=...           # consola de Upstash → QStash → Details
+GITHUB_DISPATCH_PAT=...    # PAT fine-grained, solo repo ci-clickup, "Actions: Read and write"
 ```
 
 El archivo `.env` está en gitignore. Nunca commitear la API key.
@@ -403,37 +419,43 @@ Spec completo: `docs/superpowers/specs/2026-08-05-purga-instancias-antiguas-desi
 
 ## GitHub Actions (automatización en la nube)
 
-El workflow `.github/workflows/renovar_diario.yml` corre `renovar_tareas.py` todos los días
-con un disparo programado, sin depender de que la PC esté encendida:
+Los workflows corren en la nube, sin depender de que la PC esté encendida. **Desde el
+2026-08-31 el disparo programado NO lo hace GitHub**: los 4 workflows de trabajo perdieron
+su `schedule:` y los dispara Upstash QStash por `workflow_dispatch` (ver "Disparo desde
+QStash" abajo). El único que sigue en cron de Actions es `vigilante.yml`, que es el respaldo.
 
-- `41 3 * * *` → 00:41 AM Paraguay (UTC-3) — corre 5h19m antes del objetivo de las 6am
-  para absorber los atrasos del scheduler de GitHub Actions (ver quirks abajo). Estuvo en
-  `13 6 * * *` (3:13 AM PY, 2h47m de margen) hasta el 2026-08-28, cuando dos atrasos de 11h23m
-  y 12h24m se comieron ese margen — ver "Degradación del schedule (2026-08-27/28)" abajo.
-  El respaldo ya no es solo manual: `vigilante.yml` redispara este workflow si el disparo
-  programado no llegó (el segundo cron de respaldo de las 6:13 AM se había eliminado en el
-  commit `255afca`, y no se restituyó: un cron extra está expuesto al mismo descarte que el
-  primero y cuesta ~28 min de cuota por corrida, mientras el vigilante cuesta ~1 min y solo
-  dispara cuando hace falta).
-- Usa el minuto `:41` (no `:00`) para evitar la punta de hora, el momento más
-  congestionado de la cola de schedulers de GitHub.
+- `renovar_diario.yml` → 00:41 Paraguay (cron QStash `41 3 * * *` UTC). Los ~5h19m de margen
+  hasta las 6am siguen siendo el criterio de la hora elegida, aunque con QStash el atraso
+  esperado sea de segundos y no de horas.
+- `panel_snapshot.yml` → 6 disparos: 02:30 / 06:30 / 09:30 / 12:30 / 15:30 / 18:30 Paraguay.
+- `archivar_no_ejecutadas.yml` y `purgar_instancias_antiguas.yml` → día 5 de cada mes,
+  06:13 y 06:43 Paraguay.
 
 ⚠️ Paraguay eliminó el horario de verano en octubre 2024 y quedó fijo en UTC-3 todo el año
 (antes alternaba UTC-4 invierno / UTC-3 verano) — si esto cambia por ley en el futuro, hay
-que actualizar tanto estos crons como `PARAGUAY_TZ` en `exportar_tareas.py`.
+que actualizar los crons de `qstash_disparos.py`, el de `vigilante.yml` y `PARAGUAY_TZ` en
+`exportar_tareas.py`, **los tres juntos**.
 
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
-- Trigger automático: cron `41 3 * * *` (más `vigilante.yml` como red de seguridad)
+- Trigger automático: QStash (`qstash_disparos.py`), más `vigilante.yml` como red de seguridad
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
 - Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA (las 13 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — ver sección "Incorporación de las 13 empresas nuevas" abajo)
 - Año y fecha son dinámicos y se calculan **en hora Paraguay, una sola vez por corrida** (step `Fecha de hoy en Paraguay (UTC-3)`, outputs `steps.hoy.outputs.anio`/`.fecha`) — no hardcodear en el workflow ni volver a `$(date +%Y-%m-%d)` inline (ver punto 4 de "Degradación del schedule")
 
 ### Quirks del cron de GitHub Actions
+
+⚠️ Desde el 2026-08-31 esto aplica **solo a `vigilante.yml`**, el único workflow que sigue
+teniendo `schedule:`. Los otros 4 los dispara QStash y no están sujetos a nada de esto.
+
 - Primer run tras agregar o modificar el cron puede demorar hasta 24h — GitHub tarda en descubrir el schedule
 - Cambiar la expresión cron resetea el reloj de descubrimiento (cuenta como workflow nuevo)
 - El horario es best-effort: puede demorar minutos o horas bajo alta carga
 - Si Actions está deshabilitado: Settings → Actions → General → "Allow all actions and reusable workflows"
 - Si se salta un día, correr manualmente desde la UI o con `renovar_diario.bat`
+- **El descarte de runs no deja rastro:** un slot que GitHub descarta no aparece como `queued`
+  ni como `failure` — simplemente nunca existe. Y ojo al diagnosticar renovar: como el script
+  es idempotente, un run que llega tardísimo no crea ninguna tarea, así que **mirar los
+  timestamps de creación en ClickUp no dice si el disparo corrió**. Hay que mirar `gh run list`.
 
 ### Degradación del schedule (2026-08-27/28) y `vigilante.yml`
 
@@ -533,6 +555,80 @@ está en plan Hobby, que limita a **un disparo por día** con precisión de ±59
 deploy** ante una expresión más frecuente), y quedaba Upstash QStash o una tarea local de
 Windows; se prefirió mantener todo dentro de Actions.
 
+### Disparo desde QStash (2026-08-31) — el `schedule` de Actions quedó fuera del camino
+
+Los tres cambios del 28/08 (minuto fuera de la punta de hora, más margen, `vigilante.yml`)
+**no alcanzaron**. Medido el 31/08 con `gh run list`:
+
+| Workflow | 22–25/08 | 29/08 | 30/08 | 31/08 hasta 14:30Z |
+|---|---|---|---|---|
+| `panel_snapshot` (5 slots) | 5/5 los 4 días, 28–65 min tarde | 3/5 | 3/5 | **0/2** |
+| `vigilante` (4 ticks) | — (no existía) | 3/4 | 3/4 | **0/2** |
+| `renovar_diario` | 42–96 min tarde | 6h44 tarde | 5h46 | 6h23 (**07:04 PY**) |
+
+Los dos hallazgos que decidieron el cambio:
+
+1. **El slot de las 09:37Z del snapshot y el tick de las 08:27Z del vigilante se cayeron los
+   3 días de 3.** Son las 06:37 y las 05:27 de Paraguay — exactamente la ventana en que el
+   panel tiene que estar fresco, y el pico de carga de la cola de schedulers de GitHub.
+2. **El vigilante no puede ser el respaldo del `schedule` porque él mismo es un `schedule`.**
+   Se cae en la misma ventana que vigila. Cualquier mitigación que viva dentro de Actions
+   está construida sobre el componente que falla.
+
+Descartado con evidencia, para no volver a investigarlo: no había incidente abierto en
+githubstatus.com (Actions "Operational"), los 5 workflows estaban `active`, y la cuota iba en
+**1495 de 2000 min** de agosto (renovar solo: 1051) — además renovar sí corrió ese día, así
+que no era cuota agotada.
+
+**El cambio:** `workflow_dispatch` sí se entrega siempre; el problema es exclusivamente la
+cola de `schedule`. Así que el disparo se mudó a **Upstash QStash** (mismo proveedor que ya
+guarda el snapshot — sin cuenta ni costo nuevo), que pega a la REST API de GitHub con un PAT.
+
+- **`qstash_disparos.py`** es la fuente de verdad de los 9 disparos (`DISPAROS`). Idempotente
+  vía `Upstash-Schedule-Id` con ids propios: el POST es un upsert, correrlo dos veces no
+  duplica nada. Es un script local, no corre en ningún workflow.
+- **Los 4 workflows de trabajo perdieron su `schedule:`**, y conservan `workflow_dispatch`.
+  Dejar el cron viejo puesto no agregaba redundancia útil (es el mecanismo roto) y sí costaba
+  cuota: al llegar horas tarde corría de nuevo, después de que QStash ya había hecho el trabajo.
+- **`vigilante.yml` no se tocó** y es el respaldo del lado de GitHub para los dos diarios: es
+  un camino independiente de QStash, así que si el PAT vence o QStash se cae, todavía levanta
+  la corrida. Sigue siendo poco confiable, pero como respaldo eso es aceptable.
+- **Los dos mensuales no tienen respaldo:** el vigilante solo mira renovar y el snapshot.
+  QStash es su único disparo — igual que antes lo era el cron, pero con entrega confiable y
+  con las fallas visibles en la consola de Upstash.
+- **Costo de cuota: prácticamente sin cambio.** Los slots del snapshot pasaron de 5 a 6 (el
+  nuevo es el de las 02:30 PY, ver abajo) → ~510 min/mes contra los ~425 actuales, sobre un
+  total de ~1590/2000. Renovar sigue siendo el 70% del consumo (~1050 min en 35 corridas).
+
+**Lo más fácil de romper de buena fe — las horas de los slots están acopladas al vigilante.**
+`vigilante.yml` redispara el snapshot si el último tiene más de 210 min. Las 6 horas elegidas
+(05:30/09:30/12:30/15:30/18:30/21:30 UTC) son las que cumplen las dos condiciones a la vez
+contra sus 4 ticks (08:27/12:27/16:27/20:27 UTC): que **nunca** redispare de gusto cuando
+QStash entregó todo, y que **siempre** detecte un slot caído en el primer tick posterior. El
+slot de las 05:30Z (02:30 PY) existe para las dos cosas: le da al panel las tareas del día
+recién creadas por renovar (00:41 PY, ~40 min de corrida) antes de que arranque el turno, y a
+la vez acorta el hueco nocturno lo suficiente para que el tick de las 08:27Z no dispare un
+snapshot duplicado todos los días. Mover una hora de un lado sin mirar el otro no da error en
+ningún lado — `tests/test_qstash_disparos.py` verifica ambas condiciones leyendo el umbral y
+los ticks del propio `vigilante.yml`, y también que ningún workflow con disparo de QStash
+tenga `schedule:` de vuelta.
+
+**Zona horaria:** los crons de QStash van en **UTC**, no con el prefijo `CRON_TZ=America/Asuncion`
+que QStash soporta. Sería más correcto en abstracto (se auto-ajustaría ante un cambio de ley),
+pero mezclar las dos convenciones es peor que cualquiera de las dos: QStash se ajustaría solo
+y los workflows no, y renovar quedaría desfasado una hora del snapshot sin que nadie lo note.
+Hay un test que falla si alguien agrega `CRON_TZ`.
+
+**El PAT:** fine-grained, con acceso **solo** a `ci-clickup` y permiso `Actions: Read and write`
+(nada más). Vive en QStash como header forwardeado y en `.env` local. **Conviene crearlo sin
+expiración:** si vence, el síntoma es que QStash entrega 401 y el panel se congela — el
+vigilante taparía a medias los dos diarios, pero los mensuales quedarían sin disparo y nadie
+se enteraría hasta notar un mes sin archivar.
+
+**Riesgo residual:** ahora el disparo depende de QStash. Está fuera de la cadena que falló, y
+tiene 3 reintentos propios por entrega, pero es un proveedor más. El vigilante cubre los dos
+diarios; los dos mensuales quedan expuestos a que QStash falle.
+
 ### Incorporación de las 13 empresas nuevas (2026-07-31)
 
 El Excel se cargó (commit `8c38a3c`) con datos reales de 13 empresas nuevas además de APOLO IMPORT SA y NEOMARKET SA: DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA — todas ya mapeadas en `EMPRESA_TO_KEY` (`doc_builder.py`) a `"GRUPO APOLO"`, sin cambios de código necesarios.
@@ -563,6 +659,10 @@ Spec completo: `docs/superpowers/specs/2026-08-03-neomarket-box-matriz-lj-matriz
 | `CLICKUP_TEAM_ID` | `90171024921` |
 | `CLICKUP_ADMIN_EMAIL` | `controlinternoauditorcampo9@apolo.com.py` |
 | `CLICKUP_WATCHER_EMAILS` | `controlinternoauditorcampo9@apolo.com.py,gtecontrolinterno@apolo.com.py` |
+
+`QSTASH_TOKEN` y `GITHUB_DISPATCH_PAT` **no van acá**: ningún workflow los usa. Son solo
+para correr `qstash_disparos.py` desde la PC, y viven en `.env` (ver "Variables de entorno"
+arriba) y dentro de la propia configuración de QStash.
 
 `panel_snapshot.yml` (Panel de Control) reusa `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y además necesita `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` — ver sección "Panel de Control" arriba. `archivar_no_ejecutadas.yml` y `purgar_instancias_antiguas.yml` también reusan `CLICKUP_API_KEY`/`CLICKUP_TEAM_ID` y necesitan esos mismos dos secrets de Upstash (el primero escribe el histórico en `panel:historico_no_ejecutadas`, ver sección "Archivado de tareas no ejecutadas" abajo; el segundo escribe el detalle archivado en `panel:instancias_archivadas`, ver sección "Purga de instancias antiguas" arriba).
 
