@@ -75,6 +75,18 @@ function resolverNombre(instances, campo, valorPedido) {
   throw new Error(`"${valorPedido}" es ambiguo para "${campo}" -- podria ser: ${candidatos.join(", ")}.`);
 }
 
+// El filtro de sucursal puede llegar como string (lo que manda el modelo) o como array (lo que
+// inyecta aplicarVista cuando el panel tiene varias elegidas, desde 2026-09-02). resolverNombre
+// corre por CADA valor: un nombre inexistente sigue lanzando el error explicito con los valores
+// reales disponibles, en vez de devolver cero filas en silencio. Lo usan los tres sitios que
+// resuelven una sucursal (porEmpresaSucursalArea, get_evolucion por sector, get_historico), cada
+// uno contra su propio universo de nombres.
+function resolverSucursales(universo, valor) {
+  return (Array.isArray(valor) ? valor : [valor])
+    .map((s) => resolverNombre(universo, "sucursal", s))
+    .filter(Boolean);
+}
+
 // "instances" aca ya viene recortado por ventana/fecha (instanciasFiltradas filtra por
 // periodo ANTES de llamar a esta funcion) -- resolver nombres contra ese subconjunto haria que
 // una empresa real sin ninguna tarea en la ventana pedida (ej. cualquier consulta de un domingo)
@@ -83,21 +95,25 @@ function resolverNombre(instances, campo, valorPedido) {
 // es donde se resuelven los nombres; el filtro final sigue aplicandose sobre "instances".
 function porEmpresaSucursalArea(instances, args, universo = instances) {
   const empresa = resolverNombre(universo, "empresa", args.empresa);
-  const sucursal = resolverNombre(universo, "sucursal", args.sucursal);
+  const sucursales = resolverSucursales(universo, args.sucursal);
   const area = resolverNombre(universo, "area", args.area);
   const responsable = resolverNombre(universo, "responsable", args.responsable);
 
-  if (sucursal && !empresa) {
-    const empresas = empresasConEsaSucursal(instances, sucursal);
-    if (empresas.size > 1) {
-      throw new Error(
-        `Hay ${empresas.size} empresas con una sucursal llamada "${sucursal}" (${[...empresas].join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
-      );
+  if (sucursales.length && !empresa) {
+    for (const sucursal of sucursales) {
+      const empresas = empresasConEsaSucursal(instances, sucursal);
+      if (empresas.size > 1) {
+        throw new Error(
+          `Hay ${empresas.size} empresas con una sucursal llamada "${sucursal}" (${[...empresas].join(", ")}) -- especifica tambien la empresa para no mezclarlas.`
+        );
+      }
     }
   }
+
+  const elegidas = new Set(sucursales.map(normalizar));
   return instances.filter((i) => {
     if (empresa && normalizar(i.empresa) !== normalizar(empresa)) return false;
-    if (sucursal && normalizar(i.sucursal) !== normalizar(sucursal)) return false;
+    if (elegidas.size && !elegidas.has(normalizar(i.sucursal))) return false;
     if (area && normalizar(i.area) !== normalizar(area)) return false;
     if (responsable && normalizar(i.responsable) !== normalizar(responsable)) return false;
     return true;
@@ -154,16 +170,22 @@ export function instanciasFiltradas(instances, args, fnVentana = filtrarPorVenta
   return porEmpresaSucursalArea(base, args, instances);
 }
 
-// "todas" es el centinela de sin-filtro del panel (state.empresa/state.sucursal arrancan en
-// "todas", ver crearEstadoInicial en state.js), no un nombre de empresa: buscarlo con
-// resolverNombre daria un error de "no encontre todas". Tambien es el opt-out con el que el
-// modelo pide explicitamente ignorar el filtro del panel ("y las demas empresas?").
+// "todas" es el centinela de sin-filtro del panel (state.empresa arranca en "todas", ver
+// crearEstadoInicial en state.js), no un nombre de empresa: buscarlo con resolverNombre daria
+// un error de "no encontre todas". Tambien es el opt-out con el que el modelo pide
+// explicitamente ignorar el filtro del panel ("y las demas empresas?").
 const SENTINELA_TODAS = /^tod[oa]s$/i;
 
-function filtroDeVista(valor) {
-  if (typeof valor !== "string") return null;
-  const limpio = valor.trim();
-  return limpio && !SENTINELA_TODAS.test(limpio) ? limpio : null;
+// El filtro de sucursal del panel es multiple desde 2026-09-02, asi que la vista puede traer
+// una lista. Devuelve null si no queda nada utilizable, un STRING si queda una sola (asi los
+// mensajes de error y el filtros_aplicados quedan identicos al caso de siempre) y el array si
+// quedan varias. Tolera tambien un string suelto, para el campo empresa.
+function filtroListaDeVista(valor) {
+  const lista = (Array.isArray(valor) ? valor : [valor])
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter((v) => v && !SENTINELA_TODAS.test(v));
+  if (lista.length === 0) return null;
+  return lista.length === 1 ? lista[0] : lista;
 }
 
 // Aplica la vista activa del panel a los argumentos que mando el modelo, rellenando solo los
@@ -192,10 +214,12 @@ export function aplicarVista(args, vista) {
   // campo="empresa" es justamente comparar empresas entre si (el ranking del Ejecutivo y el modo
   // "Por Empresa" de Evolucion tampoco respetan estos filtros): inyectarlos dejaria una sola fila.
   if (args.campo !== "empresa") {
-    for (const campo of ["empresa", "sucursal"]) {
-      if (efectivos[campo] != null || optOut.has(campo)) continue;
-      const deVista = filtroDeVista(vista[campo]);
-      if (deVista) efectivos[campo] = deVista;
+    // El argumento de la tool es singular ("sucursal", lo que manda el modelo); el campo de la
+    // vista es plural ("sucursales", la seleccion multiple del panel).
+    for (const [argumento, campoVista] of [["empresa", "empresa"], ["sucursal", "sucursales"]]) {
+      if (efectivos[argumento] != null || optOut.has(argumento)) continue;
+      const deVista = filtroListaDeVista(vista[campoVista]);
+      if (deVista) efectivos[argumento] = deVista;
     }
   }
 
@@ -296,8 +320,18 @@ const TOOL_DISPATCH = {
       if (!args.empresa || !args.sucursal) {
         throw new Error("Para evolucion por sector hace falta indicar tambien 'empresa' y 'sucursal'.");
       }
+      // El nivel "sector" es de UNA sucursal por definicion (el mismo nombre de sector se
+      // repite entre sucursales). Si el panel tiene varias elegidas, aplicarVista inyecta la
+      // lista completa: sin esta guarda, resolverSucursales devolveria varias y el filtro de
+      // abajo tomaria una sola arbitrariamente, o el error saldria contra un nombre inventado.
+      const pedidas = Array.isArray(args.sucursal) ? args.sucursal : [args.sucursal];
+      if (pedidas.length > 1) {
+        throw new Error(
+          `La evolucion por sector es de una sola sucursal, y hay ${pedidas.length} elegidas (${pedidas.join(", ")}) -- indica cual.`
+        );
+      }
       const empresa = resolverNombre(instances, "empresa", args.empresa);
-      const sucursal = resolverNombre(instances, "sucursal", args.sucursal);
+      const sucursal = resolverNombre(instances, "sucursal", pedidas[0]);
       const base = instances.filter(
         (i) => normalizar(i.empresa) === normalizar(empresa) && normalizar(i.sucursal) === normalizar(sucursal)
       );
@@ -334,10 +368,10 @@ const TOOL_DISPATCH = {
     // Resuelve contra "historico", no contra "instances" -- get_historico es un dato
     // deliberadamente desacoplado del snapshot de tareas vivas (ver test de mas abajo).
     const empresa = resolverNombre(historico, "empresa", args.empresa);
-    const sucursal = resolverNombre(historico, "sucursal", args.sucursal);
+    const sucursales = new Set(resolverSucursales(historico, args.sucursal).map(normalizar));
     const filtrado = filtrarHistoricoPorFecha(historico, { anio: args.anio, mes: args.mes }).filter((h) => {
       if (empresa && normalizar(h.empresa) !== normalizar(empresa)) return false;
-      if (sucursal && normalizar(h.sucursal) !== normalizar(sucursal)) return false;
+      if (sucursales.size && !sucursales.has(normalizar(h.sucursal))) return false;
       return true;
     });
     return { total: filtrado.length, registros: filtrado.slice(0, 30) };
@@ -406,7 +440,10 @@ export function markdownLiteAHtml(texto) {
 const ETIQUETA_RANGO = { semana: "semana del", quincena: "quincena del", trimestre: "trimestre del" };
 
 function etiquetaResumen(args) {
-  const partes = [args.empresa, args.sucursal].filter(Boolean);
+  // args.sucursal puede ser un array (la seleccion multiple del panel, inyectada por
+  // aplicarVista): sin esto el chip lo dibujaba como "CDE,VE" por el toString del array.
+  const sucursal = Array.isArray(args.sucursal) ? args.sucursal.join(", ") : args.sucursal;
+  const partes = [args.empresa, sucursal].filter(Boolean);
   const rango = ETIQUETA_RANGO[args.ventana];
   if (rango && args.fecha) partes.push(`${rango} ${args.fecha}`);
   else if (args.fecha) partes.push(args.fecha);

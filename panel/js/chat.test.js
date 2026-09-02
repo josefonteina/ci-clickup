@@ -677,10 +677,10 @@ test("construirTarjetaResumen: etiqueta las ventanas nuevas (dia/trimestre) sin 
 // empresas), y despues especulo que el 54% "debe ser de una sucursal". Los filtros de la vista
 // se aplican ahora en codigo, que es determinista, en vez de depender de que el modelo se
 // acuerde de copiarlos.
-const VISTA_NEO = { tab: "ejecutivo", ventana: "mes", fecha: "2026-08-21", empresa: "NEOMARKET SA", sucursal: "todas" };
+const VISTA_NEO = { tab: "ejecutivo", ventana: "mes", fecha: "2026-08-21", empresa: "NEOMARKET SA", sucursales: [] };
 
 test("aplicarVista: rellena empresa/sucursal desde la vista activa si el modelo no las manda", () => {
-  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursal: "BOX ABASTO" });
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursales: ["BOX ABASTO"] });
   assert.equal(args.empresa, "NEOMARKET SA");
   assert.equal(args.sucursal, "BOX ABASTO");
 });
@@ -691,7 +691,7 @@ test("aplicarVista: no pisa una empresa/sucursal que el modelo mando explicitame
 });
 
 test("aplicarVista: 'todas' en la vista es el centinela de sin-filtro del panel, no un nombre", () => {
-  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, empresa: "todas", sucursal: "todas" });
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, empresa: "todas", sucursales: [] });
   assert.equal(args.empresa, undefined);
   assert.equal(args.sucursal, undefined);
 });
@@ -724,7 +724,7 @@ test("aplicarVista: un mes explicito NO recibe fecha ancla (con fecha, la ventan
 });
 
 test("aplicarVista: al comparar empresas (campo='empresa') no inyecta el filtro de empresa/sucursal", () => {
-  const args = aplicarVista({ anio: 2026, campo: "empresa" }, { ...VISTA_NEO, sucursal: "BOX ABASTO" });
+  const args = aplicarVista({ anio: 2026, campo: "empresa" }, { ...VISTA_NEO, sucursales: ["BOX ABASTO"] });
   assert.equal(args.empresa, undefined);
   assert.equal(args.sucursal, undefined);
 });
@@ -744,4 +744,102 @@ test("aplicarVista + ejecutarTool: el % que responde el chat es el de la vista a
   assert.deepEqual([conVista.cumplidas, conVista.esperadas, conVista.porcentaje], [0, 1, 0]);
   const sinVista = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, ventana: "mes", mes: 8 });
   assert.deepEqual([sinVista.cumplidas, sinVista.esperadas, sinVista.porcentaje], [1, 2, 50]);
+});
+
+// --- 2026-09-02: el filtro de sucursal del panel pasa a ser multiple. El schema de las tools
+// --- no cambia (el modelo sigue mandando un string); el array lo inyecta aplicarVista.
+
+test("aplicarVista: inyecta la lista de sucursales del panel cuando hay varias elegidas", () => {
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursales: ["CDE", "BOX ABASTO"] });
+  assert.deepEqual(args.sucursal, ["CDE", "BOX ABASTO"]);
+});
+
+test("aplicarVista: una sola sucursal se inyecta como string, no como lista de uno", () => {
+  // Asi los mensajes de error y el filtros_aplicados quedan identicos al caso de siempre.
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursales: ["CDE"] });
+  assert.equal(args.sucursal, "CDE");
+});
+
+test("aplicarVista: lista vacia de sucursales no inyecta ningun filtro", () => {
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursales: [] });
+  assert.equal(args.sucursal, undefined);
+});
+
+test("aplicarVista: no pisa la sucursal que el modelo mando explicitamente, ni con varias en el panel", () => {
+  const args = aplicarVista({ anio: 2026, sucursal: "CD LUQUE" }, { ...VISTA_NEO, sucursales: ["CDE", "VE"] });
+  assert.equal(args.sucursal, "CD LUQUE");
+});
+
+test("aplicarVista: el opt-out 'todas' del modelo gana sobre la lista del panel", () => {
+  const args = aplicarVista({ anio: 2026, sucursal: "todas" }, { ...VISTA_NEO, sucursales: ["CDE", "VE"] });
+  assert.equal(args.sucursal, undefined);
+});
+
+test("aplicarVista: descarta el centinela 'todas' si viene dentro de la lista de la vista", () => {
+  const args = aplicarVista({ anio: 2026 }, { ...VISTA_NEO, sucursales: ["todas", "CDE"] });
+  assert.equal(args.sucursal, "CDE");
+});
+
+test("ejecutarTool: get_cumplimiento con varias sucursales suma las dos, no devuelve cero", () => {
+  const conDos = ejecutarTool(INSTANCES, "get_cumplimiento", {
+    anio: 2026, ventana: "anio", empresa: "NEOMARKET SA", sucursal: ["BOX MATRIZ", "CDE"],
+  });
+  const soloUna = ejecutarTool(INSTANCES, "get_cumplimiento", {
+    anio: 2026, ventana: "anio", empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ",
+  });
+  const soloOtra = ejecutarTool(INSTANCES, "get_cumplimiento", {
+    anio: 2026, ventana: "anio", empresa: "NEOMARKET SA", sucursal: "CDE",
+  });
+  assert.equal(conDos.total, soloUna.total + soloOtra.total);
+  assert.ok(conDos.total > 0, "la union de dos sucursales no puede ser vacia");
+});
+
+test("ejecutarTool: una sucursal inexistente dentro de la lista devuelve error, no cero filas en silencio", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_cumplimiento", {
+    anio: 2026, ventana: "anio", empresa: "NEOMARKET SA", sucursal: ["CDE", "SUCURSAL QUE NO EXISTE"],
+  });
+  assert.ok(resultado.error, "deberia venir un error legible");
+  assert.match(resultado.error, /SUCURSAL QUE NO EXISTE/);
+});
+
+test("ejecutarTool: get_evolucion por sector con varias sucursales pide elegir una, no falla con un nombre inventado", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_evolucion", {
+    campo: "sector_lista", empresa: "NEOMARKET SA", sucursal: ["BOX MATRIZ", "CDE"],
+  });
+  assert.ok(resultado.error);
+  assert.match(resultado.error, /una sola sucursal/i);
+});
+
+test("ejecutarTool: get_historico con varias sucursales trae los registros de las dos", () => {
+  const historico = [
+    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", cod: 20, nombre: "Tarea 20", periodo: "2026-06-02", due_date: "2026-06-02T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+    { empresa: "NEOMARKET SA", sucursal: "CD LUQUE", cod: 30, nombre: "Tarea 30", periodo: "2026-06-03", due_date: "2026-06-03T23:59:00Z", archivado_en: "2026-07-06T10:00:00Z" },
+  ];
+  const resultado = ejecutarTool([], "get_historico", {
+    anio: 2026, mes: 7, empresa: "NEOMARKET SA", sucursal: ["CDE", "BOX MATRIZ"],
+  }, historico);
+  assert.equal(resultado.total, 2);
+  assert.deepEqual(resultado.registros.map((r) => r.sucursal).sort(), ["BOX MATRIZ", "CDE"]);
+});
+
+test("ejecutarTool: get_historico con una sucursal inexistente en la lista devuelve error", () => {
+  const historico = [
+    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
+  ];
+  const resultado = ejecutarTool([], "get_historico", {
+    anio: 2026, mes: 7, sucursal: ["CDE", "NO EXISTE EN EL HISTORICO"],
+  }, historico);
+  assert.ok(resultado.error);
+  assert.match(resultado.error, /NO EXISTE EN EL HISTORICO/);
+});
+
+test("construirTarjetaResumen: el chip lista varias sucursales separadas por coma y espacio", () => {
+  const tarjeta = construirTarjetaResumen(
+    "get_cumplimiento",
+    { empresa: "NEOMARKET SA", sucursal: ["CDE", "VE"], anio: 2026 },
+    { esperadas: 10, cumplidas: 5, porcentaje: 50, total: 10 },
+  );
+  assert.match(tarjeta.filas[0].etiqueta, /CDE, VE/);
+  assert.doesNotMatch(tarjeta.filas[0].etiqueta, /CDE,VE/);
 });

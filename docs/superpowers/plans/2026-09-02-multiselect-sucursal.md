@@ -504,7 +504,7 @@ git commit -m "refactor(panel): migrar los consumidores de app.js a state.sucurs
 - Consumes: `vista.sucursales` (array), que `app.js` ya manda desde el Task 3.
 - Produces: `filtroListaDeVista(valor)` → `null` | `string` (si queda uno) | `string[]` (si quedan varios). `resolverSucursales(universo, valor)` → `string[]`. `porEmpresaSucursalArea(instances, args, universo)` acepta `args.sucursal` como string **o** array. `aplicarVista(args, vista)` inyecta `args.sucursal` desde `vista.sucursales`.
 
-**Huecos del spec cubiertos acá.** `aplicarVista` inyecta `args.sucursal` en **todas** las tools, pero hay **tres** sitios que resuelven ese argumento con `resolverNombre` y solo dos están dentro de `porEmpresaSucursalArea`. Con un array, `normalizar(["CDE","VE"])` da `"cde,ve"`, que no matchea nada: la tool devuelve un error de "no encontré" contra un nombre inventado. Los tres sitios (`grep -n 'resolverNombre([^,]*, *"sucursal"' panel/js/chat.js` → líneas 86, 300, 337) y qué corresponde en cada uno:
+**Huecos del spec cubiertos acá.** `aplicarVista` inyecta `args.sucursal` en **todas** las tools, pero hay **tres** sitios que resuelven ese argumento con `resolverNombre` y solo dos están dentro de `porEmpresaSucursalArea`. Con un array, `normalizar(["CDE","VE"])` da `"cde,ve"`, que no matchea nada: la tool devuelve un error de "no encontré" contra un nombre inventado. Los tres sitios (`grep -n 'resolverNombre([^)]*args\.sucursal' panel/js/chat.js` sobre el codigo original → líneas 86, 300, 337) y qué corresponde en cada uno:
 
 | Sitio | Qué corresponde |
 |---|---|
@@ -771,8 +771,8 @@ function etiquetaResumen(args) {
 
 - [ ] **Step 10: Verificar que no quedó ningún sitio sin migrar**
 
-Run: `cd panel && grep -n 'resolverNombre([^,]*, *"sucursal"' js/chat.js`
-Expected: **una sola línea** — la de adentro de `resolverSucursales`. Si aparece otra, es un sitio que todavía recibe el array crudo.
+Run: `cd panel && grep -n 'resolverNombre([^)]*args\.sucursal' js/chat.js`
+Expected: **sin resultados**. El invariante es que ningún sitio le pase `args.sucursal` crudo a `resolverNombre`: o va por `resolverSucursales`, o se desarma antes (como `pedidas[0]` en la rama de sector, que después de su guarda es un string garantizado).
 
 - [ ] **Step 11: Correr los tests y verificar que pasan**
 
@@ -1186,7 +1186,7 @@ En la sección "Panel de Control" de `CLAUDE.md`, agregar un bullet de nivel sup
   - **El buscador del dropdown solo oculta filas.** Una sucursal ya tildada que no matchee el término sigue seleccionada y sigue visible como chip: buscar nunca cambia el filtro aplicado. `.multiselect-opcion[hidden]` y `.multiselect-panel[hidden]` necesitan su regla explícita de `display: none` — los estilos de autor le ganan siempre al default del atributo `hidden` (el mismo bug que tuvo `.skeleton`).
   - **`Esc` con el dropdown abierto lo cierra y detiene la propagación**, para no caer en `limpiarFiltros` (el handler global) y borrar todos los filtros de un saque.
   - **Chat:** el schema de las tools **no cambió** — el modelo sigue mandando `sucursal` como string. El array lo produce solo `aplicarVista` (`chat.js`) al inyectar la vista, y `porEmpresaSucursalArea` lo acepta corriendo `resolverNombre` por cada valor (un nombre inexistente sigue dando el error explícito, no cero filas). `_describir_vista` (`chat.py`) lista hasta 10 nombres + "y N más": con empresa = "todas" la selección puede pasar de 100 y eso inflaría el system prompt.
-  - **`aplicarVista` inyecta `args.sucursal` en TODAS las tools, y hay tres sitios que resuelven ese argumento, no uno** — con un array, `normalizar(["CDE","VE"])` da `"cde,ve"` y la tool devuelve un "no encontré" contra un nombre inventado. Los tres pasan por el helper `resolverSucursales(universo, valor)`, cada uno contra su propio universo: `porEmpresaSucursalArea` y `get_historico` (este último contra `historico`, no contra `instances`) **soportan** la lista, y `get_evolucion` con `campo='sector_lista'` **la rechaza** con un error legible (el nivel "sector" es de una sola sucursal por definición, igual que el modo "Por Sector" de la pestaña Evolución). Si se agrega una tool que filtre por sucursal, tiene que usar el helper: `grep -n 'resolverNombre([^,]*, *"sucursal"' panel/js/chat.js` debe seguir devolviendo **una sola línea**, la de adentro de `resolverSucursales`.
+  - **`aplicarVista` inyecta `args.sucursal` en TODAS las tools, y hay tres sitios que resuelven ese argumento, no uno** — con un array, `normalizar(["CDE","VE"])` da `"cde,ve"` y la tool devuelve un "no encontré" contra un nombre inventado. Los tres pasan por el helper `resolverSucursales(universo, valor)`, cada uno contra su propio universo: `porEmpresaSucursalArea` y `get_historico` (este último contra `historico`, no contra `instances`) **soportan** la lista, y `get_evolucion` con `campo='sector_lista'` **la rechaza** con un error legible (el nivel "sector" es de una sola sucursal por definición, igual que el modo "Por Sector" de la pestaña Evolución). Si se agrega una tool que filtre por sucursal, tiene que usar el helper: `grep -n 'resolverNombre([^)]*args\.sucursal' panel/js/chat.js` debe seguir sin devolver nada — ningún sitio le pasa `args.sucursal` crudo a `resolverNombre`.
   - **Sin cobertura automática:** todo el wiring del dropdown (abrir/cerrar, `Esc`, foco entre tildes, intersección al cambiar de empresa) es invisible para `npm test` — mismo límite ya documentado para las funciones `wire*`. Se verifica a mano con `cd panel && npm run fixture && npm run dev`.
 ```
 
