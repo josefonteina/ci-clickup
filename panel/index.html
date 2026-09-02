@@ -70,7 +70,19 @@
           <div id="filtros-controles">
             <div class="grupo-control">
               <select id="filtro-empresa" aria-label="Empresa"><option value="todas">Todas las empresas</option></select>
-              <select id="filtro-sucursal" aria-label="Sucursal"><option value="todas">Todas las sucursales</option></select>
+              <div class="multiselect" id="filtro-sucursal">
+                <button type="button" class="multiselect-btn" id="filtro-sucursal-btn"
+                        aria-expanded="false" aria-controls="filtro-sucursal-panel"
+                        aria-label="Filtro de sucursal">
+                  <span id="filtro-sucursal-etiqueta">Todas las sucursales</span>
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1 3l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="multiselect-panel" id="filtro-sucursal-panel" hidden>
+                  <input type="search" id="filtro-sucursal-buscar" placeholder="Buscar sucursal…"
+                         autocomplete="off" aria-label="Buscar sucursal" />
+                  <div class="multiselect-lista" id="filtro-sucursal-lista" role="group" aria-label="Sucursales"></div>
+                </div>
+              </div>
             </div>
 
             <div class="grupo-control periodo-control">

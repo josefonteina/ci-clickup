@@ -8,7 +8,7 @@ import { renderEjecutivo } from "./ejecutivo.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
-import { construirIndicePaleta, buscarEnPaleta } from "./atajos.js";
+import { construirIndicePaleta, buscarEnPaleta, normalizar } from "./atajos.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -135,11 +135,26 @@ function sincronizarControles() {
   sincronizarControlAncla();
 }
 
-// Empuja state.sucursales al control del encabezado. Transitorio: el <select> es de valor
-// unico y todavia no puede mostrar mas de una elegida -- lo reemplaza el dropdown de
-// checkboxes en el paso siguiente del plan.
+// Empuja state.sucursales al dropdown: la etiqueta del boton y el estado de cada checkbox.
+//
+// Ajusta los checkboxes EN EL LUGAR, sin reconstruir la lista (eso es poblarSucursales, que
+// solo hace falta cuando cambia el conjunto de sucursales disponibles): reconstruirla en cada
+// tilde destruiria el foco del checkbox recien tildado.
+//
+// Y tiene que tocar los checkboxes, no solo la etiqueta: state.sucursales tambien lo cambian
+// caminos que no pasan por el dropdown (quitar un chip, Esc, la paleta Ctrl+K, el drill de
+// Evolucion). Sincronizando solo la etiqueta, esos caminos dejaban los checkboxes tildados
+// como antes y al reabrir el dropdown mostraba una seleccion que ya no era la real.
 function sincronizarFiltroSucursal() {
-  document.getElementById("filtro-sucursal").value = state.sucursales[0] ?? "todas";
+  const n = state.sucursales.length;
+  document.getElementById("filtro-sucursal-etiqueta").textContent =
+    n === 0 ? "Todas las sucursales" : n === 1 ? state.sucursales[0] : `${n} sucursales`;
+
+  // "Todas" es exclusiva: va tildada exactamente cuando no hay ninguna sucursal elegida.
+  for (const check of document.querySelectorAll('#filtro-sucursal-panel input[type="checkbox"]')) {
+    if (check.dataset.todas !== undefined) check.checked = n === 0;
+    else check.checked = state.sucursales.includes(check.value);
+  }
 }
 
 // Que control de ancla corresponde a cada ventana. Trimestre reusa el input de mes: el mes
@@ -200,15 +215,27 @@ function poblarFiltros(instances) {
   poblarSucursales(instances, "todas");
 }
 
+// Reconstruye la LISTA de sucursales disponibles del dropdown. Solo hace falta cuando cambia
+// ese conjunto (al cargar el snapshot o al cambiar de empresa), no en cada tilde. Que quede
+// tildado lo decide sincronizarFiltroSucursal, para que un solo lugar sepa leer
+// state.sucursales.
 function poblarSucursales(instances, empresa) {
-  const sucursalSelect = document.getElementById("filtro-sucursal");
-  for (const opt of [...sucursalSelect.options].slice(1)) opt.remove();
+  // "Todas" va primera, es exclusiva y NO la filtra el buscador: volver a "sin filtro" tiene
+  // que ser siempre un click, sin importar que haya escrito el usuario.
+  const filas = [
+    `<label class="multiselect-opcion"><input type="checkbox" data-todas /> Todas las sucursales</label>`,
+    `<hr class="multiselect-separador" />`,
+  ];
   for (const s of sucursalesDeEmpresa(instances, empresa)) {
-    const opt = document.createElement("option");
-    opt.value = s;
-    opt.textContent = s;
-    sucursalSelect.appendChild(opt);
+    // escapeHtml en el value y en data-nombre: el navegador los devuelve decodificados por
+    // .value / .dataset, asi que siguen comparandose contra el nombre crudo de state.sucursales.
+    const seguro = escapeHtml(s);
+    filas.push(
+      `<label class="multiselect-opcion" data-nombre="${seguro}"><input type="checkbox" value="${seguro}" /> ${seguro}</label>`
+    );
   }
+  document.getElementById("filtro-sucursal-lista").innerHTML = filas.join("");
+  sincronizarFiltroSucursal();
 }
 
 let ultimaCargaMs = null;
@@ -640,6 +667,66 @@ function wireAtajosGlobales() {
   });
 }
 
+function wireFiltroSucursal() {
+  const contenedor = document.getElementById("filtro-sucursal");
+  const boton = document.getElementById("filtro-sucursal-btn");
+  const panel = document.getElementById("filtro-sucursal-panel");
+  const buscar = document.getElementById("filtro-sucursal-buscar");
+
+  const cerrar = () => {
+    panel.hidden = true;
+    boton.setAttribute("aria-expanded", "false");
+  };
+
+  boton.addEventListener("click", () => {
+    const estabaAbierto = !panel.hidden;
+    panel.hidden = estabaAbierto;
+    boton.setAttribute("aria-expanded", String(!estabaAbierto));
+    if (!estabaAbierto) buscar.focus();
+  });
+
+  // En el document y no en el panel: asi cierra sin depender de que el click caiga en algun
+  // elemento conocido.
+  document.addEventListener("click", (e) => {
+    if (!panel.hidden && !contenedor.contains(e.target)) cerrar();
+  });
+
+  contenedor.addEventListener("keydown", (e) => {
+    // Esc con el dropdown abierto lo cierra y NO llega al handler global, que limpiaria TODOS
+    // los filtros del panel (ver limpiarFiltros en wireAtajosGlobales).
+    if (e.key === "Escape" && !panel.hidden) {
+      e.stopPropagation();
+      cerrar();
+      boton.focus();
+    }
+  });
+
+  // El buscador SOLO oculta filas: una sucursal ya tildada que no matchee el termino sigue
+  // seleccionada (y sigue viendose como chip en el encabezado), asi que buscar nunca cambia el
+  // filtro aplicado.
+  buscar.addEventListener("input", () => {
+    const termino = normalizar(buscar.value);
+    for (const opcion of panel.querySelectorAll(".multiselect-opcion[data-nombre]")) {
+      opcion.hidden = termino !== "" && !normalizar(opcion.dataset.nombre).includes(termino);
+    }
+  });
+
+  panel.addEventListener("change", (e) => {
+    const check = e.target;
+    if (check.type !== "checkbox") return;
+    if (check.dataset.todas !== undefined) {
+      state.sucursales = [];
+    } else if (check.checked) {
+      state.sucursales = [...state.sucursales, check.value];
+    } else {
+      state.sucursales = state.sucursales.filter((s) => s !== check.value);
+    }
+    // Reajusta los checkboxes (incluida la exclusividad de "Todas") ademas de la etiqueta.
+    sincronizarFiltroSucursal();
+    rerender();
+  });
+}
+
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
@@ -655,10 +742,7 @@ function wireFiltros() {
     state.evolucionSector = null;
     rerender();
   });
-  document.getElementById("filtro-sucursal").addEventListener("change", (e) => {
-    state.sucursales = e.target.value === "todas" ? [] : [e.target.value];
-    rerender();
-  });
+  wireFiltroSucursal();
   document.getElementById("toggle-ventana").addEventListener("click", (e) => {
     const btn = e.target.closest(".toggle-btn");
     if (!btn) return;

@@ -196,6 +196,45 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 #filtros-controles select { padding-right: 4px; }
 #filtros-controles #filtro-anio { width: 5.5em; }
 
+/* Dropdown de seleccion multiple del filtro de sucursal (2026-09-02). Se construye a mano
+   porque el <select> nativo solo deja elegir una, y <select multiple> exige Ctrl+click y no
+   muestra que hay elegido. */
+.multiselect { position: relative; }
+.multiselect-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
+  height: var(--alto-control); padding: 0 var(--sp-2); max-width: 220px;
+  border: 1px solid var(--color-borde); border-radius: 6px;
+  background: var(--color-bg-card); color: var(--color-texto); cursor: pointer;
+  font-family: inherit; font-size: var(--txt-sm);
+}
+.multiselect-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multiselect-panel {
+  position: absolute; z-index: 30; top: calc(100% + 4px); left: 0;
+  min-width: 240px; max-width: 320px;
+  border: 1px solid var(--color-borde); border-radius: 8px;
+  background: var(--color-bg-card); box-shadow: var(--sombra-flotante);
+}
+/* Los estilos de autor le ganan siempre al display:none por defecto del atributo hidden, sin
+   importar la especificidad -- el mismo bug que tuvo .skeleton. Sin estas dos reglas el panel
+   queda abierto para siempre y el buscador no oculta nada. */
+.multiselect-panel[hidden] { display: none; }
+#filtro-sucursal-buscar {
+  width: 100%; height: var(--alto-control); padding: 0 var(--sp-3);
+  border: none; border-bottom: 1px solid var(--color-borde); border-radius: 8px 8px 0 0;
+  background: var(--color-bg-card); color: var(--color-texto);
+  font-family: inherit; font-size: var(--txt-sm);
+}
+#filtro-sucursal-buscar:focus { outline: none; }
+.multiselect-lista { max-height: 40vh; overflow-y: auto; padding: var(--sp-1); }
+.multiselect-opcion {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2); border-radius: 6px; cursor: pointer;
+  font-size: var(--txt-sm); white-space: nowrap;
+}
+.multiselect-opcion:hover { background: var(--color-bg); }
+.multiselect-opcion[hidden] { display: none; }
+.multiselect-separador { margin: var(--sp-1) 0; border: none; border-top: 1px solid var(--color-borde); }
+
 @media (min-width: 641px) {
   #filtros-mobile summary { cursor: default; pointer-events: none; display: none; }
   #filtros-controles { padding-top: 0; }
