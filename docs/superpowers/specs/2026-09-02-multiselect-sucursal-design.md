@@ -76,7 +76,7 @@ cualquier consumidor que quede sin migrar falla de forma ruidosa.
 |---|---|
 | `instanciasFiltradas`, `historicoFiltrado` | `Set` construido una vez fuera del `filter`, no por fila. Set vacío = sin filtro. |
 | `validarContraSnapshot` | **Filtra** las sucursales inexistentes en vez de resetear todo: un link viejo con 3 sucursales donde una fue renombrada en ClickUp conserva las 2 válidas. |
-| `wireFiltros` (cambio de empresa) | Interseca la selección con las sucursales de la empresa nueva. Cambiar de NEOMARKET a APOLO deja `[]`, igual que hoy. |
+| `wireFiltros` (cambio de empresa) | **Vacía** la selección. Ver "Cambio de empresa" abajo. |
 | `chipsGlobalesHTML` (`render.js`) | Su argumento pasa de `{empresa, sucursal}` a `{empresa, sucursales}`. Emite un chip por sucursal, con `data-valor` para que el handler quite solo esa. Quitar la empresa sigue limpiando todas las sucursales. |
 | `alcanceActual` (nombre del CSV) | Una → su nombre; 2-3 → unidas con `+`; 4+ → "N sucursales", para no generar nombres de archivo kilométricos. |
 | `print-encabezado` | Las une con `, ` **sin tope**: es el respaldo de auditoría y tiene que decir exactamente qué se filtró. |
@@ -87,6 +87,36 @@ cualquier consumidor que quede sin migrar falla de forma ruidosa.
 La pestaña **Evolución no se toca**: ya recibe el dataset completo y perfora con
 `state.evolucionSucursal`, que es el drill-down y no el filtro global (asimetría deliberada, ya
 documentada en `CLAUDE.md`).
+
+## 3b. Cambio de empresa: la selección se vacía
+
+Cambiar el filtro de empresa vacía la selección de sucursales, en vez de conservar las que
+existan también en la empresa nueva.
+
+Esto **rompe a propósito** el comportamiento heredado del `<select>` de valor único, que sí
+conservaba la sucursal cuando su nombre existía en la empresa nueva
+(`if (![...options].some((o) => o.value === state.sucursal)) state.sucursal = "todas"`).
+
+Por qué, decidido tras verlo en QA con datos reales (elegir CDE + VE + MATRIZ en APOLO IMPORT SA
+y pasar a DUCHEFF SA dejaba CDE y MATRIZ puestas):
+
+- **CDE de APOLO no es CDE de DUCHEFF.** Son sucursales distintas que comparten nombre;
+  conservarlas es una coincidencia de texto, no la intención del usuario. `MATRIZ` la comparten
+  14 empresas del Excel, así que el caso no es raro: es el común.
+- **La supervivencia era parcial y arbitraria.** De 3 elegidas quedaban 2, y cuáles dependía de
+  una coincidencia invisible. No era ni "mantener la selección" ni "resetear", sino un tercer
+  estado que nadie pidió.
+- **Con selección múltiple el radio de daño creció.** El `<select>` mostraba "CDE" y se veía; el
+  botón del dropdown dice "2 sucursales", así que es fácil leer los números creyendo que son de
+  toda la empresa nueva.
+
+**`validarContraSnapshot` sigue filtrando, no vaciando** — es el caso opuesto: un link trae una
+selección pedida explícitamente *para esa empresa*, así que descartar los nombres inexistentes y
+conservar los válidos es lo correcto ahí.
+
+Costo aceptado: quien quiera comparar las mismas sucursales entre empresas tiene que re-elegirlas.
+Es el flujo menos frecuente, y para comparar entre empresas ya existe el modo "Por Empresa" de la
+pestaña Evolución.
 
 ## 4. Chat de IA (`panel/js/chat.js`, `panel/api/chat.py`)
 

@@ -742,12 +742,15 @@ function wireFiltroSucursal() {
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
+    // Se vacia la seleccion, NO se interseca con las sucursales de la empresa nueva. El
+    // <select> viejo si conservaba la sucursal cuando el nombre existia en la empresa nueva, y
+    // este cambio rompe esa herencia a proposito: CDE de APOLO no es CDE de DUCHEFF, son
+    // sucursales distintas que comparten nombre (MATRIZ la comparten 14 empresas del Excel).
+    // Intersecar dejaba una seleccion parcial y arbitraria -- de 3 elegidas sobrevivian las 2
+    // que por casualidad se llamaban igual -- y el boton solo dice "2 sucursales", asi que era
+    // facil leer los numeros creyendo que eran de toda la empresa nueva.
+    state.sucursales = [];
     poblarSucursales(state.snapshot.instances, state.empresa);
-    // Interseca en vez de vaciar siempre: si alguna sucursal elegida tambien existe en la
-    // empresa nueva, se conserva. Cambiar de NEOMARKET a APOLO deja [] (ninguna coincide).
-    const validas = new Set(sucursalesDeEmpresa(state.snapshot.instances, state.empresa));
-    state.sucursales = state.sucursales.filter((s) => validas.has(s));
-    sincronizarFiltroSucursal();
     // la sucursal/sector perforados en Evolución pertenecían a la empresa anterior -- limpiar
     // para no filtrar en silencio contra una empresa que ya no coincide (0 resultados sin aviso)
     state.evolucionSucursal = null;

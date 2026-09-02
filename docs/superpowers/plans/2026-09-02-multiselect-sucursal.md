@@ -401,12 +401,9 @@ En `limpiarFiltros`, cambiar `state.sucursal = "todas";` por `state.sucursales =
 ```js
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
+    // Se vacia la seleccion, NO se interseca con la empresa nueva (ver seccion 3b del spec).
+    state.sucursales = [];
     poblarSucursales(state.snapshot.instances, state.empresa);
-    // Interseca en vez de vaciar siempre: si alguna sucursal elegida tambien existe en la
-    // empresa nueva, se conserva. Cambiar de NEOMARKET a APOLO deja [] (ninguna coincide).
-    const validas = new Set(sucursalesDeEmpresa(state.snapshot.instances, state.empresa));
-    state.sucursales = state.sucursales.filter((s) => validas.has(s));
-    sincronizarFiltroSucursal();
     // la sucursal/sector perforados en Evolución pertenecían a la empresa anterior -- limpiar
     // para no filtrar en silencio contra una empresa que ya no coincide (0 resultados sin aviso)
     state.evolucionSucursal = null;
@@ -1142,7 +1139,7 @@ Abrir `http://localhost:4321`, entrar con cualquier contraseña, y verificar cad
 8. `Esc` con el dropdown **abierto**: lo cierra y **no** borra los filtros (el chip de empresa tiene que seguir ahí).
 9. `Esc` con el dropdown **cerrado**: limpia empresa y sucursales, como antes.
 10. Click afuera del dropdown: lo cierra.
-11. Elegir 3 sucursales de NEOMARKET y cambiar la empresa a otra: la selección queda vacía (ninguna coincide) y la lista se repuebla con las de la empresa nueva.
+11. Elegir 3 sucursales y cambiar la empresa a otra: la selección queda vacía **siempre**, incluso si la empresa nueva tiene sucursales con el mismo nombre, y la lista se repuebla.
 12. Con 2 sucursales elegidas, recargar la página: el hash de la URL trae `sucursal=A&sucursal=B` y la selección se restaura, con el botón en "2 sucursales".
 13. Copiar la URL con 2 sucursales, abrirla en otra pestaña: misma vista.
 14. `Ctrl+K` → elegir una sucursal: reemplaza la selección por esa sola, con su empresa aplicada.
@@ -1182,7 +1179,8 @@ En la sección "Panel de Control" de `CLAUDE.md`, agregar un bullet de nivel sup
   - **El renombre a plural es deliberado, no cosmético:** con el nombre en singular, los 12 `state.sucursal !== "todas"` de `app.js` seguirían evaluando a `true` con un array adentro (un array nunca es `!== "todas"`) y después `i.sucursal !== state.sucursal` también, dejando el panel en **cero filas sin ningún error en consola**. Con el nombre nuevo, cualquier consumidor sin migrar falla ruidoso.
   - **La clave del hash sigue en singular y repetida** (`sucursal=A&sucursal=B`), igual que `fa`: un nombre con coma sobrevive el round-trip, y los links ya compartidos con `sucursal=CDE` se leen como `["CDE"]` sin código de compatibilidad. No renombrarla a plural ni unirla por coma.
   - **La semántica del filtro no cambió:** sigue matcheando por *nombre* de sucursal, no por el par empresa+sucursal. Con empresa = "todas", elegir `MATRIZ` trae las 14 empresas que comparten ese nombre — igual que antes con una sola sucursal elegida.
-  - **Al cambiar de empresa la selección se interseca, no se vacía** (`wireFiltros`), y `validarContraSnapshot` **filtra** las sucursales inexistentes en vez de vaciar todo: un link con 3 sucursales donde una fue renombrada en ClickUp conserva las 2 válidas.
+  - **Al cambiar de empresa la selección se VACÍA** (`wireFiltros`), rompiendo a propósito la herencia del `<select>` viejo, que conservaba la sucursal si su nombre existía en la empresa nueva. CDE de APOLO no es CDE de DUCHEFF: son sucursales distintas que comparten nombre (`MATRIZ` la comparten 14 empresas del Excel, así que el caso es el común, no el raro). Intersecar dejaba una selección parcial y arbitraria —de 3 elegidas sobrevivían las 2 que por casualidad se llamaban igual— y como el botón solo dice "2 sucursales", era fácil leer los números creyendo que eran de toda la empresa nueva. Detectado en QA con datos reales, no por revisión de código.
+  - **`validarContraSnapshot` sí filtra en vez de vaciar**, y es el caso opuesto a propósito: un link trae una selección pedida explícitamente *para esa empresa*, así que descartar los nombres inexistentes y conservar los válidos es lo correcto (un link con 3 sucursales donde una fue renombrada en ClickUp conserva las 2 válidas).
   - **El buscador del dropdown solo oculta filas.** Una sucursal ya tildada que no matchee el término sigue seleccionada y sigue visible como chip: buscar nunca cambia el filtro aplicado. `.multiselect-opcion[hidden]` y `.multiselect-panel[hidden]` necesitan su regla explícita de `display: none` — los estilos de autor le ganan siempre al default del atributo `hidden` (el mismo bug que tuvo `.skeleton`).
   - **`Esc` con el dropdown abierto lo cierra y detiene la propagación**, para no caer en `limpiarFiltros` (el handler global) y borrar todos los filtros de un saque.
   - **Chat:** el schema de las tools **no cambió** — el modelo sigue mandando `sucursal` como string. El array lo produce solo `aplicarVista` (`chat.js`) al inyectar la vista, y `porEmpresaSucursalArea` lo acepta corriendo `resolverNombre` por cada valor (un nombre inexistente sigue dando el error explícito, no cero filas). `_describir_vista` (`chat.py`) lista hasta 10 nombres + "y N más": con empresa = "todas" la selección puede pasar de 100 y eso inflaría el system prompt.
