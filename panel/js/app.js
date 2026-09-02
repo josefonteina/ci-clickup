@@ -78,7 +78,7 @@ function posicionarIndicadorTab() {
 // que no se serializan a proposito.
 //
 // Nota sobre evolucionSucursal/evolucionSector (definidos en state.js): son distintos del
-// filtro global state.sucursal a proposito -- el nivel "sucursal" de Evolucion compara TODAS
+// filtro global state.sucursales a proposito -- el nivel "sucursal" de Evolucion compara TODAS
 // las sucursales de la empresa entre si (no aplica ningun filtro de sucursal, ver
 // renderEvolucion), asi que la sucursal/sector elegidos al perforar hacia abajo viven solo
 // ahi, sin pisar el filtro global ni afectar las demas pestañas.
@@ -116,22 +116,30 @@ function validarContraSnapshot() {
   const empresas = new Set(state.snapshot.instances.map((i) => i.empresa));
   if (state.empresa !== "todas" && !empresas.has(state.empresa)) {
     state.empresa = "todas";
-    state.sucursal = "todas";
+    state.sucursales = [];
   }
-  if (state.sucursal !== "todas" && !sucursalesDeEmpresa(state.snapshot.instances, state.empresa).includes(state.sucursal)) {
-    state.sucursal = "todas";
-  }
+  // Se FILTRAN las que no existen en vez de vaciar la seleccion entera: un link con 3
+  // sucursales donde una fue renombrada en ClickUp conserva las 2 validas.
+  const validas = new Set(sucursalesDeEmpresa(state.snapshot.instances, state.empresa));
+  state.sucursales = state.sucursales.filter((s) => validas.has(s));
 }
 
 // Empuja el estado a los controles del header. Necesaria desde que el estado puede venir de la
 // URL: antes el estado inicial siempre coincidia con el HTML servido.
 function sincronizarControles() {
   document.getElementById("filtro-empresa").value = state.empresa;
-  document.getElementById("filtro-sucursal").value = state.sucursal;
+  sincronizarFiltroSucursal();
   document.querySelectorAll("#toggle-ventana .toggle-btn").forEach((b) => {
     b.classList.toggle("toggle-activo", b.dataset.ventana === state.ventana);
   });
   sincronizarControlAncla();
+}
+
+// Empuja state.sucursales al control del encabezado. Transitorio: el <select> es de valor
+// unico y todavia no puede mostrar mas de una elegida -- lo reemplaza el dropdown de
+// checkboxes en el paso siguiente del plan.
+function sincronizarFiltroSucursal() {
+  document.getElementById("filtro-sucursal").value = state.sucursales[0] ?? "todas";
 }
 
 // Que control de ancla corresponde a cada ventana. Trimestre reusa el input de mes: el mes
@@ -275,7 +283,10 @@ const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function alcanceActual() {
   const partes = [];
   if (state.empresa !== "todas") partes.push(state.empresa);
-  if (state.sucursal !== "todas") partes.push(state.sucursal);
+  // 4+ sucursales darian un nombre de archivo kilometrico; el detalle exacto ya va adentro del
+  // CSV, en la columna Sucursal de cada fila.
+  if (state.sucursales.length > 3) partes.push(`${state.sucursales.length} sucursales`);
+  else if (state.sucursales.length) partes.push(state.sucursales.join(" + "));
   partes.push(etiquetaPeriodo(state.ventana, state.fecha));
   return partes.join(" ");
 }
@@ -308,17 +319,20 @@ async function descargarReporteCsv({ idBoton, instancias, alcance }) {
 }
 
 function instanciasFiltradas() {
+  // El Set se arma una vez, no por fila. Set vacio = sin filtro de sucursal.
+  const sucursales = new Set(state.sucursales);
   return state.snapshot.instances.filter((i) => {
     if (state.empresa !== "todas" && i.empresa !== state.empresa) return false;
-    if (state.sucursal !== "todas" && i.sucursal !== state.sucursal) return false;
+    if (sucursales.size && !sucursales.has(i.sucursal)) return false;
     return true;
   });
 }
 
 function historicoFiltrado() {
+  const sucursales = new Set(state.sucursales);
   return (state.snapshot.historico || []).filter((h) => {
     if (state.empresa !== "todas" && h.empresa !== state.empresa) return false;
-    if (state.sucursal !== "todas" && h.sucursal !== state.sucursal) return false;
+    if (sucursales.size && !sucursales.has(h.sucursal)) return false;
     return true;
   });
 }
@@ -400,14 +414,15 @@ function rerender() {
   marcarTodoSucio();
   renderizarTab(state.tab);
   document.getElementById("chips-globales").innerHTML = chipsGlobalesHTML({
-    empresa: state.empresa, sucursal: state.sucursal,
+    empresa: state.empresa, sucursales: state.sucursales,
   });
   // Solo visible al imprimir (ver @media print): sin esto la hoja impresa no dice de que
   // empresa ni de que periodo son los numeros, y una copia sin contexto no sirve como
-  // respaldo de auditoria.
+  // respaldo de auditoria. Las sucursales se listan SIN tope por la misma razon: la hoja
+  // tiene que decir exactamente que se filtro.
   document.getElementById("print-encabezado").textContent =
     `PANEL DE CONTROL — ${state.empresa === "todas" ? "Todas las empresas" : state.empresa}`
-    + ` · ${state.sucursal === "todas" ? "Todas las sucursales" : state.sucursal}`
+    + ` · ${state.sucursales.length ? state.sucursales.join(", ") : "Todas las sucursales"}`
     + ` · ${etiquetaPeriodo(state.ventana, state.fecha)}`;
   sincronizarUrl();
   posicionarIndicadorTab();
@@ -471,7 +486,7 @@ function ejecutarPaleta(item) {
   }
   if (item.tipo === "empresa") {
     state.empresa = item.valor;
-    state.sucursal = "todas";
+    state.sucursales = [];
     state.evolucionSucursal = null;
     state.evolucionSector = null;
     poblarSucursales(state.snapshot.instances, state.empresa);
@@ -480,7 +495,8 @@ function ejecutarPaleta(item) {
     // que se aplican las dos juntas o el filtro no tendria sentido.
     state.empresa = item.extra;
     poblarSucursales(state.snapshot.instances, state.empresa);
-    state.sucursal = item.valor;
+    // Reemplaza, no acumula: elegir una sucursal en la paleta es un salto a esa sucursal.
+    state.sucursales = [item.valor];
   } else if (item.tipo === "tarea") {
     state.filtro = { tab: "desglose", campo: "cod", valor: String(item.valor) };
     cerrarPaleta();
@@ -542,7 +558,7 @@ function hayFiltrosActivos() {
   return state.filtro !== null
     || state.anomaliasFiltros.length > 0
     || state.empresa !== "todas"
-    || state.sucursal !== "todas";
+    || state.sucursales.length > 0;
 }
 
 // El periodo y la ventana NO se limpian a proposito: son el recorte de tiempo de la vista, no un
@@ -557,7 +573,7 @@ function limpiarFiltros() {
     state.evolucionSector = null;
     poblarSucursales(state.snapshot.instances, "todas");
   }
-  state.sucursal = "todas";
+  state.sucursales = [];
   sincronizarControles();
   rerender();
 }
@@ -628,11 +644,11 @@ function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
     poblarSucursales(state.snapshot.instances, state.empresa);
-    const sucursalSelect = document.getElementById("filtro-sucursal");
-    if (![...sucursalSelect.options].some((o) => o.value === state.sucursal)) {
-      state.sucursal = "todas";
-    }
-    sucursalSelect.value = state.sucursal;
+    // Interseca en vez de vaciar siempre: si alguna sucursal elegida tambien existe en la
+    // empresa nueva, se conserva. Cambiar de NEOMARKET a APOLO deja [] (ninguna coincide).
+    const validas = new Set(sucursalesDeEmpresa(state.snapshot.instances, state.empresa));
+    state.sucursales = state.sucursales.filter((s) => validas.has(s));
+    sincronizarFiltroSucursal();
     // la sucursal/sector perforados en Evolución pertenecían a la empresa anterior -- limpiar
     // para no filtrar en silencio contra una empresa que ya no coincide (0 resultados sin aviso)
     state.evolucionSucursal = null;
@@ -640,7 +656,7 @@ function wireFiltros() {
     rerender();
   });
   document.getElementById("filtro-sucursal").addEventListener("change", (e) => {
-    state.sucursal = e.target.value;
+    state.sucursales = e.target.value === "todas" ? [] : [e.target.value];
     rerender();
   });
   document.getElementById("toggle-ventana").addEventListener("click", (e) => {
@@ -709,9 +725,12 @@ function wireFiltros() {
       state.evolucionSucursal = null;
       state.evolucionSector = null;
       poblarSucursales(state.snapshot.instances, "todas");
+      // Quitar la empresa invalida todas sus sucursales.
+      state.sucursales = [];
+    } else {
+      // Quita SOLO la sucursal de este chip; las demas quedan puestas.
+      state.sucursales = state.sucursales.filter((s) => s !== btn.dataset.valor);
     }
-    // Quitar la empresa tambien invalida su sucursal; quitar la sucursal la limpia igual.
-    state.sucursal = "todas";
     sincronizarControles();
     rerender();
   });
@@ -824,8 +843,8 @@ function wireFiltros() {
         state.empresa = valor;
         poblarSucursales(state.snapshot.instances, state.empresa);
         document.getElementById("filtro-empresa").value = state.empresa;
-        state.sucursal = "todas";
-        document.getElementById("filtro-sucursal").value = "todas";
+        state.sucursales = [];
+        sincronizarFiltroSucursal();
         state.evolucionSucursal = null;
         state.evolucionSector = null;
         state.evolucionModo = "sucursal";
@@ -951,7 +970,7 @@ async function iniciarDashboard() {
         ventana: state.ventana,
         fecha: state.fecha,
         empresa: state.empresa,
-        sucursal: state.sucursal,
+        sucursales: state.sucursales,
         agruparPor: state.agruparPor,
         evolucionModo: state.evolucionModo,
         evolucionSucursal: state.evolucionSucursal,
