@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { instanciasFiltradas, valoresUnicos, ejecutarTool, markdownLiteAHtml, construirTarjetaResumen, tarjetaResumenAHtml } from "./chat.js";
 import { aplicarVista, ventanaEfectiva } from "./chat.js";
 import { filtrarPorVentana, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
+import { etiquetaPeriodo } from "./render.js";
 
 const INSTANCES = [
   {
@@ -550,11 +551,14 @@ test("ejecutarTool: listar_valores(campo='sucursal', empresa=X) resuelve nombre 
 });
 
 test("construirTarjetaResumen: get_cumplimiento con ventana semana/quincena etiqueta el rango, no un solo dia", () => {
+  // La redaccion cambio el 2026-09-02: antes era "semana del 2026-08-10" (tabla propia de
+  // etiquetas dentro de chat.js), ahora es la etiqueta del panel via etiquetaPeriodo. Lo que el
+  // test protege es lo mismo de siempre -- que NO se lea como un solo dia.
   const resultado = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
   const semana = construirTarjetaResumen("get_cumplimiento", { empresa: "NEOMARKET SA", ventana: "semana", fecha: "2026-08-10", anio: 2026 }, resultado);
-  assert.equal(semana.filas[0].etiqueta, "NEOMARKET SA — semana del 2026-08-10");
+  assert.equal(semana.filas[0].etiqueta, "NEOMARKET SA — Semana 33 2026");
   const quincena = construirTarjetaResumen("get_cumplimiento", { empresa: "NEOMARKET SA", ventana: "quincena", fecha: "2026-08-10", anio: 2026 }, resultado);
-  assert.equal(quincena.filas[0].etiqueta, "NEOMARKET SA — quincena del 2026-08-10");
+  assert.equal(quincena.filas[0].etiqueta, "NEOMARKET SA — 1ra Quincena de agosto 2026");
 });
 
 test("construirTarjetaResumen: get_desglose(sucursal) con resultado vacio no genera tarjeta (evita burbuja vacia)", () => {
@@ -664,10 +668,13 @@ test("ejecutarTool: get_anomalias acepta las ventanas nuevas (dia/trimestre) sin
 
 test("construirTarjetaResumen: etiqueta las ventanas nuevas (dia/trimestre) sin confundirlas con un dia suelto", () => {
   const counts = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
+  // Redaccion actualizada el 2026-09-02 al delegar en etiquetaPeriodo (antes: "trimestre del
+  // 2026-08-10" y la fecha cruda para el dia). Lo que se protege sigue siendo lo mismo: que un
+  // trimestre no se lea como un dia suelto.
   const trimestre = construirTarjetaResumen("get_cumplimiento", { ventana: "trimestre", fecha: "2026-08-10", anio: 2026 }, counts);
-  assert.equal(trimestre.filas[0].etiqueta, "trimestre del 2026-08-10");
+  assert.equal(trimestre.filas[0].etiqueta, "3er Trimestre 2026");
   const dia = construirTarjetaResumen("get_cumplimiento", { ventana: "dia", fecha: "2026-08-10", anio: 2026 }, counts);
-  assert.equal(dia.filas[0].etiqueta, "2026-08-10");
+  assert.equal(dia.filas[0].etiqueta, "10 de agosto 2026");
 });
 
 // --- La vista activa se aplica a los args de la tool, no solo al prompt (2026-08-21, 2da vuelta) -
@@ -842,4 +849,51 @@ test("construirTarjetaResumen: el chip lista varias sucursales separadas por com
   );
   assert.match(tarjeta.filas[0].etiqueta, /CDE, VE/);
   assert.doesNotMatch(tarjeta.filas[0].etiqueta, /CDE,VE/);
+});
+
+// --- 2026-09-02: la etiqueta del chip mostraba la fecha ancla cruda ("2026-08-01") en las
+// --- ventanas que NO son de un dia, aunque la consulta abarcara todo el mes o todo el año.
+
+test("construirTarjetaResumen: la ventana 'mes' se etiqueta con el mes, no con la fecha ancla", () => {
+  const tarjeta = construirTarjetaResumen(
+    "get_cumplimiento",
+    { empresa: "APOLO IMPORT SA", ventana: "mes", fecha: "2026-08-01" },
+    { esperadas: 197, cumplidas: 184, porcentaje: 93, total: 197 },
+  );
+  assert.match(tarjeta.filas[0].etiqueta, /Agosto 2026/);
+  assert.doesNotMatch(tarjeta.filas[0].etiqueta, /2026-08-01/);
+});
+
+test("construirTarjetaResumen: la ventana 'anio' se etiqueta con el año, no con la fecha ancla", () => {
+  const tarjeta = construirTarjetaResumen(
+    "get_cumplimiento",
+    { empresa: "APOLO IMPORT SA", ventana: "anio", fecha: "2026-08-01" },
+    { esperadas: 10, cumplidas: 5, porcentaje: 50, total: 10 },
+  );
+  assert.match(tarjeta.filas[0].etiqueta, /Año 2026/);
+  assert.doesNotMatch(tarjeta.filas[0].etiqueta, /2026-08-01/);
+});
+
+test("construirTarjetaResumen: la etiqueta de periodo es la MISMA que usa el encabezado del panel", () => {
+  // Delegar en etiquetaPeriodo (en vez de tener su propia tabla de etiquetas) es lo que evita
+  // que el chip del chat y el encabezado del panel digan periodos distintos.
+  for (const ventana of ["dia", "semana", "quincena", "mes", "trimestre", "anio"]) {
+    const tarjeta = construirTarjetaResumen(
+      "get_cumplimiento",
+      { ventana, fecha: "2026-08-21" },
+      { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 },
+    );
+    assert.equal(tarjeta.filas[0].etiqueta, etiquetaPeriodo(ventana, "2026-08-21"), `ventana ${ventana}`);
+  }
+});
+
+test("construirTarjetaResumen: sin fecha sigue etiquetando con mes/anio sueltos", () => {
+  const conMes = construirTarjetaResumen(
+    "get_cumplimiento", { mes: 7, anio: 2026 }, { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 },
+  );
+  assert.match(conMes.filas[0].etiqueta, /7\/2026/);
+  const soloAnio = construirTarjetaResumen(
+    "get_cumplimiento", { anio: 2026 }, { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 },
+  );
+  assert.match(soloAnio.filas[0].etiqueta, /2026/);
 });

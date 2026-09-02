@@ -116,6 +116,29 @@ def test_describir_vista_tolera_sucursales_con_forma_inesperada():
     assert "todas las sucursales" in texto.lower()
 
 
+def test_system_instruction_pide_una_llamada_por_sucursal_para_sector():
+    """Con varias sucursales en la vista, el modelo elegia UNA por su cuenta y respondia como si
+    fuera toda la vista, o le decia al usuario que la seleccionara en el panel -- observado en QA
+    real el 2026-09-02. La guarda del lado del codigo (get_evolucion con campo='sector_lista')
+    solo se dispara si el ARRAY llega a la tool, y el modelo la esquiva mandando una sola
+    sucursal explicita, asi que la instruccion tiene que estar tambien en el prompt.
+    """
+    prompt = chat._system_instruction({}).lower()
+    assert "una vez por sucursal" in prompt
+    # No debe delegarle al usuario una consulta que la tool podia hacer.
+    assert "no elijas una sola" in prompt
+    assert "seleccione en el panel" in prompt
+
+
+def test_system_instruction_acota_las_llamadas_por_sucursal():
+    """El tope existe por MAX_VUELTAS (6 en chat.js): NEOMARKET SA tiene 27 sucursales, y una
+    llamada por sucursal sin limite agotaria el loop de tool-calling sin respuesta final.
+    """
+    prompt = chat._system_instruction({}).lower()
+    assert "3 o menos" in prompt
+    assert "mas de 3" in prompt
+
+
 def test_system_instruction_incorpora_la_vista_activa():
     vista = {"tab": "ejecutivo", "ventana": "mes", "fecha": "2026-08-21", "empresa": "NEOMARKET SA"}
     con_vista = chat._system_instruction(vista)

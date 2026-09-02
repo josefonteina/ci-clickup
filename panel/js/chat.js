@@ -15,6 +15,7 @@ import {
   sucursalesDeEmpresa,
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
+import { etiquetaPeriodo } from "./render.js";
 
 const DIACRITICOS = new RegExp(`[${String.fromCharCode(0x0300)}-${String.fromCharCode(0x036f)}]`, "g");
 
@@ -435,17 +436,20 @@ export function markdownLiteAHtml(texto) {
     .join("");
 }
 
-// Las ventanas que son un rango de dias se etiquetan con el nombre del rango, no con la fecha
-// ancla suelta: "semana del 2026-08-10" y no "2026-08-10", que se leeria como un solo dia.
-const ETIQUETA_RANGO = { semana: "semana del", quincena: "quincena del", trimestre: "trimestre del" };
-
 function etiquetaResumen(args) {
   // args.sucursal puede ser un array (la seleccion multiple del panel, inyectada por
   // aplicarVista): sin esto el chip lo dibujaba como "CDE,VE" por el toString del array.
   const sucursal = Array.isArray(args.sucursal) ? args.sucursal.join(", ") : args.sucursal;
   const partes = [args.empresa, sucursal].filter(Boolean);
-  const rango = ETIQUETA_RANGO[args.ventana];
-  if (rango && args.fecha) partes.push(`${rango} ${args.fecha}`);
+
+  // Delega en etiquetaPeriodo, la misma funcion con la que el encabezado del panel nombra el
+  // periodo activo, para que el chip del chat no pueda decir un periodo distinto del que se ve
+  // en pantalla (mismo criterio que rangoPeriodoTexto delegando en rangoCalendario).
+  //
+  // Antes tenia su propia tabla de etiquetas, que solo cubria semana/quincena/trimestre: en las
+  // demas ventanas caia a mostrar la fecha ancla CRUDA, asi que una consulta por todo agosto
+  // decia "2026-08-01" y una por todo el año tambien -- se leia como un solo dia.
+  if (args.ventana && args.fecha) partes.push(etiquetaPeriodo(args.ventana, args.fecha));
   else if (args.fecha) partes.push(args.fecha);
   else if (args.mes != null && args.anio != null) partes.push(`${args.mes}/${args.anio}`);
   else if (args.anio != null) partes.push(String(args.anio));
