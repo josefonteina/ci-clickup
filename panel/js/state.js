@@ -20,7 +20,7 @@ export const MODOS_EJECUTIVO = ["empresa", "sucursal"];
 const DIRECCIONES = ["asc", "desc"];
 
 export const CAMPOS_VISTA = [
-  "empresa", "sucursal", "ventana", "fecha", "tab", "agruparPor",
+  "empresa", "sucursales", "ventana", "fecha", "tab", "agruparPor",
   "evolucionModo", "evolucionSucursal", "evolucionSector",
   "ejecutivoModo", "ejecutivoEmpresa",
   "filtro", "anomaliasFiltros",
@@ -30,7 +30,7 @@ export const CAMPOS_VISTA = [
 
 // Claves cortas para que el hash quede legible al compartirlo por chat o correo.
 const CLAVES_SIMPLES = {
-  empresa: "empresa", sucursal: "sucursal", ventana: "v", fecha: "d", tab: "tab",
+  empresa: "empresa", ventana: "v", fecha: "d", tab: "tab",
   agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
   ejecutivoModo: "jm", ejecutivoEmpresa: "je",
   desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
@@ -47,7 +47,9 @@ export function isoDeFecha(fecha) {
 export function crearEstadoInicial(now = new Date()) {
   return {
     empresa: "todas",
-    sucursal: "todas",
+    // Lista vacia = todas las sucursales. Un centinela ["todas"] habria que filtrarlo en cada
+    // iteracion sobre la lista.
+    sucursales: [],
     ventana: "mes",
     fecha: isoDeFecha(now),
     tab: "ejecutivo",
@@ -77,6 +79,12 @@ export function serializarEstado(estado, defaults = crearEstadoInicial()) {
     if (valor == null || valor === "" || valor === defaults[campo]) continue;
     p.set(clave, String(valor));
   }
+
+  // Clave repetida y en SINGULAR, igual que "fa" mas abajo: un nombre de sucursal con coma
+  // sobrevive el round-trip, y la retrocompatibilidad sale gratis -- un link ya compartido con
+  // "sucursal=CDE" deserializa como ["CDE"] sin codigo especial, porque getAll sobre una clave
+  // que aparece una sola vez devuelve un array de un elemento.
+  for (const s of estado.sucursales ?? []) p.append("sucursal", s);
 
   if (estado.filtro) {
     p.set("f_tab", estado.filtro.tab);
@@ -115,7 +123,10 @@ export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
   const estado = { ...defaults };
 
   estado.empresa = leer("empresa", defaults.empresa);
-  estado.sucursal = leer("sucursal", defaults.sucursal);
+  // Dedup con Set: un hash escrito a mano con la misma sucursal dos veces no debe duplicarla.
+  estado.sucursales = p.has("sucursal")
+    ? [...new Set(p.getAll("sucursal").filter(Boolean))]
+    : [...(defaults.sucursales ?? [])];
   estado.ventana = unoDe(leer("v", defaults.ventana), VENTANAS, defaults.ventana);
   estado.fecha = RE_FECHA.test(leer("d", "")) ? p.get("d") : defaults.fecha;
   estado.tab = unoDe(leer("tab", defaults.tab), TABS, defaults.tab);

@@ -27,7 +27,7 @@ test("serializarEstado: incluye solo lo que difiere del default", () => {
 test("round-trip: deserializar(serializar(estado)) devuelve el mismo estado de vista", () => {
   const s = {
     ...crearEstadoInicial(NOW),
-    empresa: "NEOMARKET SA", sucursal: "BOX AHO AHO", ventana: "quincena",
+    empresa: "NEOMARKET SA", sucursales: ["BOX AHO AHO", "CDE"], ventana: "quincena",
     fecha: "2026-08-05", tab: "anomalias", agruparPor: "responsable",
     evolucionModo: "sector", evolucionSucursal: "CD LUQUE", evolucionSector: "SALA VENTA",
     ejecutivoModo: "sucursal", ejecutivoEmpresa: "NEOMARKET SA",
@@ -96,4 +96,38 @@ test("deserializarEstado: ignora parametros desconocidos sin romper", () => {
 test("VENTANAS y TABS exponen los valores que la UI ofrece", () => {
   assert.deepEqual(VENTANAS, ["dia", "semana", "quincena", "mes", "trimestre", "anio"]);
   assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico"]);
+});
+
+test("crearEstadoInicial: sucursales arranca como lista vacia (= todas las sucursales)", () => {
+  assert.deepEqual(crearEstadoInicial(NOW).sucursales, []);
+});
+
+test("serializarEstado: repite la clave 'sucursal' una vez por sucursal elegida", () => {
+  const s = { ...crearEstadoInicial(NOW), sucursales: ["CDE", "VE"] };
+  const hash = serializarEstado(s, crearEstadoInicial(NOW));
+  assert.deepEqual(new URLSearchParams(hash).getAll("sucursal"), ["CDE", "VE"]);
+});
+
+test("serializarEstado: sin sucursales elegidas no emite la clave", () => {
+  const hash = serializarEstado({ ...crearEstadoInicial(NOW), empresa: "NEOMARKET SA" }, crearEstadoInicial(NOW));
+  assert.doesNotMatch(hash, /sucursal=/);
+});
+
+test("round-trip: varias sucursales sobreviven, incluida una con coma en el nombre", () => {
+  const s = { ...crearEstadoInicial(NOW), sucursales: ["CDE", "BOX MINGA, GUAZU", "VE"] };
+  const vuelta = deserializarEstado(serializarEstado(s, crearEstadoInicial(NOW)), crearEstadoInicial(NOW));
+  assert.deepEqual(vuelta.sucursales, s.sucursales);
+});
+
+test("deserializarEstado: un link viejo con una sola 'sucursal' se lee como lista de uno", () => {
+  // Retrocompatibilidad: los links ya compartidos traen "sucursal=CDE" en singular.
+  assert.deepEqual(deserializarEstado("empresa=NEOMARKET+SA&sucursal=CDE", crearEstadoInicial(NOW)).sucursales, ["CDE"]);
+});
+
+test("deserializarEstado: deduplica una sucursal repetida en el hash", () => {
+  assert.deepEqual(deserializarEstado("sucursal=CDE&sucursal=CDE&sucursal=VE", crearEstadoInicial(NOW)).sucursales, ["CDE", "VE"]);
+});
+
+test("deserializarEstado: descarta valores vacios de 'sucursal'", () => {
+  assert.deepEqual(deserializarEstado("sucursal=&sucursal=CDE", crearEstadoInicial(NOW)).sucursales, ["CDE"]);
 });
