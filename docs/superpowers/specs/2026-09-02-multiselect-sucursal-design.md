@@ -108,6 +108,19 @@ lo produce únicamente el código al inyectar la vista activa.
   valor** —así un nombre inexistente sigue lanzando el error explícito con los valores reales
   disponibles, en vez de devolver cero filas en silencio— y el filtro final pasa a membresía en un
   `Set` normalizado.
+- **`aplicarVista` inyecta `args.sucursal` en todas las tools, y hay tres sitios que resuelven ese
+  argumento, no uno.** Con un array, `normalizar(["CDE","VE"])` da `"cde,ve"`, que no matchea nada:
+  la tool devolvería un error de "no encontré" contra un nombre inventado. Los tres se resuelven
+  con un helper compartido, `resolverSucursales(universo, valor)`, cada uno contra su propio
+  universo de nombres:
+  - `porEmpresaSucursalArea` — soporta la lista (es un filtro de pertenencia).
+  - `get_historico` — soporta la lista, resuelta contra `historico` y no contra `instances`
+    (desacople ya existente y deliberado).
+  - `get_evolucion` con `campo="sector_lista"` — **la rechaza** con un error legible. El nivel
+    "sector" es de una sola sucursal por definición (el mismo nombre de sector se repite entre
+    sucursales), igual que el modo "Por Sector" de la pestaña Evolución.
+- `etiquetaResumen` interpola `args.sucursal` en el chip de la tarjeta de resumen: con un array, el
+  `toString` implícito lo dibujaría como `"CDE,VE"`, sin espacio. Se unen con `", "`.
 - La guarda de ambigüedad (`empresasConEsaSucursal`) se evalúa por cada sucursal de la lista: si
   alguna existe en más de una empresa y no vino `empresa`, lanza el mismo error que hoy.
 - `aplicarVista`: el opt-out por centinela `todas` que manda el modelo sigue igual; solo cambia la
@@ -126,7 +139,10 @@ Cubierto por `npm test` (en `panel/`) y `pytest`:
 - `render.test.js`: N chips con su `data-valor`; escapado de un nombre con `<`, `>`, `&`, `"`.
 - `chat.test.js`: `porEmpresaSucursalArea` con array (unión de las sucursales, no intersección
   vacía); nombre inexistente dentro del array sigue lanzando error; ambigüedad con array;
-  `aplicarVista` inyectando lista, inyectando una sola como string, y respetando el opt-out.
+  `aplicarVista` inyectando lista, inyectando una sola como string, y respetando el opt-out;
+  `get_historico` con array; `get_evolucion` por sector rechazando el array; `etiquetaResumen`
+  uniendo con `", "`. Más un `grep` en el plan que verifica que quede un solo sitio resolviendo
+  nombres de sucursal.
 - `tests/test_panel_chat.py`: `_describir_vista` con lista de una, de varias, vacía, y con el tope
   de 10.
 
