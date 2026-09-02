@@ -83,6 +83,22 @@ def _filtro_seguro(valor) -> str:
     return "" if limpio.lower() in _SIN_FILTRO else limpio
 
 
+def _lista_filtros_seguros(valor, maximo=10):
+    """Nombres de un filtro multiple de la vista, listos para interpolar en el system prompt.
+
+    El filtro de sucursal del panel es multiple desde 2026-09-02. Devuelve (nombres, extras):
+    `nombres` recortado a `maximo` y `extras` cuantos quedaron afuera -- con empresa = "todas"
+    la seleccion puede pasar de 100 sucursales, y listarlas todas inflaria el prompt sin
+    aportar nada. Tolera un string suelto (cliente viejo en cache) y cualquier otra forma.
+    """
+    if isinstance(valor, str):
+        valor = [valor]
+    if not isinstance(valor, list):
+        return [], 0
+    nombres = [n for n in (_filtro_seguro(v) for v in valor) if n]
+    return nombres[:maximo], max(0, len(nombres) - maximo)
+
+
 def _describir_chip(chip) -> str:
     if not isinstance(chip, dict):
         return ""
@@ -104,7 +120,9 @@ def _describir_vista(vista) -> str:
 
     Los filtros de empresa/sucursal ademas se aplican a los argumentos de las tools del lado
     del navegador (aplicarVista en chat.js) -- describirlos aca es para que el modelo pueda
-    explicar QUE esta mirando el usuario, no para que se acuerde de copiarlos.
+    explicar QUE esta mirando el usuario, no para que se acuerde de copiarlos. El filtro de
+    sucursal es multiple desde 2026-09-02, asi que "sucursales" llega como lista (ver
+    _lista_filtros_seguros).
     """
     if not isinstance(vista, dict):
         return ""
@@ -123,9 +141,16 @@ def _describir_vista(vista) -> str:
         return ""
 
     empresa = _filtro_seguro(vista.get("empresa"))
-    sucursal = _filtro_seguro(vista.get("sucursal"))
     partes.append(f"empresa '{empresa}'" if empresa else "todas las empresas (sin filtro)")
-    partes.append(f"sucursal '{sucursal}'" if sucursal else "todas las sucursales (sin filtro)")
+
+    sucursales, extras = _lista_filtros_seguros(vista.get("sucursales"))
+    if not sucursales:
+        partes.append("todas las sucursales (sin filtro)")
+    elif len(sucursales) == 1:
+        partes.append(f"sucursal '{sucursales[0]}'")
+    else:
+        listado = ", ".join(f"'{s}'" for s in sucursales)
+        partes.append(f"sucursales {listado}" + (f" y {extras} mas" if extras else ""))
 
     # Cada ajuste se describe solo si el usuario esta en la pestana que lo usa: decirle
     # "Desglose agrupado por area" estando en Ejecutivo sugiere que mira otra pantalla.
