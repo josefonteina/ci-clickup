@@ -958,3 +958,51 @@ test("construirTarjetaResumen: un anio suelto se etiqueta 'Año 2026'", () => {
   const tarjeta = construirTarjetaResumen("get_cumplimiento", { ventana: "anio", anio: 2026 }, counts);
   assert.match(tarjeta.filas[0].etiqueta, /Año 2026/);
 });
+
+// --- 2026-09-02, QA en produccion: "y en julio?" respondia julio pero el chip decia
+// --- "Septiembre 2026". Los datos bien, la etiqueta mintiendo.
+//
+// La rama que completa el ancla ("ventana de rango sin su fecha") disparaba tambien con
+// ventana='mes', donde el ancla NO hace falta: mes+anio ya determinan el periodo. Se colaba la
+// fecha del panel (2026-09-02) en una consulta que decia mes=7, y la etiqueta prefiere 'fecha'
+// sobre 'mes'. Es el mismo riesgo que ya estaba documentado para el camino sin ventana ("un mes
+// explicito NO recibe fecha"), que no cubria este.
+//
+// El ancla si hace falta cuando la ventana no trae su propio parametro: ventana='anio' sin
+// 'anio', o ventana='mes' sin 'mes', derivan el periodo de la fecha (ver instanciasFiltradas).
+
+test("aplicarVista: una consulta con ventana='mes' y mes propio NO recibe la fecha del panel", () => {
+  const args = aplicarVista({ ventana: "mes", mes: 7, anio: 2026 }, VISTA_ANIO);
+  assert.equal(args.mes, 7);
+  assert.equal(args.fecha, undefined, "el ancla del panel haria que la etiqueta diga otro mes");
+});
+
+test("construirTarjetaResumen: pedir otro mes a proposito se etiqueta con ESE mes", () => {
+  const args = aplicarVista({ ventana: "mes", mes: 7, anio: 2026 }, VISTA_ANIO);
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", args, { esperadas: 1094, cumplidas: 541, porcentaje: 49, total: 1094 });
+  assert.match(tarjeta.filas[0].etiqueta, /Julio 2026/);
+  assert.doesNotMatch(tarjeta.filas[0].etiqueta, /Septiembre/);
+});
+
+test("aplicarVista: ventana='anio' con anio propio tampoco recibe la fecha del panel", () => {
+  const args = aplicarVista({ ventana: "anio", anio: 2025 }, VISTA_ANIO);
+  assert.equal(args.fecha, undefined);
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", args, { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 });
+  assert.match(tarjeta.filas[0].etiqueta, /Año 2025/);
+});
+
+test("aplicarVista: ventana='mes' SIN mes si recibe el ancla (la necesita para derivar el mes)", () => {
+  const args = aplicarVista({ ventana: "mes" }, VISTA_ANIO);
+  assert.equal(args.fecha, "2026-09-02");
+});
+
+test("aplicarVista: ventana='anio' SIN anio si recibe el ancla (la necesita para derivar el año)", () => {
+  const args = aplicarVista({ ventana: "anio" }, VISTA_ANIO);
+  assert.equal(args.fecha, "2026-09-02");
+});
+
+test("aplicarVista: las ventanas de rango siguen recibiendo el ancla del panel", () => {
+  for (const ventana of ["dia", "semana", "quincena", "trimestre"]) {
+    assert.equal(aplicarVista({ ventana, anio: 2026 }, VISTA_ANIO).fecha, "2026-09-02", `ventana ${ventana}`);
+  }
+});

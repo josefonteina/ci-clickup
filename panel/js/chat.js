@@ -189,6 +189,17 @@ function filtroListaDeVista(valor) {
   return lista.length === 1 ? lista[0] : lista;
 }
 
+// Si la consulta ya trae el parametro que define su propio periodo, meterle el ancla del panel
+// solo puede hacer dano: "ventana='mes' + mes=7" queda completa sin fecha, y agregarle la del
+// panel (ej. 2026-09-02) hace que la etiqueta del chip diga "Septiembre 2026" sobre datos de
+// julio -- encontrado en QA de produccion el 2026-09-02. El ancla SI hace falta cuando el
+// parametro propio falta: ventana='anio' sin 'anio' (o 'mes' sin 'mes') deriva el periodo de la
+// fecha, y las cuatro ventanas de rango no tienen otro parametro del que derivarlo.
+function traePeriodoPropio(args) {
+  return (args.ventana === "mes" && args.mes != null)
+    || (args.ventana === "anio" && args.anio != null);
+}
+
 // Aplica la vista activa del panel a los argumentos que mando el modelo, rellenando solo los
 // huecos: lo que el modelo pide explicitamente siempre gana.
 //
@@ -252,7 +263,7 @@ export function aplicarVista(args, vista) {
     // default historico de "anio", que respondia el acumulado del ano a una pregunta sobre el mes.
     if (typeof vista.ventana === "string") efectivos.ventana = vista.ventana;
     if (anclaVista) efectivos.fecha = anclaVista;
-  } else if (args.ventana != null && args.fecha == null && anclaVista) {
+  } else if (args.ventana != null && args.fecha == null && anclaVista && !traePeriodoPropio(args)) {
     // Ventana de rango sin su ancla: se completa con la del panel en vez de fallar.
     efectivos.fecha = anclaVista;
   }
