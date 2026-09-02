@@ -36,6 +36,22 @@ for (const selector of POPOVERS_DEL_ENCABEZADO) {
   });
 }
 
+// Contenedores que acomodan una fila de controles. Tienen que declarar su propio `display`: si
+// dependen de que sus hijos sean inline (como .grupo-control, que no tenia ninguna regla y se
+// veia bien solo porque sus hijos eran <select>), meter un solo hijo block los parte en varias
+// lineas -- y no hay error en ningun lado.
+const FILAS_DE_CONTROLES = [".grupo-control", ".periodo-control", ".header-fila", ".header-acciones"];
+
+for (const selector of FILAS_DE_CONTROLES) {
+  test(`${selector}: declara su propio display flex (no depende de que sus hijos sean inline)`, () => {
+    assert.match(
+      bloque(selector),
+      /display:\s*(inline-)?flex/,
+      `sin display propio, un hijo block parte la fila en dos lineas sin ningun error`,
+    );
+  });
+}
+
 // El atributo hidden del navegador tiene display:none como estilo de user-agent, y los estilos
 // de autor le ganan SIEMPRE sin importar la especificidad. Cualquier regla que le ponga un
 // display distinto de none a un elemento que se oculta con [hidden] necesita su propia regla

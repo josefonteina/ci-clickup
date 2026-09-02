@@ -181,6 +181,15 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 #filtros-controles {
   display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; padding-top: 10px;
 }
+
+/* .grupo-control no tenia ninguna regla: se veia en una fila de casualidad, porque sus hijos
+   eran <select> (inline). Al pasar el filtro de sucursal a un <div class="multiselect">
+   (block), empresa y sucursal se partieron en dos lineas. Ahora la clase declara la fila que su
+   nombre ya prometia, sin depender de que sus hijos sean inline.
+   El grupo del periodo no se rompio porque ademas lleva .periodo-control, que si declara su
+   display -- y como esa regla viene despues en el archivo, sigue ganando con su gap mas
+   ajustado (las flechas de nav pegadas al input). */
+.grupo-control { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 /* La ventana de tiempo se va a la derecha: es la eleccion mas puntual de la fila y separarla de
    los dos selects evita leer todo como una sola tira de controles. Con flex-wrap, si envuelve
    sigue quedando alineada a la derecha. */
