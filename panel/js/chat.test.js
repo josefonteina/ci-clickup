@@ -481,9 +481,11 @@ test("construirTarjetaResumen: get_cumplimiento devuelve una fila con etiqueta a
 });
 
 test("construirTarjetaResumen: get_cumplimiento sin empresa/sucursal/fecha usa mes/anio para la etiqueta", () => {
+  // Redaccion actualizada el 2026-09-02: antes era el crudo "7/2026". mes+anio es el camino que
+  // el modelo usa de verdad, asi que la etiqueta pasa por etiquetaPeriodo como las demas.
   const resultado = { esperadas: 1, cumplidas: 1, porcentaje: 100, cumplida_a_tiempo: 1, cumplida_tarde: 0, en_plazo: 0, vencida_abierta: 0, total: 1 };
   const tarjeta = construirTarjetaResumen("get_cumplimiento", { anio: 2026, mes: 7 }, resultado);
-  assert.deepEqual(tarjeta, { filas: [{ etiqueta: "7/2026", counts: resultado }] });
+  assert.deepEqual(tarjeta, { filas: [{ etiqueta: "Julio 2026", counts: resultado }] });
 });
 
 test("construirTarjetaResumen: get_desglose con campo sucursal devuelve una fila por sucursal", () => {
@@ -891,9 +893,68 @@ test("construirTarjetaResumen: sin fecha sigue etiquetando con mes/anio sueltos"
   const conMes = construirTarjetaResumen(
     "get_cumplimiento", { mes: 7, anio: 2026 }, { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 },
   );
-  assert.match(conMes.filas[0].etiqueta, /7\/2026/);
+  assert.match(conMes.filas[0].etiqueta, /Julio 2026/);
   const soloAnio = construirTarjetaResumen(
     "get_cumplimiento", { anio: 2026 }, { esperadas: 1, cumplidas: 1, porcentaje: 100, total: 1 },
   );
   assert.match(soloAnio.filas[0].etiqueta, /2026/);
+});
+
+// --- 2026-09-02, QA en produccion: con el panel en "Año" el chat seguia respondiendo del MES.
+//
+// El modelo manda mes+anio explicitos (es la unica forma que tenian las tools de pedir un mes),
+// y "sinPeriodo" trataba eso como intencion deliberada, asi que la ventana del panel no se
+// inyectaba nunca. Peor: al cambiar la ventana en pantalla, el modelo repetia el mes de los
+// turnos anteriores del historial y los args quedaban IDENTICOS -- la ventana del panel no
+// tenia ningun efecto. Es la misma familia del bug del 2026-08-21 (el chat contestando sobre
+// otro periodo que el que se ve), entrando por otra puerta.
+//
+// Regla elegida: ante la duda, el numero tiene que coincidir con la pantalla. Un 'mes' pelado
+// (sin 'ventana') se considera arrastre y gana el panel; para pedir a proposito un periodo
+// distinto del que se ve, el modelo tiene que mandar 'ventana' explicita junto con el mes.
+
+const VISTA_ANIO = { tab: "ejecutivo", ventana: "anio", fecha: "2026-09-02", empresa: "todas", sucursales: [] };
+const VISTA_MES = { tab: "ejecutivo", ventana: "mes", fecha: "2026-09-02", empresa: "todas", sucursales: [] };
+
+test("aplicarVista: un 'mes' pelado no le gana a la ventana del panel (arrastre del historial)", () => {
+  const args = aplicarVista({ mes: 9, anio: 2026 }, VISTA_ANIO);
+  assert.equal(args.ventana, "anio");
+  assert.equal(args.mes, undefined, "el mes arrastrado debe descartarse, no acotar la consulta");
+  assert.equal(args.fecha, "2026-09-02");
+});
+
+test("aplicarVista: 'ventana' explicita del modelo le gana al panel (pedir otro periodo a proposito)", () => {
+  const args = aplicarVista({ ventana: "mes", mes: 7, anio: 2026 }, VISTA_ANIO);
+  assert.equal(args.ventana, "mes");
+  assert.equal(args.mes, 7);
+});
+
+test("aplicarVista: con el panel ya en 'mes', un mes distinto sobrevive (pregunta por otro mes)", () => {
+  const args = aplicarVista({ mes: 7, anio: 2026 }, VISTA_MES);
+  assert.equal(args.mes, 7, "no hay conflicto de ventana: el panel ya esta en mes");
+  // No se inyecta 'ventana': no hace falta, ventanaEfectiva la deriva del 'mes' presente.
+  assert.equal(ventanaEfectiva(args), "mes");
+});
+
+test("aplicarVista: la ventana efectiva termina siendo la del panel, no la del mes arrastrado", () => {
+  assert.equal(ventanaEfectiva(aplicarVista({ mes: 9, anio: 2026 }, VISTA_ANIO)), "anio");
+  assert.equal(ventanaEfectiva(aplicarVista({ mes: 9, anio: 2026 }, VISTA_MES)), "mes");
+});
+
+test("aplicarVista: un 'anio' pelado sigue tomando la ventana del panel (no cambia)", () => {
+  const args = aplicarVista({ anio: 2026 }, VISTA_MES);
+  assert.equal(args.ventana, "mes");
+});
+
+test("construirTarjetaResumen: mes+anio se etiquetan con el nombre del mes, no como '9/2026'", () => {
+  const counts = { esperadas: 70, cumplidas: 42, porcentaje: 60, total: 660 };
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", { ventana: "mes", mes: 9, anio: 2026 }, counts);
+  assert.match(tarjeta.filas[0].etiqueta, /Septiembre 2026/);
+  assert.doesNotMatch(tarjeta.filas[0].etiqueta, /9\/2026/);
+});
+
+test("construirTarjetaResumen: un anio suelto se etiqueta 'Año 2026'", () => {
+  const counts = { esperadas: 70, cumplidas: 42, porcentaje: 60, total: 660 };
+  const tarjeta = construirTarjetaResumen("get_cumplimiento", { ventana: "anio", anio: 2026 }, counts);
+  assert.match(tarjeta.filas[0].etiqueta, /Año 2026/);
 });

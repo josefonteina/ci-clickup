@@ -191,7 +191,12 @@ def _describir_vista(vista) -> str:
         "usuario pregunta por que un numero es el que es, y nunca especules sobre de donde puede "
         "venir un numero que el usuario ve en pantalla. Para consultar a proposito FUERA de esta "
         "vista (otra empresa, otro periodo, o todas las empresas) manda el parametro explicito: "
-        "empresa='todas' ignora el filtro de empresa del panel."
+        "empresa='todas' ignora el filtro de empresa del panel. Para un PERIODO distinto del de "
+        "la vista, manda 'ventana' explicita junto con el mes o el año (ej. ventana='mes' + "
+        "mes=7 + anio=2026): un 'mes' suelto, sin 'ventana', se descarta y gana el periodo del "
+        "panel -- se toma como arrastre de un turno anterior, no como un pedido nuevo. Y si la "
+        "pregunta no nombra ningun periodo, no repitas el mes que usaste antes en la "
+        "conversacion: el usuario pudo haber cambiado la ventana en pantalla."
     )
 
 

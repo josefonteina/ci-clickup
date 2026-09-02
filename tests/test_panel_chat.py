@@ -55,9 +55,14 @@ def test_describir_vista_neutraliza_saltos_de_linea_en_los_nombres():
 
 
 def test_describir_vista_recorta_nombres_desmedidos():
-    texto = chat._describir_vista({"ventana": "mes", "fecha": "2026-08-21", "empresa": "X" * 500})
+    base = {"ventana": "mes", "fecha": "2026-08-21"}
+    texto = chat._describir_vista({**base, "empresa": "X" * 500})
     assert "X" * 500 not in texto
-    assert len(texto) < 1500
+    # Se compara contra el mismo bloque con un nombre corto en vez de contra un largo absoluto:
+    # lo que se verifica es que el NOMBRE se recorte, y un numero fijo se rompe cada vez que
+    # crece el texto fijo del prompt (paso el 2026-09-02) sin que haya ninguna regresion real.
+    corto = chat._describir_vista({**base, "empresa": "X"})
+    assert len(texto) - len(corto) <= chat._MAX_NOMBRE
 
 
 def test_describir_vista_sin_filtros_lo_dice_explicitamente():
@@ -114,6 +119,21 @@ def test_describir_vista_tolera_sucursales_con_forma_inesperada():
     assert "CDE" in chat._describir_vista({"ventana": "mes", "fecha": "2026-08-21", "sucursales": "CDE"})
     texto = chat._describir_vista({"ventana": "mes", "fecha": "2026-08-21", "sucursales": 42})
     assert "todas las sucursales" in texto.lower()
+
+
+def test_describir_vista_explica_como_pedir_otro_periodo():
+    """Con el panel en "Año", el chat seguia respondiendo del MES (QA de produccion, 2026-09-02).
+
+    El modelo manda mes+anio explicitos y repetia el mes de los turnos anteriores, asi que la
+    ventana del panel no tenia ningun efecto. aplicarVista ahora descarta un 'mes' suelto cuando
+    el panel no esta en 'mes'; el prompt tiene que ensenar la forma con la que SI se puede pedir
+    un periodo distinto a proposito, o el modelo pierde esa capacidad.
+    """
+    texto = chat._describir_vista({"ventana": "anio", "fecha": "2026-09-02"}).lower()
+    assert "ventana='mes'" in texto
+    assert "gana el periodo del panel" in texto
+    # Y que no arrastre el mes de un turno anterior cuando la pregunta no nombra periodo.
+    assert "no repitas el mes" in texto
 
 
 def test_system_instruction_pide_una_llamada_por_sucursal_para_sector():

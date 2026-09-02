@@ -225,7 +225,28 @@ export function aplicarVista(args, vista) {
   }
 
   const anclaVista = typeof vista.fecha === "string" && FECHA_RE.test(vista.fecha) ? vista.fecha : null;
-  const sinPeriodo = args.ventana == null && args.fecha == null && args.mes == null;
+
+  // Un 'mes' SIN 'ventana' cuando el panel no esta en 'mes' se trata como arrastre del
+  // historial, no como intencion: gana el panel. Encontrado en QA de produccion el 2026-09-02
+  // -- el modelo manda mes+anio (la unica forma que tenian las tools de pedir un mes), y al
+  // cambiar la ventana en pantalla repetia el mes de los turnos anteriores, asi que los args
+  // quedaban identicos y la ventana del panel no tenia NINGUN efecto. Misma familia que el bug
+  // del 2026-08-21: el chat respondiendo sobre otro periodo que el que se ve en pantalla.
+  //
+  // La regla es "ante la duda, el numero coincide con la pantalla": los args solos no permiten
+  // distinguir "el usuario pidio septiembre" de "copie el mes del turno anterior", y de las dos
+  // lecturas posibles la menos enganosa es la que coincide con lo que el usuario esta mirando.
+  // Para pedir a proposito un periodo distinto, el modelo manda 'ventana' explicita junto con
+  // el mes (ventanaEfectiva ya la respeta) -- se lo indica el system prompt.
+  //
+  // Un 'anio' pelado no necesita nada de esto: sinPeriodo no lo mira, asi que ya toma la
+  // ventana del panel. Y un 'fecha' pelada sigue siendo un dia puntual a proposito.
+  const mesArrastrado = args.ventana == null && args.mes != null
+    && typeof vista.ventana === "string" && vista.ventana !== "mes";
+  if (mesArrastrado) delete efectivos.mes;
+
+  const sinPeriodo = mesArrastrado
+    || (args.ventana == null && args.fecha == null && args.mes == null);
   if (sinPeriodo) {
     // El modelo no acoto ningun periodo: se usa el que el panel tiene en pantalla en vez del
     // default historico de "anio", que respondia el acumulado del ano a una pregunta sobre el mes.
@@ -449,10 +470,14 @@ function etiquetaResumen(args) {
   // Antes tenia su propia tabla de etiquetas, que solo cubria semana/quincena/trimestre: en las
   // demas ventanas caia a mostrar la fecha ancla CRUDA, asi que una consulta por todo agosto
   // decia "2026-08-01" y una por todo el año tambien -- se leia como un solo dia.
+  // El modelo casi siempre manda mes+anio en vez de ventana+fecha, asi que este es el camino
+  // real, no el de borde: se arma una fecha ancla dentro de ese mes (o del año) para poder usar
+  // la misma funcion. Sin esto el chip decia "9/2026" en vez de "Septiembre 2026".
   if (args.ventana && args.fecha) partes.push(etiquetaPeriodo(args.ventana, args.fecha));
   else if (args.fecha) partes.push(args.fecha);
-  else if (args.mes != null && args.anio != null) partes.push(`${args.mes}/${args.anio}`);
-  else if (args.anio != null) partes.push(String(args.anio));
+  else if (args.mes != null && args.anio != null) {
+    partes.push(etiquetaPeriodo("mes", `${args.anio}-${String(args.mes).padStart(2, "0")}-01`));
+  } else if (args.anio != null) partes.push(etiquetaPeriodo("anio", `${args.anio}-01-01`));
   return partes.length ? partes.join(" — ") : "Resultado";
 }
 
