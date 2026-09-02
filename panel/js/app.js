@@ -437,9 +437,15 @@ function renderizarTab(tab) {
   pestanasSucias.delete(tab);
 }
 
-function rerender() {
-  marcarTodoSucio();
-  renderizarTab(state.tab);
+// Los chips de filtro global y el encabezado de impresion: lo unico del encabezado que se
+// deriva del estado sin ser un control editable.
+//
+// Vive aparte de rerender() porque tambien hay que pintarlo en los dos caminos que hidratan el
+// estado desde la URL (la carga inicial y el boton atras del navegador): esos llaman
+// activarTab, no rerender. Mientras esto estuvo dentro de rerender, recargar una vista con
+// filtros mostraba los datos ya filtrados pero sin ningun chip que dijera por que -- pasaba
+// igual con el filtro de empresa, desde antes de que el de sucursal fuera multiple.
+function pintarFiltrosGlobales() {
   document.getElementById("chips-globales").innerHTML = chipsGlobalesHTML({
     empresa: state.empresa, sucursales: state.sucursales,
   });
@@ -451,6 +457,12 @@ function rerender() {
     `PANEL DE CONTROL — ${state.empresa === "todas" ? "Todas las empresas" : state.empresa}`
     + ` · ${state.sucursales.length ? state.sucursales.join(", ") : "Todas las sucursales"}`
     + ` · ${etiquetaPeriodo(state.ventana, state.fecha)}`;
+}
+
+function rerender() {
+  marcarTodoSucio();
+  renderizarTab(state.tab);
+  pintarFiltrosGlobales();
   sincronizarUrl();
   posicionarIndicadorTab();
 }
@@ -1041,6 +1053,7 @@ async function iniciarDashboard() {
       hidratarDesdeUrl();
       poblarSucursales(state.snapshot.instances, state.empresa);
       sincronizarControles();
+      pintarFiltrosGlobales();
       marcarTodoSucio();
       activarTab(state.tab, { nuevaEntrada: false });
     });
@@ -1067,6 +1080,7 @@ async function iniciarDashboard() {
   }
   poblarSucursales(state.snapshot.instances, state.empresa);
   sincronizarControles();
+  pintarFiltrosGlobales();
   ultimaCargaMs = Date.now();
   pintarFrescura();
   marcarTodoSucio();

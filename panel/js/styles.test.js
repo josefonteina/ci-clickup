@@ -1,0 +1,53 @@
+// Invariantes de styles.css que no se pueden verificar sin navegador pero si leyendo el archivo.
+// Mismo criterio que tests/test_panel_chat.py, que lee VENTANAS de state.js para que el prompt
+// no se desincronice del panel.
+//
+// Nacio de un bug real (2026-09-02): el dropdown de sucursales quedo ilegible en los DOS temas
+// porque declaraba `background` sin `color`. #app-header declara
+// `color: var(--color-acento-texto)`, asi que cualquier popover que se cuelgue de ahi hereda ese
+// color -- blanco sobre blanco en tema claro, casi negro sobre azul oscuro en tema oscuro.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const CSS = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+
+// Devuelve el cuerpo de la primera regla con ese selector exacto.
+function bloque(selector) {
+  const i = CSS.indexOf(`${selector} {`);
+  assert.notEqual(i, -1, `no encontre la regla "${selector}" en styles.css`);
+  const desde = CSS.indexOf("{", i);
+  const hasta = CSS.indexOf("}", desde);
+  return CSS.slice(desde + 1, hasta);
+}
+
+// Los popovers que viven dentro de #app-header. Si se agrega otro, sumarlo aca.
+const POPOVERS_DEL_ENCABEZADO = [".multiselect-panel"];
+
+for (const selector of POPOVERS_DEL_ENCABEZADO) {
+  test(`${selector}: declara 'color' junto con 'background' (vive dentro de #app-header)`, () => {
+    const reglas = bloque(selector);
+    assert.match(reglas, /background:/, "deberia declarar su propio fondo");
+    assert.match(
+      reglas,
+      /(^|[;\s])color:/,
+      "sin 'color' propio hereda el --color-acento-texto del encabezado y queda ilegible en los dos temas",
+    );
+  });
+}
+
+// El atributo hidden del navegador tiene display:none como estilo de user-agent, y los estilos
+// de autor le ganan SIEMPRE sin importar la especificidad. Cualquier regla que le ponga un
+// display distinto de none a un elemento que se oculta con [hidden] necesita su propia regla
+// [hidden] { display: none } o el elemento no se oculta nunca (ver el bug de .skeleton).
+const OCULTABLES_CON_DISPLAY_PROPIO = [".multiselect-panel", ".multiselect-opcion"];
+
+for (const selector of OCULTABLES_CON_DISPLAY_PROPIO) {
+  test(`${selector}: tiene regla [hidden] explicita (el display de autor le gana al del user-agent)`, () => {
+    assert.match(
+      CSS,
+      new RegExp(`\\${selector}\\[hidden\\]\\s*\\{[^}]*display:\\s*none`),
+      `falta "${selector}[hidden] { display: none }"`,
+    );
+  });
+}

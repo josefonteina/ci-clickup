@@ -208,11 +208,17 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
   font-family: inherit; font-size: var(--txt-sm);
 }
 .multiselect-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* El `color` explicito NO es redundante: el panel vive dentro de #app-header, que declara
+   `color: var(--color-acento-texto)`. Sin esta linea las opciones heredan ese color sobre el
+   fondo --color-bg-card y quedan ilegibles en los DOS temas -- blanco sobre blanco en claro
+   (#ffffff), casi negro sobre azul oscuro en oscuro (#0b1220 sobre #131c2e). Cualquier popover
+   que se cuelgue del encabezado necesita declarar su color junto con su fondo. */
 .multiselect-panel {
   position: absolute; z-index: 30; top: calc(100% + 4px); left: 0;
   min-width: 240px; max-width: 320px;
   border: 1px solid var(--color-borde); border-radius: 8px;
-  background: var(--color-bg-card); box-shadow: var(--sombra-flotante);
+  background: var(--color-bg-card); color: var(--color-texto);
+  box-shadow: var(--sombra-flotante);
 }
 /* Los estilos de autor le ganan siempre al display:none por defecto del atributo hidden, sin
    importar la especificidad -- el mismo bug que tuvo .skeleton. Sin estas dos reglas el panel
