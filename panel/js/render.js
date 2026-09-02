@@ -10,16 +10,19 @@ const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none
 
 const ETIQUETAS_ESTADO_BAJA = { vencida: "Vencida", en_plazo: "En plazo", cumplida: "Cumplida" };
 
-// Chips de los filtros GLOBALES (empresa y sucursal), que afectan a todas las pestañas. Los
+// Chips de los filtros GLOBALES (empresa y sucursales), que afectan a todas las pestañas. Los
 // chips que ya existian son por pestaña (Desglose y Anomalias): estos viven en el header para
 // que un filtro global nunca quede activo sin que se vea de un vistazo.
-export function chipsGlobalesHTML({ empresa, sucursal }) {
+export function chipsGlobalesHTML({ empresa, sucursales }) {
   const chips = [];
   if (empresa && empresa !== "todas") {
     chips.push(`<div class="chip-filtro-activo">Empresa: ${escapeHtml(empresa)} <button data-limpiar-global="empresa" aria-label="Quitar filtro de empresa">${ICONO_CERRAR}</button></div>`);
   }
-  if (sucursal && sucursal !== "todas") {
-    chips.push(`<div class="chip-filtro-activo">Sucursal: ${escapeHtml(sucursal)} <button data-limpiar-global="sucursal" aria-label="Quitar filtro de sucursal">${ICONO_CERRAR}</button></div>`);
+  // Un chip por sucursal desde que el filtro es multiple: data-valor le dice al handler cual
+  // quitar, para que las demas queden puestas.
+  for (const sucursal of sucursales ?? []) {
+    const seguro = escapeHtml(sucursal);
+    chips.push(`<div class="chip-filtro-activo">Sucursal: ${seguro} <button data-limpiar-global="sucursal" data-valor="${seguro}" aria-label="Quitar filtro de sucursal ${seguro}">${ICONO_CERRAR}</button></div>`);
   }
   return chips.join("");
 }

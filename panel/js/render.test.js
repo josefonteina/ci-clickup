@@ -338,7 +338,7 @@ test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
 });
 
 test("chipsGlobalesHTML: muestra un chip por filtro global activo, con boton de quitar", () => {
-  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursal: "CDE" });
+  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursales: ["CDE"] });
   assert.match(html, /Empresa: NEOMARKET SA/);
   assert.match(html, /Sucursal: CDE/);
   assert.match(html, /data-limpiar-global="empresa"/);
@@ -346,17 +346,41 @@ test("chipsGlobalesHTML: muestra un chip por filtro global activo, con boton de 
 });
 
 test("chipsGlobalesHTML: sin filtros activos no dibuja ningun chip", () => {
-  assert.equal(chipsGlobalesHTML({ empresa: "todas", sucursal: "todas" }), "");
+  assert.equal(chipsGlobalesHTML({ empresa: "todas", sucursales: [] }), "");
 });
 
 test("chipsGlobalesHTML: solo empresa activa dibuja un solo chip", () => {
-  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursal: "todas" });
+  const html = chipsGlobalesHTML({ empresa: "NEOMARKET SA", sucursales: [] });
   assert.match(html, /Empresa: NEOMARKET SA/);
   assert.doesNotMatch(html, /Sucursal:/);
 });
 
 test("chipsGlobalesHTML: escapa el nombre de empresa", () => {
-  const html = chipsGlobalesHTML({ empresa: "<b>X</b>", sucursal: "todas" });
+  const html = chipsGlobalesHTML({ empresa: "<b>X</b>", sucursales: [] });
   assert.match(html, /&lt;b&gt;/);
   assert.doesNotMatch(html, /<b>X<\/b>/);
+});
+
+test("chipsGlobalesHTML: dibuja un chip por cada sucursal elegida", () => {
+  const html = chipsGlobalesHTML({ empresa: "todas", sucursales: ["CDE", "VE", "MATRIZ"] });
+  assert.equal(html.match(/data-limpiar-global="sucursal"/g).length, 3);
+  assert.match(html, /Sucursal: CDE/);
+  assert.match(html, /Sucursal: VE/);
+  assert.match(html, /Sucursal: MATRIZ/);
+});
+
+test("chipsGlobalesHTML: cada chip de sucursal lleva data-valor para poder quitar solo esa", () => {
+  const html = chipsGlobalesHTML({ empresa: "todas", sucursales: ["CDE", "VE"] });
+  assert.match(html, /data-valor="CDE"/);
+  assert.match(html, /data-valor="VE"/);
+});
+
+test("chipsGlobalesHTML: escapa el nombre de sucursal, tambien dentro de data-valor", () => {
+  const html = chipsGlobalesHTML({ empresa: "todas", sucursales: ['A"><b>X</b>'] });
+  assert.doesNotMatch(html, /<b>X<\/b>/);
+  assert.match(html, /&quot;/);
+});
+
+test("chipsGlobalesHTML: tolera sucursales ausente (undefined) sin lanzar", () => {
+  assert.equal(chipsGlobalesHTML({ empresa: "todas" }), "");
 });
