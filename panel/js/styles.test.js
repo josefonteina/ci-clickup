@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const CSS = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 // Devuelve el cuerpo de la primera regla con ese selector exacto.
 function bloque(selector) {
@@ -95,4 +96,14 @@ test("el núcleo del chat tiene animación y respeta movimiento reducido", () =>
     CSS,
     /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.chat-nucleo[^{]*\{[^}]*animation:\s*none/s,
   );
+});
+
+test("el botón de chat contiene el SVG de núcleo orbital accesible", () => {
+  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
+  assert.match(boton, /aria-label="Abrir chat del panel"/);
+  assert.match(boton, /<svg class="chat-nucleo"[^>]*aria-hidden="true"/);
+  assert.match(boton, /<linearGradient id="chat-nucleo-degradado"/);
+  assert.match(boton, /class="chat-nucleo-centro"/);
+  assert.equal((boton.match(/class="chat-nucleo-orbita(?:\s|")/g) ?? []).length, 2);
+  assert.equal((boton.match(/chat-nucleo-particula/g) ?? []).length, 3);
 });
