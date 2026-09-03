@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
+  tiraOcurrenciasSVG,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -342,6 +343,31 @@ test("barraApiladaHTML: total cero muestra el estado vacio y no divide por cero"
   const html = barraApiladaHTML({ segmentos: [{ clase: "en_plazo", valor: 0, etiqueta: "En plazo" }] });
   assert.doesNotMatch(html, /NaN/);
   assert.match(html, /Sin datos aún/);
+});
+
+test("tiraOcurrenciasSVG: una celda por periodo, marcada solo donde tuvo anomalia", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [
+    { periodo: "S1", tuvo: true }, { periodo: "S2", tuvo: false },
+  ] });
+  assert.equal((svg.match(/<rect/g) || []).length, 2);
+  assert.equal((svg.match(/tira-celda--anomalia/g) || []).length, 1);
+});
+
+test("tiraOcurrenciasSVG: el aria-label dice cuantas de cuantas, no solo 'tira'", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [
+    { periodo: "S1", tuvo: true }, { periodo: "S2", tuvo: true }, { periodo: "S3", tuvo: false },
+  ] });
+  assert.match(svg, /aria-label="2 de las últimas 3 ejecuciones con anomalía"/);
+});
+
+test("tiraOcurrenciasSVG: escapa el nombre del periodo en el title", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [{ periodo: '<script>"x"', tuvo: false }] });
+  assert.doesNotMatch(svg, /<script>/);
+  assert.match(svg, /&lt;script&gt;/);
+});
+
+test("tiraOcurrenciasSVG: tira vacia no dibuja nada", () => {
+  assert.equal(tiraOcurrenciasSVG({ tira: [] }), "");
 });
 
 test("barraApiladaHTML: la etiqueta de un segmento se escapa", () => {

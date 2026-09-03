@@ -285,6 +285,14 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 }
 .toggle-btn.toggle-activo { background: var(--color-acento); color: var(--color-acento-texto); }
 
+/* Tira de ocurrencias (patron contribution graph). Las celdas limpias son el borde, no el
+   fondo: con fondo, 24 celdas limpias pesan visualmente mas que 2 con anomalia. */
+.tira { display: block; }
+.tira-celda { fill: var(--color-borde); }
+.tira-celda--anomalia { fill: var(--color-bajo); }
+.celda-tira { white-space: nowrap; }
+.issue-racha { font-size: var(--txt-xs); font-weight: 700; margin-left: var(--sp-1); }
+
 .punto-estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .punto-estado.punto-alto { background: var(--color-alto); }
 .punto-estado.punto-medio { background: var(--color-medio); }
@@ -848,6 +856,10 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
      refuerzo y no el unico canal). */
   .celda-valor { border: 1pt solid #000; color: #000 !important; background: none !important; }
   .apilada-tramo { border-right: 1pt solid #000; }
+
+  /* En papel el color no llega: la celda con anomalia pasa a relleno negro y la limpia a borde. */
+  .tira-celda { fill: #fff; stroke: #999; stroke-width: 0.5; }
+  .tira-celda--anomalia { fill: #000; stroke: #000; }
   @page { margin: 12mm; }
 }
 

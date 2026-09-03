@@ -155,6 +155,22 @@ export function sparklineSVG({ serie, ancho = 120, alto = 32 }) {
 }
 
 // Barra apilada de una sola fila. Reusa las clases de estado que ya existen en el panel.
+// Tira de ocurrencias: una celda por periodo, marcada donde hubo anomalia. Patron del
+// contribution graph de GitHub -- y NO un sparkline a proposito: el dato es binario (tuvo o no
+// tuvo), y una linea implicaria una interpolacion entre periodos que no existe.
+export function tiraOcurrenciasSVG({ tira, alto = 14, ladoCelda = 8, separacion = 2 }) {
+  if (!tira || tira.length === 0) return "";
+  const paso = ladoCelda + separacion;
+  const ancho = tira.length * paso - separacion;
+  const y = (alto - ladoCelda) / 2;
+  const celdas = tira.map((c, i) => {
+    const titulo = escapeHtml(`${c.periodo}: ${c.tuvo ? "con anomalía" : "sin anomalía"}`);
+    return `<rect class="tira-celda${c.tuvo ? " tira-celda--anomalia" : ""}" x="${i * paso}" y="${y}" width="${ladoCelda}" height="${ladoCelda}" rx="1.5"><title>${titulo}</title></rect>`;
+  }).join("");
+  const conAnomalia = tira.filter((c) => c.tuvo).length;
+  return `<svg class="tira" viewBox="0 0 ${ancho} ${alto}" width="${ancho}" height="${alto}" role="img" aria-label="${conAnomalia} de las últimas ${tira.length} ejecuciones con anomalía">${celdas}</svg>`;
+}
+
 export function barraApiladaHTML({ segmentos }) {
   const total = segmentos.reduce((suma, s) => suma + s.valor, 0);
   if (total === 0) return `<p class="estado-vacio">Sin datos aún</p>`;

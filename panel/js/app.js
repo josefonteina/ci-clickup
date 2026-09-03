@@ -415,6 +415,7 @@ function renderizarTab(tab) {
     renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
       ...opcionesVentana,
       filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
+      modo: state.anomaliasModo,
     });
   } else if (tab === "historico") {
     renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
@@ -855,6 +856,13 @@ function wireFiltros() {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
     if (comentarioEl) {
       comentarioEl.classList.toggle("comentario-expandido");
+      return;
+    }
+
+    const modoAnomaliasEl = e.target.closest("[data-anomalias-modo]");
+    if (modoAnomaliasEl) {
+      state.anomaliasModo = modoAnomaliasEl.dataset.anomaliasModo;
+      rerender();
       return;
     }
 

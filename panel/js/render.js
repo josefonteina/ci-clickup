@@ -1,10 +1,10 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
-  clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
+  clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomalias, aplicarFiltros,
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -346,7 +346,36 @@ const ETIQUETA_CAMPO_ANOMALIA = {
   criterio: "Criterio",
 };
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda }) {
+function toggleAnomaliasModoHTML(modo) {
+  const btn = (valor, texto) =>
+    `<button type="button" class="toggle-btn${modo === valor ? " toggle-activo" : ""}" data-anomalias-modo="${valor}">${texto}</button>`;
+  return `<div class="toggle" id="toggle-anomalias-modo" role="group" aria-label="Vista de anomalías">
+    ${btn("agrupadas", "Agrupadas")}${btn("detalle", "Detalle")}
+  </div>`;
+}
+
+// Una fila por issue. La racha es lo que convierte la fila en accionable: "5 ejecuciones
+// seguidas con anomalia" es un control roto, no un incidente.
+function filaIssueHTML(iss) {
+  const racha = iss.racha >= 2
+    ? `<span class="badge-bajo issue-racha">${iss.racha} seguidas</span>`
+    : "";
+  return `<tr>
+    <td>${escapeHtml(iss.empresa)}</td>
+    <td>${escapeHtml(iss.sucursal)}</td>
+    <td>Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
+    <td>${escapeHtml(iss.criterio)}</td>
+    <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
+    <td><strong>${iss.ocurrencias}</strong> ${racha}</td>
+    <td>${formatFechaVencimiento(iss.primera)}</td>
+    <td>${formatFechaVencimiento(iss.ultima)}</td>
+    <td>${formatEvidencia(iss.ultimaEvidencia)}</td>
+    <td>${escapeHtml(iss.responsable)}</td>
+    <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(iss.ultimoComentario)}</td>
+  </tr>`;
+}
+
+export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas" }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
@@ -388,7 +417,19 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     });
   }
 
+  // Los issues se derivan de las instancias ya recortadas por periodo, y despues se filtran por
+  // los mismos chips: asi el toggle cambia la AGRUPACION, no el conjunto de datos.
+  const issuesTodos = agruparAnomalias(filtradas);
+  let issues = filtrosReales.reduce(
+    (acc, f) => acc.filter((i) => String(i[f.campo]) === String(f.valor)), issuesTodos);
+  if (busqueda) {
+    const q = busqueda.toLowerCase();
+    issues = issues.filter((i) =>
+      String(i.cod).includes(q) || i.nombre.toLowerCase().includes(q) || i.criterio.toLowerCase().includes(q));
+  }
+
   container.innerHTML = `
+    ${toggleAnomaliasModoHTML(modo)}
     ${filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
       <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
     <div class="rankings">
@@ -397,9 +438,17 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       ${graficoCruzado("sector_lista", "Por Sector", "rk-sector")}
       ${graficoCruzado("criterio", "Por Criterio", "rk-criterio")}
     </div>
-    <h3>Detalle</h3>
+    <h3>${modo === "agrupadas" ? "Problemas recurrentes" : "Detalle"}</h3>
     <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
-    ${anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
+    ${modo === "agrupadas"
+      ? (issues.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
+        <div class="tabla-scroll"><table><thead><tr>
+          <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th>
+          <th scope="col">Criterio</th><th scope="col">Últimas ejecuciones</th>
+          <th scope="col">Ocurrencias</th><th scope="col">Primera</th><th scope="col">Última</th>
+          <th scope="col">Últ. evidencia</th><th scope="col">Responsable</th><th scope="col">Comentario</th>
+        </tr></thead><tbody>${issues.map(filaIssueHTML).join("")}</tbody></table></div>`)
+      : (anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         ${encabezadoOrdenable("empresa", "Empresa", orden)}
         ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
@@ -419,7 +468,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
             <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td>
             <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
-      </tbody></table></div>`}
+      </tbody></table></div>`)}
   `;
 }
 

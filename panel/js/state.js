@@ -17,13 +17,14 @@ export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 // El ranking de la pestaña Ejecutivo tiene dos niveles, no cuatro: responde "a quien llamo hoy",
 // y para eso empresa -> sucursal alcanza. Los niveles sector/tarea viven en Evolucion.
 export const MODOS_EJECUTIVO = ["empresa", "sucursal"];
+export const MODOS_ANOMALIAS = ["agrupadas", "detalle"];
 const DIRECCIONES = ["asc", "desc"];
 
 export const CAMPOS_VISTA = [
   "empresa", "sucursales", "ventana", "fecha", "tab", "agruparPor",
   "evolucionModo", "evolucionSucursal", "evolucionSector",
   "ejecutivoModo", "ejecutivoEmpresa",
-  "filtro", "anomaliasFiltros",
+  "filtro", "anomaliasFiltros", "anomaliasModo",
   "desgloseBusqueda", "anomaliasBusqueda", "historicoBusqueda", "evolucionBusqueda",
   "desgloseOrden", "anomaliasOrden", "historicoOrden",
 ];
@@ -32,7 +33,7 @@ export const CAMPOS_VISTA = [
 const CLAVES_SIMPLES = {
   empresa: "empresa", ventana: "v", fecha: "d", tab: "tab",
   agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
-  ejecutivoModo: "jm", ejecutivoEmpresa: "je",
+  ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am",
   desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
 };
 
@@ -61,6 +62,7 @@ export function crearEstadoInicial(now = new Date()) {
     ejecutivoEmpresa: null,
     filtro: null,
     anomaliasFiltros: [],
+    anomaliasModo: "agrupadas",
     desgloseBusqueda: "",
     anomaliasBusqueda: "",
     historicoBusqueda: "",
@@ -136,6 +138,7 @@ export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
   estado.evolucionSector = leer("ex", null) || null;
   estado.ejecutivoModo = unoDe(leer("jm", defaults.ejecutivoModo), MODOS_EJECUTIVO, defaults.ejecutivoModo);
   estado.ejecutivoEmpresa = leer("je", null) || null;
+  estado.anomaliasModo = unoDe(leer("am", defaults.anomaliasModo), MODOS_ANOMALIAS, defaults.anomaliasModo);
   estado.desgloseBusqueda = leer("q_d", "");
   estado.anomaliasBusqueda = leer("q_a", "");
   estado.historicoBusqueda = leer("q_h", "");

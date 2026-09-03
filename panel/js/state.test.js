@@ -131,3 +131,14 @@ test("deserializarEstado: deduplica una sucursal repetida en el hash", () => {
 test("deserializarEstado: descarta valores vacios de 'sucursal'", () => {
   assert.deepEqual(deserializarEstado("sucursal=&sucursal=CDE", crearEstadoInicial(NOW)).sucursales, ["CDE"]);
 });
+
+test("serializarEstado: anomaliasModo viaja en el hash solo si no es el default", () => {
+  const base = crearEstadoInicial(new Date("2026-09-03T00:00:00Z"));
+  assert.doesNotMatch(serializarEstado(base), /am=/);
+  assert.match(serializarEstado({ ...base, anomaliasModo: "detalle" }), /am=detalle/);
+});
+
+test("deserializarEstado: anomaliasModo invalido cae al default agrupadas", () => {
+  assert.equal(deserializarEstado("am=cualquiera").anomaliasModo, "agrupadas");
+  assert.equal(deserializarEstado("am=detalle").anomaliasModo, "detalle");
+});

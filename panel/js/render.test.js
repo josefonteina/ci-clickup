@@ -316,7 +316,7 @@ test("renderAnomalias: el pseudo-filtro periodoActual no acota las filas ni dibu
   const container = {};
   renderAnomalias(container, [conAnomalia], {
     ventana: "mes", anio: 2026, mes: 7,
-    filtros: [{ campo: "periodoActual", valor: "todas" }], orden: null, busqueda: "",
+    filtros: [{ campo: "periodoActual", valor: "todas" }], orden: null, busqueda: "", modo: "detalle",
   });
   assert.match(container.innerHTML, /Faltante/, "la anomalia debe seguir visible");
   assert.doesNotMatch(container.innerHTML, /chip-filtro-activo/, "no debe mostrar un chip para el pseudo-filtro");
@@ -330,7 +330,7 @@ test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
   const container = {};
   renderAnomalias(container, [base({ cod: 5, sucursal: "A" }), base({ cod: 6, sucursal: "B" })], {
     ventana: "mes", anio: 2026, mes: 7,
-    filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "",
+    filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "", modo: "detalle",
   });
   assert.match(container.innerHTML, /chip-filtro-activo/);
   assert.match(container.innerHTML, /<td>5<\/td>/, "la anomalia de la sucursal A debe estar");
@@ -383,4 +383,37 @@ test("chipsGlobalesHTML: escapa el nombre de sucursal, tambien dentro de data-va
 
 test("chipsGlobalesHTML: tolera sucursales ausente (undefined) sin lanzar", () => {
   assert.equal(chipsGlobalesHTML({ empresa: "todas" }), "");
+});
+
+test("renderAnomalias: en modo agrupadas muestra una fila por issue con ocurrencias y racha", () => {
+  const container = {};
+  const inst = (periodo, start, tuvo) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo, responsable: "R1",
+    start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+    date_closed: start, comentario: "", resultado: tuvo ? "CON ANOMALÍAS" : "SIN ANOMALÍAS",
+    criterios: [{ criterio: "Faltante", resuelto: tuvo, evidencia: tuvo ? 4 : null }],
+  });
+  renderAnomalias(container, [
+    inst("S1", "2026-08-03T00:00:00Z", true),
+    inst("S2", "2026-08-10T00:00:00Z", true),
+  ], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+       filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  assert.match(container.innerHTML, /class="tira"/);
+  assert.match(container.innerHTML, /Faltante/);
+  assert.doesNotMatch(container.innerHTML, /NaN/);
+});
+
+test("renderAnomalias: en modo detalle sigue mostrando la tabla fila por anomalia", () => {
+  const container = {};
+  renderAnomalias(container, [], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "detalle" });
+  assert.match(container.innerHTML, /No hay anomalías para esta selección/);
+});
+
+test("renderAnomalias: el toggle marca el modo activo", () => {
+  const container = {};
+  renderAnomalias(container, [], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "detalle" });
+  assert.match(container.innerHTML, /data-anomalias-modo="detalle"[^>]*class="[^"]*toggle-activo|toggle-activo[^"]*"[^>]*data-anomalias-modo="detalle"/);
 });
