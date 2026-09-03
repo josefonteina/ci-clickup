@@ -619,8 +619,14 @@ function wirePaleta() {
       // El boton vive DENTRO de la fila clickeable: sin esto, borrar tambien navegaria a la
       // vista que se acaba de borrar.
       e.stopPropagation();
-      vistasGuardadas = borrarVista(vistasGuardadas, borrar.dataset.borrarVista);
-      escribirVistas(window.localStorage, vistasGuardadas);
+      const sinLaVista = borrarVista(vistasGuardadas, borrar.dataset.borrarVista);
+      if (!escribirVistas(window.localStorage, sinLaVista)) {
+        // Sin esto la vista desaparece de la paleta pero sigue en localStorage, asi que
+        // reaparece sola en la proxima recarga.
+        mostrarToast("No se pudo borrar la vista en este navegador.");
+        return;
+      }
+      vistasGuardadas = sinLaVista;
       paleta.indice = construirIndicePaleta(state.snapshot.instances, vistasGuardadas);
       paleta.resultados = buscarEnPaleta(paleta.indice, input.value);
       paleta.seleccionado = Math.min(paleta.seleccionado, Math.max(paleta.resultados.length - 1, 0));
