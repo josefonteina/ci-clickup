@@ -67,3 +67,21 @@ for (const selector of OCULTABLES_CON_DISPLAY_PROPIO) {
     );
   });
 }
+
+// Task 11: entrada del donut (draw-on) y guards que la acompanan.
+test("el donut tiene animacion de entrada", () => {
+  assert.match(CSS, /@keyframes donut-dibujar/);
+  assert.match(CSS, /animation:\s*donut-dibujar/);
+});
+
+test("la paleta oscura sigue declarada en los dos lugares (media y data-theme)", () => {
+  assert.ok(CSS.includes('@media (prefers-color-scheme: dark)'));
+  assert.ok(CSS.includes(':root[data-theme="oscuro"]'));
+});
+
+test("lo nuevo se imprime en blanco y negro", () => {
+  const print = CSS.slice(CSS.indexOf("@media print"));
+  for (const sel of [".tira-celda", ".histo-barra", ".barra-objetivo", ".sparkline-objetivo"]) {
+    assert.ok(print.includes(sel), `${sel} no tiene regla de print`);
+  }
+});

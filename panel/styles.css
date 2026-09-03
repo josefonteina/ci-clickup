@@ -125,7 +125,18 @@ button, input, select { font-family: inherit; font-size: var(--txt-base); }
 .barra-sin_datos, .donut-relleno.donut-sin_datos { background: linear-gradient(180deg, color-mix(in srgb, var(--color-sin-datos) 85%, white 15%), var(--color-sin-datos)); stroke: var(--color-sin-datos); }
 .barra-accent { background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); }
 
-.donut-relleno { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray var(--dur-media) var(--ease-entra); }
+/* Entrada del donut: el arco se "dibuja" desde cero. Es CSS puro y no toca el render, a
+   diferencia de un morph de barras entre filtros, que exigiria DOM keyed en vez de innerHTML y
+   romperia la testeabilidad de los seis renders sin jsdom. El bloque global de
+   prefers-reduced-motion mas abajo ya la neutraliza. */
+@keyframes donut-dibujar { from { stroke-dashoffset: var(--donut-circunferencia); } }
+.donut-relleno {
+  fill: none; stroke-width: 11; stroke-linecap: round;
+  transition: stroke-dasharray var(--dur-media) var(--ease-entra);
+  --donut-circunferencia: 251.33;   /* 2*PI*40, igual que DONUT_CIRCUNFERENCIA en charts.js */
+  stroke-dashoffset: 0;
+  animation: donut-dibujar var(--dur-media) var(--ease-entra) both;
+}
 .donut-fondo { fill: none; stroke: var(--color-borde); stroke-width: 10; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: left; }

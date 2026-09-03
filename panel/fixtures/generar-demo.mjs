@@ -104,6 +104,22 @@ for (const empresa of EMPRESAS) {
   }
 }
 
+// Cuatro inconsistencias de carga, una por tipo de problema: sin esto la pestaña Calidad se ve
+// vacia en QA local y parece rota. Los numeros no importan; que exista uno de cada si.
+const plantilla = instances.find((i) => i.status_type === "closed" && i.frecuencia === "Mensual");
+if (plantilla) {
+  instances.push(
+    { ...plantilla, cod: 901, nombre: "QA declara CON sin criterio", resultado: "CON ANOMALÍAS",
+      criterios: [{ criterio: "Faltante de stock", resuelto: false, evidencia: null }] },
+    { ...plantilla, cod: 902, nombre: "QA declara SIN con criterio", resultado: "SIN ANOMALÍAS",
+      criterios: [{ criterio: "Faltante de stock", resuelto: true, evidencia: 12 }] },
+    { ...plantilla, cod: 903, nombre: "QA cerrada sin resultado", resultado: "",
+      criterios: [{ criterio: "Faltante de stock", resuelto: false, evidencia: null }] },
+    { ...plantilla, cod: 904, nombre: "QA sin responsable", responsable: "",
+      status_type: "open", status: "pendiente", date_closed: null },
+  );
+}
+
 const historico = instances
   .filter((i) => i.status === "no ejecutado")
   .slice(0, 40)
