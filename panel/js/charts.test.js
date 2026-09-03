@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
-  tiraOcurrenciasSVG,
+  tiraOcurrenciasSVG, histogramaHTML,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -374,4 +374,26 @@ test("barraApiladaHTML: la etiqueta de un segmento se escapa", () => {
   const html = barraApiladaHTML({ segmentos: [{ clase: "en_plazo", valor: 1, etiqueta: "<b>x</b>" }] });
   assert.match(html, /&lt;b&gt;/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
+});
+
+test("histogramaHTML: una columna por bin, con su conteo visible", () => {
+  const html = histogramaHTML({ bins: [
+    { etiqueta: "antes", cantidad: 3 }, { etiqueta: "el dia", cantidad: 7 },
+  ] });
+  assert.equal((html.match(/histo-col/g) || []).length, 2);
+  assert.match(html, />7</);
+});
+
+test("histogramaHTML: la altura es relativa al bin mas alto", () => {
+  const html = histogramaHTML({ bins: [
+    { etiqueta: "a", cantidad: 5 }, { etiqueta: "b", cantidad: 10 },
+  ] });
+  assert.match(html, /height: 50%/);
+  assert.match(html, /height: 100%/);
+});
+
+test("histogramaHTML: todo en cero muestra el estado vacio y no divide por cero", () => {
+  const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 0 }] });
+  assert.match(html, /Sin cierres registrados/);
+  assert.doesNotMatch(html, /NaN/);
 });

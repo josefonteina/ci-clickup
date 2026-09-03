@@ -788,3 +788,27 @@ export function resumenInconsistencias(instancias) {
     total: filas.length,
   };
 }
+
+// Distribucion de cierres respecto del vencimiento. Bins FIJOS, no derivados de los datos: con
+// bins automaticos el mismo dibujo significaria cosas distintas en dos meses y dejarian de ser
+// comparables. En el snapshot real 859 de 2.122 cierres caen exactamente el dia del
+// vencimiento -- eso el promedio de atraso lo esconde por completo.
+const BINS_CIERRE = [
+  { etiqueta: "8+ d antes", desde: -Infinity, hasta: -8 },
+  { etiqueta: "1 a 7 d antes", desde: -7, hasta: -1 },
+  { etiqueta: "El día del vencimiento", desde: 0, hasta: 0 },
+  { etiqueta: "1 a 7 d tarde", desde: 1, hasta: 7 },
+  { etiqueta: "8 a 30 d tarde", desde: 8, hasta: 30 },
+  { etiqueta: "Más de 30 d tarde", desde: 31, hasta: Infinity },
+];
+
+export function histogramaCierre(instancias) {
+  const bins = BINS_CIERRE.map((b) => ({ ...b, cantidad: 0 }));
+  for (const i of instancias) {
+    if (i.status_type !== "closed" || !i.date_closed || !i.due_date) continue;
+    const dias = Math.round((new Date(i.date_closed) - new Date(i.due_date)) / 86400000);
+    const bin = bins.find((b) => dias >= b.desde && dias <= b.hasta);
+    if (bin) bin.cantidad++;
+  }
+  return bins;
+}

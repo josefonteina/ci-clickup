@@ -184,3 +184,16 @@ export function tiraOcurrenciasSVG({ tira, alto = 14, ladoCelda = 8, separacion 
   const conAnomalia = tira.filter((c) => c.tuvo).length;
   return `<svg class="tira" viewBox="0 0 ${ancho} ${alto}" width="${ancho}" height="${alto}" role="img" aria-label="${conAnomalia} de las últimas ${tira.length} ejecuciones con anomalía">${celdas}</svg>`;
 }
+
+export function histogramaHTML({ bins }) {
+  const total = bins.reduce((suma, b) => suma + b.cantidad, 0);
+  if (total === 0) return `<p class="estado-vacio">Sin cierres registrados en esta selección.</p>`;
+  const max = Math.max(...bins.map((b) => b.cantidad));
+  const columnas = bins.map((b) => `
+    <div class="histo-col" data-tooltip="${escapeHtml(`${b.etiqueta}: ${b.cantidad} de ${total}`)}">
+      <span class="histo-valor">${b.cantidad}</span>
+      <div class="histo-barra" style="height: ${(b.cantidad / max) * 100}%"></div>
+      <span class="histo-etiqueta">${escapeHtml(b.etiqueta)}</span>
+    </div>`).join("");
+  return `<div class="histo" role="img" aria-label="Distribución de ${total} cierres respecto del vencimiento">${columnas}</div>`;
+}

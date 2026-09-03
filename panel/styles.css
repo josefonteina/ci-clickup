@@ -861,6 +861,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   /* En papel el color no llega: la celda con anomalia pasa a relleno negro y la limpia a borde. */
   .tira-celda { fill: #fff; stroke: #999; stroke-width: 0.5; }
   .tira-celda--anomalia { fill: #000; stroke: #000; }
+  .histo-barra { background: #000 !important; }
   @page { margin: 12mm; }
 }
 
@@ -936,3 +937,11 @@ kbd {
 .descarga-grupo { display: inline-flex; gap: var(--sp-1); }
 .btn-descarga--secundario { background: transparent; color: var(--color-acento-texto); }
 .btn-descarga--secundario:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+
+/* Histograma de cierre: columnas de alto proporcional, con el conteo arriba y la etiqueta
+   abajo. Sin libreria -- son 6 columnas, un flex alcanza. */
+.histo { display: flex; align-items: flex-end; gap: var(--sp-2); height: 160px; margin-bottom: var(--sp-5); }
+.histo-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: var(--sp-1); }
+.histo-valor { font-size: var(--txt-sm); font-weight: 600; color: var(--color-texto-secundario); }
+.histo-barra { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); transition: height var(--dur-media) var(--ease-entra); }
+.histo-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); text-align: center; line-height: 1.2; }

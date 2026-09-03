@@ -281,3 +281,27 @@ test("renderEjecutivo: en la ventana anio no se duplica la baja frecuencia en lo
   assert.doesNotMatch(container.innerHTML, /Arrastradas de baja frecuencia/);
   assert.match(container.innerHTML, /Inventario semestral/);
 });
+
+test("renderEjecutivo: el tile de calidad cuenta las inconsistencias y navega a esa pestaña", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({ resultado: "CON ANOMALÍAS" })], {
+    ...OPCIONES, todasLasInstancias: [],
+    inconsistencias: { declaraConSinCriterio: 1, declaraSinConCriterio: 0, sinResultado: 0, sinResponsable: 0, total: 1 },
+  });
+  assert.match(container.innerHTML, /data-filtro-tab="calidad"/);
+  assert.match(container.innerHTML, /Registros mal cargados/);
+});
+
+test("renderEjecutivo: sin el resumen de inconsistencias no dibuja el tile ni rompe", () => {
+  const container = {};
+  renderEjecutivo(container, [], { ...OPCIONES, todasLasInstancias: [] });
+  assert.doesNotMatch(container.innerHTML, /data-filtro-tab="calidad"/);
+  assert.doesNotMatch(container.innerHTML, /undefined/);
+});
+
+test("renderEjecutivo: dibuja el histograma de cierre", () => {
+  const container = {};
+  renderEjecutivo(container, [cerrada({})], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /class="histo"/);
+  assert.match(container.innerHTML, /Cuándo se cierra/);
+});

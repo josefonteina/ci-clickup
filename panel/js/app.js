@@ -1,7 +1,7 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana, resumenInconsistencias } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
@@ -389,6 +389,7 @@ function renderizarTab(tab) {
       todasLasInstancias: state.snapshot.instances,
       ejecutivoModo: state.ejecutivoModo,
       ejecutivoEmpresa: state.ejecutivoEmpresa,
+      inconsistencias: resumenInconsistencias(filtradas),
     });
   } else if (tab === "resumen") {
     renderResumen(document.getElementById("tab-resumen"), filtradas, {
@@ -897,6 +898,15 @@ function wireFiltros() {
     const filtroEl = e.target.closest("[data-filtro-campo]");
     if (filtroEl) {
       const tabActual = document.querySelector("#tabs button.tab-active").dataset.tab;
+      // "calidadTodos" es un pseudo-filtro (igual que "periodoActual" para Anomalías): no hay
+      // ningun campo de instancia llamado asi, asi que no puede llegar a state.filtro -- filtraria
+      // a cero filas en silencio. Solo navega a la pestaña y limpia el filtro de problema.
+      if (filtroEl.dataset.filtroCampo === "calidadTodos") {
+        state.calidadFiltroProblema = null;
+        marcarTodoSucio();
+        activarTab("calidad");
+        return;
+      }
       if (filtroEl.dataset.filtroTab) {
         state.filtro = {
           tab: filtroEl.dataset.filtroTab,

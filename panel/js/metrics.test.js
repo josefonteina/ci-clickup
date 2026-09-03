@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1411,4 +1411,52 @@ test("resumenInconsistencias: sin instancias devuelve ceros, no null", () => {
     declaraConSinCriterio: 0, declaraSinConCriterio: 0,
     sinResultado: 0, sinResponsable: 0, total: 0,
   });
+});
+
+function cierre(diasRespectoVencimiento, over = {}) {
+  const due = new Date("2026-08-15T00:00:00Z");
+  const closed = new Date(due.getTime() + diasRespectoVencimiento * 86400000);
+  return {
+    empresa: "E1", sucursal: "S1", cod: 1, nombre: "T", periodo: "P", frecuencia: "Mensual",
+    status_type: "closed", status: "ejecutado",
+    due_date: due.toISOString(), date_closed: closed.toISOString(),
+    start_date: "2026-08-01T00:00:00Z", criterios: [], ...over,
+  };
+}
+
+test("histogramaCierre: devuelve los seis bins fijos siempre, en orden", () => {
+  const bins = histogramaCierre([]);
+  assert.equal(bins.length, 6);
+  assert.deepEqual(bins.map((b) => b.cantidad), [0, 0, 0, 0, 0, 0]);
+  assert.match(bins[2].etiqueta, /vencimiento/);
+});
+
+test("histogramaCierre: ubica cada cierre en su bin", () => {
+  const bins = histogramaCierre([
+    cierre(-20), cierre(-8), cierre(-3), cierre(0), cierre(0), cierre(4), cierre(15), cierre(60),
+  ]);
+  assert.deepEqual(bins.map((b) => b.cantidad), [2, 1, 2, 1, 1, 1]);
+});
+
+test("histogramaCierre: ignora abiertas, NO EJECUTADO y cerradas sin fecha", () => {
+  const bins = histogramaCierre([
+    cierre(0, { status_type: "open", status: "pendiente" }),
+    cierre(0, { status_type: "done", status: "no ejecutado" }),
+    cierre(0, { date_closed: null }),
+    cierre(0, { due_date: null }),
+    cierre(0),
+  ]);
+  assert.equal(bins.reduce((s, b) => s + b.cantidad, 0), 1);
+});
+
+test("histogramaCierre: los bordes -8, -7, -1, +1, +7, +8, +30, +31 caen donde deben", () => {
+  const en = (d) => histogramaCierre([cierre(d)]).findIndex((b) => b.cantidad === 1);
+  assert.equal(en(-8), 0);
+  assert.equal(en(-7), 1);
+  assert.equal(en(-1), 1);
+  assert.equal(en(1), 3);
+  assert.equal(en(7), 3);
+  assert.equal(en(8), 4);
+  assert.equal(en(30), 4);
+  assert.equal(en(31), 5);
 });

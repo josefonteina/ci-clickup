@@ -7,10 +7,11 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
   requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe,
-  bajaFrecuenciaVencida, claveNatural, clasificar,
+  bajaFrecuenciaVencida, claveNatural, clasificar, histogramaCierre,
 } from "./metrics.js";
 import {
   donutSVG, sparklineSVG, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
+  histogramaHTML,
 } from "./charts.js";
 
 // Sin empresa perforada, "por sucursal" son las 51 sucursales del Excel real (27 de NEOMARKET SA
@@ -120,7 +121,7 @@ function filaArrastradaHTML(f) {
 
 export function renderEjecutivo(container, instances, {
   ventana, anio, mes, fecha, todasLasInstancias = [], now = new Date(),
-  ejecutivoModo = "empresa", ejecutivoEmpresa = null,
+  ejecutivoModo = "empresa", ejecutivoEmpresa = null, inconsistencias = null,
 }) {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
@@ -192,6 +193,11 @@ export function renderEjecutivo(container, instances, {
         valor: arrastradas.length, etiqueta: "Baja frecuencia vencida", clase: "medio",
         detalle: "Trimestral, cuatrimestral, semestral y anual",
       })}
+      ${inconsistencias ? tileHTML({
+        valor: inconsistencias.total, etiqueta: "Registros mal cargados", clase: "destaque",
+        detalle: "Todo el año · 5 RESULTADO vs. checklist", filtroCampo: "calidadTodos",
+        filtroValor: "todos", filtroTab: "calidad",
+      }) : ""}
     </div>
 
     <h2>Distribución de estados</h2>
@@ -201,6 +207,10 @@ export function renderEjecutivo(container, instances, {
       { clase: "en_plazo", valor: estados.en_plazo, etiqueta: ETIQUETAS_ESTADO.en_plazo },
       { clase: "vencida_abierta", valor: estados.vencida_abierta, etiqueta: ETIQUETAS_ESTADO.vencida_abierta },
     ] })}
+
+    <h2>Cuándo se cierra</h2>
+    <p class="ejec-nota">Días entre el cierre y el vencimiento, de las tareas EJECUTADO del período.</p>
+    ${histogramaHTML({ bins: histogramaCierre(delPeriodo) })}
 
     ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
 
