@@ -26,10 +26,16 @@ Los cambios se limitan a `panel/index.html` y `panel/styles.css`:
 
 No se modifica JavaScript ni el comportamiento de abrir/cerrar el chat.
 
+## Ajuste: núcleo sin fondo
+
+El núcleo pasará a usar el espacio visual completo del botón: el SVG tendrá 56 × 56 px y su composición se escalará para ocupar casi todo ese lienzo. El botón conservará su caja fija de 56 × 56 px como área de clic y de foco, pero será transparente y no tendrá sombra ni un disco de color detrás del núcleo.
+
+El halo cian/violeta será la única superficie visual del control. En hover y foco visible se intensificará el halo, sin restaurar el círculo de fondo ni desplazar el elemento. La preferencia de movimiento reducido seguirá desactivando todas las animaciones del núcleo.
+
 ## Estados y compatibilidad
 
 El icono se mostrará correctamente en reposo, hover, foco por teclado y con movimiento reducido. El botón continuará usando sus colores de superficie y sus dimensiones existentes; solamente cambia la ilustración interna. La animación usa exclusivamente SVG y CSS estándares, sin imágenes, dependencias ni solicitudes de red.
 
 ## Pruebas
 
-Se añadirá una prueba estática al conjunto de estilos para comprobar que existen las clases y la regla de reducción de movimiento. Se ejecutará la suite de pruebas del panel y se revisará el panel localmente en `http://localhost:4321`.
+Se añadirá una prueba estática al conjunto de estilos para comprobar que existen las clases, la regla de reducción de movimiento y el botón transparente de 56 px. Se ejecutará la suite de pruebas del panel y se revisará el panel localmente en `http://localhost:4321`.
