@@ -519,17 +519,17 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--color-acento);
+  background: transparent;
   color: var(--color-acento-texto);
   border: none;
-  box-shadow: var(--sombra-flotante);
+  box-shadow: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 40;
 }
-.chat-burbuja:hover { background: var(--color-acento-hover); }
+.chat-burbuja:hover { background: transparent; }
 
 .chat-nucleo {
   overflow: visible;

@@ -107,3 +107,13 @@ test("el botón de chat contiene el SVG de núcleo orbital accesible", () => {
   assert.equal((boton.match(/class="chat-nucleo-orbita(?:\s|")/g) ?? []).length, 2);
   assert.equal((boton.match(/chat-nucleo-particula/g) ?? []).length, 3);
 });
+
+test("el núcleo del chat ocupa el botón transparente completo", () => {
+  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
+  const estilosBoton = bloque(".chat-burbuja");
+  assert.match(estilosBoton, /width:\s*56px/);
+  assert.match(estilosBoton, /height:\s*56px/);
+  assert.match(estilosBoton, /background:\s*transparent/);
+  assert.match(estilosBoton, /box-shadow:\s*none/);
+  assert.match(boton, /<svg class="chat-nucleo" width="56" height="56"/);
+});
