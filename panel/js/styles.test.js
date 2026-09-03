@@ -85,3 +85,14 @@ test("lo nuevo se imprime en blanco y negro", () => {
     assert.ok(print.includes(sel), `${sel} no tiene regla de print`);
   }
 });
+
+test("el núcleo del chat tiene animación y respeta movimiento reducido", () => {
+  assert.match(CSS, /\.chat-nucleo\s*\{/);
+  assert.match(CSS, /\.chat-nucleo-orbita\s*\{/);
+  assert.match(CSS, /@keyframes chat-nucleo-pulso/);
+  assert.match(CSS, /@keyframes chat-nucleo-giro/);
+  assert.match(
+    CSS,
+    /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.chat-nucleo[^{]*\{[^}]*animation:\s*none/s,
+  );
+});

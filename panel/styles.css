@@ -531,6 +531,31 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .chat-burbuja:hover { background: var(--color-acento-hover); }
 
+.chat-nucleo {
+  overflow: visible;
+  filter: drop-shadow(0 0 5px #40e6ff);
+}
+.chat-nucleo-centro {
+  transform-origin: center;
+  animation: chat-nucleo-pulso 2.4s ease-in-out infinite;
+}
+.chat-nucleo-orbita {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chat-nucleo-giro 5s linear infinite;
+}
+.chat-nucleo-orbita--inversa { animation-direction: reverse; animation-duration: 3.6s; }
+.chat-nucleo-particula { animation: chat-nucleo-pulso 1.8s ease-in-out infinite; }
+.chat-burbuja:hover .chat-nucleo,
+.chat-burbuja:focus-visible .chat-nucleo {
+  filter: drop-shadow(0 0 9px #a855f7) drop-shadow(0 0 4px #40e6ff);
+}
+@keyframes chat-nucleo-pulso { 50% { opacity: .72; transform: scale(1.12); } }
+@keyframes chat-nucleo-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .chat-nucleo-centro, .chat-nucleo-orbita, .chat-nucleo-particula { animation: none; }
+}
+
 .chat-panel {
   position: fixed;
   right: 24px;
