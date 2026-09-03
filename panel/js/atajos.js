@@ -25,8 +25,13 @@ export function normalizar(texto) {
     .replace(MARCAS_DIACRITICAS, "");
 }
 
-export function construirIndicePaleta(instances) {
+export function construirIndicePaleta(instances, vistas = []) {
   const items = PESTANAS.map((p) => ({ tipo: "pestana", etiqueta: p.etiqueta, valor: p.valor }));
+
+  // Las vistas guardadas van primero despues de las pestañas: son atajos que el usuario creo a
+  // proposito, asi que pesan mas que una empresa cualquiera del indice.
+  for (const v of vistas) items.push({ tipo: "vista", etiqueta: v.nombre, valor: v.hash });
+  items.push({ tipo: "accion", etiqueta: "Guardar esta vista…", valor: "guardar-vista" });
 
   const empresas = [...new Set(instances.map((i) => i.empresa))].sort();
   for (const empresa of empresas) items.push({ tipo: "empresa", etiqueta: empresa, valor: empresa });

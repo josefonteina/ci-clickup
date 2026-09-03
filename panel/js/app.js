@@ -10,6 +10,7 @@ import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, T
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 import { construirIndicePaleta, buscarEnPaleta, normalizar } from "./atajos.js";
+import { guardarVista, borrarVista, leerVistas, escribirVistas } from "./vistas.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -19,6 +20,10 @@ const ETIQUETA_TEMA = { sistema: "Tema: sistema", claro: "Tema: claro", oscuro: 
 // tambien tiene que respetar la eleccion guardada.
 let preferenciaTema = leerPreferencia(window.localStorage);
 const mqTemaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
+
+// Vistas guardadas: viven solo en la paleta Ctrl+K (ver vistas.js), nunca en un control del
+// encabezado.
+let vistasGuardadas = leerVistas(window.localStorage);
 
 function pintarTema() {
   aplicarTema(preferenciaTema, {
@@ -493,7 +498,10 @@ function activarTab(tab, { nuevaEntrada = true } = {}) {
   sincronizarUrl({ nuevaEntrada });
 }
 
-const ETIQUETA_TIPO = { pestana: "Pestaña", empresa: "Empresa", sucursal: "Sucursal", tarea: "Tarea" };
+const ETIQUETA_TIPO = {
+  pestana: "Pestaña", empresa: "Empresa", sucursal: "Sucursal", tarea: "Tarea",
+  vista: "Vista", accion: "Acción",
+};
 
 const paleta = { abierta: false, indice: [], resultados: [], seleccionado: 0 };
 
@@ -505,12 +513,13 @@ function pintarPaleta() {
             role="option" aria-selected="${idx === paleta.seleccionado}" data-paleta-idx="${idx}">
           <span class="paleta-tipo">${ETIQUETA_TIPO[r.tipo]}</span>
           <span class="paleta-etiqueta">${escapeHtml(r.etiqueta)}</span>
+          ${r.tipo === "vista" ? `<button type="button" class="paleta-borrar" data-borrar-vista="${escapeHtml(r.etiqueta)}" title="Borrar vista" aria-label="Borrar vista ${escapeHtml(r.etiqueta)}">×</button>` : ""}
         </li>`).join("");
 }
 
 function abrirPaleta() {
   paleta.abierta = true;
-  paleta.indice = construirIndicePaleta(state.snapshot.instances);
+  paleta.indice = construirIndicePaleta(state.snapshot.instances, vistasGuardadas);
   paleta.resultados = buscarEnPaleta(paleta.indice, "");
   paleta.seleccionado = 0;
   document.getElementById("paleta-overlay").hidden = false;
@@ -527,6 +536,27 @@ function cerrarPaleta() {
 
 function ejecutarPaleta(item) {
   if (!item) return;
+  if (item.tipo === "accion" && item.valor === "guardar-vista") {
+    cerrarPaleta();
+    const nombre = window.prompt("Nombre para esta vista:");
+    if (nombre === null) return;
+    vistasGuardadas = guardarVista(vistasGuardadas, { nombre, hash: serializarEstado(state) });
+    if (!escribirVistas(window.localStorage, vistasGuardadas)) {
+      mostrarToast("No se pudo guardar la vista en este navegador.");
+      return;
+    }
+    mostrarToast(`Vista guardada: ${String(nombre).trim()}`);
+    return;
+  }
+  if (item.tipo === "vista") {
+    cerrarPaleta();
+    Object.assign(state, deserializarEstado(item.valor, crearEstadoInicial()));
+    validarContraSnapshot();
+    sincronizarControles();
+    marcarTodoSucio();
+    activarTab(state.tab);
+    return;
+  }
   if (item.tipo === "pestana") {
     cerrarPaleta();
     activarTab(item.valor);
@@ -584,6 +614,19 @@ function wirePaleta() {
   });
 
   overlay.addEventListener("click", (e) => {
+    const borrar = e.target.closest("[data-borrar-vista]");
+    if (borrar) {
+      // El boton vive DENTRO de la fila clickeable: sin esto, borrar tambien navegaria a la
+      // vista que se acaba de borrar.
+      e.stopPropagation();
+      vistasGuardadas = borrarVista(vistasGuardadas, borrar.dataset.borrarVista);
+      escribirVistas(window.localStorage, vistasGuardadas);
+      paleta.indice = construirIndicePaleta(state.snapshot.instances, vistasGuardadas);
+      paleta.resultados = buscarEnPaleta(paleta.indice, input.value);
+      paleta.seleccionado = Math.min(paleta.seleccionado, Math.max(paleta.resultados.length - 1, 0));
+      pintarPaleta();
+      return;
+    }
     const item = e.target.closest("[data-paleta-idx]");
     if (item) return ejecutarPaleta(paleta.resultados[Number(item.dataset.paletaIdx)]);
     // Un click en el fondo del overlay (fuera del dialogo) cierra.

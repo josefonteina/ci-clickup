@@ -87,3 +87,27 @@ test("buscarEnPaleta: encuentra una sucursal por su nombre parcial", () => {
   assert.equal(r[0].valor, "CD LUQUE");
   assert.equal(r[0].extra, "NEOMARKET SA");
 });
+
+test("construirIndicePaleta: las vistas guardadas entran como items propios", () => {
+  const indice = construirIndicePaleta([], [{ nombre: "Revisión semanal", hash: "tab=desglose" }]);
+  const vista = indice.find((i) => i.tipo === "vista");
+  assert.equal(vista.etiqueta, "Revisión semanal");
+  assert.equal(vista.valor, "tab=desglose");
+});
+
+test("construirIndicePaleta: incluye la accion de guardar la vista actual", () => {
+  const indice = construirIndicePaleta([], []);
+  assert.ok(indice.some((i) => i.tipo === "accion" && i.valor === "guardar-vista"));
+});
+
+test("construirIndicePaleta: sin vistas sigue funcionando igual que antes (segundo arg opcional)", () => {
+  const indice = construirIndicePaleta([]);
+  assert.equal(indice.filter((i) => i.tipo === "vista").length, 0);
+  assert.ok(indice.some((i) => i.tipo === "pestana"));
+});
+
+test("buscarEnPaleta: encuentra una vista guardada por su nombre", () => {
+  const indice = construirIndicePaleta([], [{ nombre: "Revisión semanal", hash: "x=1" }]);
+  const r = buscarEnPaleta(indice, "revision");
+  assert.equal(r[0].tipo, "vista");
+});
