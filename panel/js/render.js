@@ -160,6 +160,7 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
           filtroTab: "desglose",
           tooltip: s.porcentaje === null ? "Sin datos aún" : `${s.cumplidas} de ${s.esperadas} instancias cumplidas`,
           indice: idx,
+          conObjetivo: true,
         })).join("")}
     </div>
     <h2>Tareas de baja frecuencia</h2>
@@ -320,6 +321,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
           activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
           tooltip: g.porcentaje === null ? "Sin datos aún" : `${g.cumplidas} de ${g.esperadas} instancias cumplidas`,
           indice: idx,
+          conObjetivo: true,
         })).join("")}
     </div>
     <h3>Por Código de Tarea</h3>

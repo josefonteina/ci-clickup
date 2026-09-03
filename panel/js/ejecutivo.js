@@ -37,6 +37,7 @@ function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
       ...(drillEmpresa ? {} : { filtroCampo: "sucursal", filtroValor: fila.sucursal, filtroTab: "desglose" }),
       tooltip: fila.porcentaje === null ? "Sin datos aún" : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
       indice,
+      conObjetivo: true,
     })}
     <div class="ejec-fila-delta">${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos })}</div>
   </div>`;
@@ -171,7 +172,7 @@ export function renderEjecutivo(container, instances, {
         </div>
       </div>
       <div class="ejec-hero-tendencia">
-        ${sparklineSVG({ serie, ancho: 200, alto: 48 })}
+        ${sparklineSVG({ serie, ancho: 200, alto: 48, conObjetivo: true })}
         <span class="ejec-hero-tendencia-pie">Últimos ${serie.length} períodos</span>
       </div>
     </div>

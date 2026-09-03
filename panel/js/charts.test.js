@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
-  tiraOcurrenciasSVG, histogramaHTML,
+  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -396,4 +396,35 @@ test("histogramaHTML: todo en cero muestra el estado vacio y no divide por cero"
   const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 0 }] });
   assert.match(html, /Sin cierres registrados/);
   assert.doesNotMatch(html, /NaN/);
+});
+
+test("OBJETIVO_PCT es 80, el umbral 'alto' de clasificar", () => {
+  assert.equal(OBJETIVO_PCT, 80);
+});
+
+test("barraHorizontalHTML: sin conObjetivo no dibuja la marca (por defecto)", () => {
+  const html = barraHorizontalHTML({ id: "b", label: "A", porcentaje: 40, color: "bajo" });
+  assert.doesNotMatch(html, /barra-objetivo/);
+});
+
+test("barraHorizontalHTML: con conObjetivo dibuja la marca al 80%", () => {
+  const html = barraHorizontalHTML({ id: "b", label: "A", porcentaje: 40, color: "bajo", conObjetivo: true });
+  assert.match(html, /class="barra-objetivo"[^>]*left: 80%/);
+});
+
+test("rankingBarrasHTML: nunca dibuja objetivo, porque sus barras son conteos", () => {
+  const html = rankingBarrasHTML([{ sucursal: "S1", count: 4 }], {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
+  assert.doesNotMatch(html, /barra-objetivo/);
+});
+
+test("sparklineSVG: con conObjetivo dibuja la linea al 80% de la escala fija", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }], alto: 50, conObjetivo: true });
+  assert.match(html, /class="sparkline-objetivo"/);
+  assert.match(html, /y1="10"/);
+});
+
+test("sparklineSVG: sin conObjetivo el SVG queda exactamente como antes", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }] });
+  assert.doesNotMatch(html, /sparkline-objetivo/);
 });

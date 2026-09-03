@@ -1,6 +1,10 @@
 const DONUT_RADIO = 40;
 export const DONUT_CIRCUNFERENCIA = 2 * Math.PI * DONUT_RADIO;
 
+// Umbral 'alto' de clasificar(). Se dibuja como objetivo en barras y sparklines de porcentaje.
+// No se dibuja tambien el 50: dos lineas por barra es ruido.
+export const OBJETIVO_PCT = 80;
+
 export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -74,7 +78,7 @@ export function donutSVG({ porcentaje, clasificacion }) {
   </svg>`;
 }
 
-export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false, tooltip, indice }) {
+export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false, tooltip, indice, conObjetivo = false }) {
   const ancho = anchoBarraPct(porcentaje);
   const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
   const clickable = filtroCampo != null;
@@ -90,7 +94,7 @@ export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, 
     : "";
   return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${escapedId}"${attrsClickable}${atributoTooltip}${atributoIndice} aria-label="${escapedLabel}: ${escapedTexto}">
     <span class="barra-label">${escapedLabel}</span>
-    <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div></div>
+    <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div>${conObjetivo ? `<span class="barra-objetivo" style="left: ${OBJETIVO_PCT}%" aria-hidden="true"></span>` : ""}</div>
     <span class="barra-valor">${escapedTexto}</span>
   </div>`;
 }
@@ -136,7 +140,7 @@ export function indicadorDeltaHTML({ deltaPuntos }) {
 // Sparkline de porcentajes. Escala vertical FIJA 0-100 a proposito: una escala automatica
 // exageraria visualmente una variacion de 2 puntos y mentiria sobre la magnitud del cambio.
 // Los periodos sin datos (porcentaje null) se saltean -- dibujarlos como 0 inventaria una caida.
-export function sparklineSVG({ serie, ancho = 120, alto = 32 }) {
+export function sparklineSVG({ serie, ancho = 120, alto = 32, conObjetivo = false }) {
   const paso = serie.length > 1 ? ancho / (serie.length - 1) : 0;
   const puntos = serie
     .map((p, i) => (p.porcentaje === null || p.porcentaje === undefined
@@ -151,7 +155,12 @@ export function sparklineSVG({ serie, ancho = 120, alto = 32 }) {
     ? "Sin datos para la tendencia"
     : `Tendencia de los últimos ${serie.length} períodos`;
 
-  return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${etiqueta}">${linea}${marca}</svg>`;
+  const yObjetivo = Number((alto - (OBJETIVO_PCT / 100) * alto).toFixed(1));
+  const lineaObjetivo = conObjetivo
+    ? `<line class="sparkline-objetivo" x1="0" y1="${yObjetivo}" x2="${ancho}" y2="${yObjetivo}" />`
+    : "";
+
+  return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${etiqueta}">${lineaObjetivo}${linea}${marca}</svg>`;
 }
 
 // Barra apilada de una sola fila. Reusa las clases de estado que ya existen en el panel.

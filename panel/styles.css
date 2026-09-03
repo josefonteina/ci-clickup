@@ -376,7 +376,7 @@ main { padding: 16px; }
 .barra-clickeable:hover { background: var(--color-bg); }
 .barra-activa { outline: 2px solid var(--color-acento); border-radius: 6px; }
 .barra-label { font-size: var(--txt-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.barra-track { background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
+.barra-track { position: relative; background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
 .barra-relleno {
   height: 100%; border-radius: 4px; transition: width var(--dur-media) var(--ease-entra);
   animation: barra-entrar var(--dur-media) var(--ease-entra) both;
@@ -384,6 +384,16 @@ main { padding: 16px; }
 }
 @keyframes barra-entrar { from { width: 0 !important; } }
 .barra-valor { font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Marca de objetivo, DENTRO de .barra-track y por encima del relleno, para que se vea tambien
+   cuando la barra lo supera. .barra-track ya tiene position: relative (arriba); el marcador va
+   de top:0 a bottom:0, sin sobresalir: overflow: hidden recorta cualquier cosa que se salga
+   de la pista. */
+.barra-objetivo {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--color-texto-secundario); opacity: 0.55; pointer-events: none;
+}
+.sparkline-objetivo { stroke: var(--color-texto-secundario); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
 
 /* El tooltip dispara en hover, en foco de teclado y con .tooltip-visible (que agrega el
    handler de pointerdown para touch, donde no existe hover). white-space normal + max-width:
@@ -862,6 +872,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .tira-celda { fill: #fff; stroke: #999; stroke-width: 0.5; }
   .tira-celda--anomalia { fill: #000; stroke: #000; }
   .histo-barra { background: #000 !important; }
+  .barra-objetivo { background: #000 !important; opacity: 1 !important; }
+  .sparkline-objetivo { stroke: #000 !important; opacity: 1 !important; }
   @page { margin: 12mm; }
 }
 
