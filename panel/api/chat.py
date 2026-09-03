@@ -19,7 +19,7 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 PESTANAS_PANEL = (
-    "Las pestanas del panel son EXACTAMENTE estas 6, en este orden -- nunca "
+    "Las pestanas del panel son EXACTAMENTE estas 7, en este orden -- nunca "
     "describas una inventando contenido, usa solo esto:\n"
     "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
     "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
@@ -44,6 +44,12 @@ PESTANAS_PANEL = (
     "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
     "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
     "un grafico de cumplimiento -- no la confundas con Evolucion.\n"
+    "- Calidad: los registros mal cargados, no las anomalias. Cruza el campo "
+    "'5 RESULTADO' contra el checklist CRITERIOS y lista cuatro problemas: declara "
+    "CON ANOMALIAS sin ningun criterio tildado (la anomalia no se ve en el panel), "
+    "declara SIN ANOMALIAS con un criterio tildado (contradice al auditor), cerrada "
+    "sin cargar 5 RESULTADO, y sin responsable asignado. Cubre todo el año, no el "
+    "periodo en pantalla, y NO afecta el % de cumplimiento ni el conteo de anomalias.\n"
     "El periodo se elige con una de 6 ventanas de tiempo (dia, semana, quincena, "
     "mes, trimestre, anio) mas una fecha ancla. El % de cada ventana solo cuenta "
     "las frecuencias cuyo periodo completo cabe dentro de ella (dia = solo Diario; "
@@ -56,7 +62,7 @@ PESTANAS_PANEL = (
 # con la lista vieja de 4 ventanas y 5 pestanas cuando el panel ya tenia 6 de cada una (hay un
 # test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
-_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico")
+_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad")
 _AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable")
 _MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

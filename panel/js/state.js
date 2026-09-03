@@ -11,7 +11,8 @@
 // por separado, lo que permitia estados internamente inconsistentes.
 
 export const VENTANAS = ["dia", "semana", "quincena", "mes", "trimestre", "anio"];
-export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico"];
+export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"];
+export const PROBLEMAS_CALIDAD = ["declara_con_sin_criterio", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"];
 export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable"];
 export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 // El ranking de la pestaña Ejecutivo tiene dos niveles, no cuatro: responde "a quien llamo hoy",
@@ -27,6 +28,7 @@ export const CAMPOS_VISTA = [
   "filtro", "anomaliasFiltros", "anomaliasModo",
   "desgloseBusqueda", "anomaliasBusqueda", "historicoBusqueda", "evolucionBusqueda",
   "desgloseOrden", "anomaliasOrden", "historicoOrden",
+  "calidadBusqueda", "calidadOrden", "calidadFiltroProblema",
 ];
 
 // Claves cortas para que el hash quede legible al compartirlo por chat o correo.
@@ -35,9 +37,10 @@ const CLAVES_SIMPLES = {
   agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
   ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am",
   desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
+  calidadBusqueda: "q_c", calidadFiltroProblema: "f_p",
 };
 
-const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", historicoOrden: "o_h" };
+const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", historicoOrden: "o_h", calidadOrden: "o_c" };
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -70,6 +73,9 @@ export function crearEstadoInicial(now = new Date()) {
     desgloseOrden: null,
     anomaliasOrden: null,
     historicoOrden: null,
+    calidadBusqueda: "",
+    calidadOrden: null,
+    calidadFiltroProblema: null,
   };
 }
 
@@ -143,6 +149,8 @@ export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
   estado.anomaliasBusqueda = leer("q_a", "");
   estado.historicoBusqueda = leer("q_h", "");
   estado.evolucionBusqueda = leer("q_e", "");
+  estado.calidadBusqueda = leer("q_c", "");
+  estado.calidadFiltroProblema = PROBLEMAS_CALIDAD.includes(leer("f_p", "")) ? p.get("f_p") : null;
 
   const fTab = p.get("f_tab");
   const fCampo = p.get("f_campo");

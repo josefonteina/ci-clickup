@@ -9,6 +9,7 @@ const PESTANAS = [
   { valor: "evolucion", etiqueta: "Evolución" },
   { valor: "anomalias", etiqueta: "Anomalías" },
   { valor: "historico", etiqueta: "Histórico" },
+  { valor: "calidad", etiqueta: "Calidad" },
 ];
 
 // NFD separa cada letra acentuada en letra + marca diacritica, y la propiedad Unicode {M}

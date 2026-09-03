@@ -5,6 +5,7 @@ import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPo
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
+import { renderCalidad } from "./calidad.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
@@ -420,6 +421,12 @@ function renderizarTab(tab) {
   } else if (tab === "historico") {
     renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
       orden: state.historicoOrden, busqueda: state.historicoBusqueda,
+    });
+  } else if (tab === "calidad") {
+    renderCalidad(document.getElementById("tab-calidad"), filtradas, {
+      orden: state.calidadOrden,
+      busqueda: state.calidadBusqueda,
+      filtroProblema: state.calidadFiltroProblema,
     });
   }
 
@@ -849,8 +856,8 @@ function wireFiltros() {
   document.getElementById("btn-descargar-todo").addEventListener("click", () => {
     descargarReporteCsv({ idBoton: "btn-descargar-todo", instancias: state.snapshot.instances, alcance: "" });
   });
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda" };
-  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda", "calidad-buscador": "calidadBusqueda" };
+  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden", "tab-calidad": "calidadOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
@@ -918,6 +925,8 @@ function wireFiltros() {
     if (limpiarEl) {
       if (limpiarEl.dataset.campo) {
         state.anomaliasFiltros = state.anomaliasFiltros.filter((f) => f.campo !== limpiarEl.dataset.campo);
+      } else if (document.querySelector("#tabs button.tab-active")?.dataset.tab === "calidad") {
+        state.calidadFiltroProblema = null;
       } else {
         state.filtro = null;
       }
@@ -970,6 +979,14 @@ function wireFiltros() {
     const agruparEl = e.target.closest("[data-agrupar-por]");
     if (agruparEl) {
       state.agruparPor = agruparEl.dataset.agruparPor;
+      rerender();
+      return;
+    }
+
+    const problemaEl = e.target.closest("[data-calidad-problema]");
+    if (problemaEl) {
+      const clave = problemaEl.dataset.calidadProblema;
+      state.calidadFiltroProblema = state.calidadFiltroProblema === clave ? null : clave;
       rerender();
       return;
     }

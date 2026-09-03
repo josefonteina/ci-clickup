@@ -14,10 +14,10 @@ test("normalizar: baja a minusculas y quita tildes", () => {
   assert.equal(normalizar(null), "");
 });
 
-test("construirIndicePaleta: incluye las seis pestañas en orden", () => {
+test("construirIndicePaleta: incluye las siete pestañas en orden", () => {
   const indice = construirIndicePaleta([]);
   const pestanas = indice.filter((i) => i.tipo === "pestana").map((i) => i.valor);
-  assert.deepEqual(pestanas, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico"]);
+  assert.deepEqual(pestanas, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"]);
 });
 
 test("construirIndicePaleta: empresas y sucursales sin duplicados", () => {
