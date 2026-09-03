@@ -723,3 +723,68 @@ export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
   return [...issues.values()].sort((a, b) =>
     b.ocurrencias - a.ocurrencias || String(b.ultima).localeCompare(String(a.ultima)));
 }
+
+// Inconsistencias entre el campo "5 RESULTADO" (dropdown) y el checklist CRITERIOS. El panel
+// deriva las anomalias EXCLUSIVAMENTE del checklist (anomaliasDe), asi que un registro donde los
+// dos no coinciden es una anomalia invisible o una anomalia que contradice al auditor. En el
+// snapshot real de 2026-09-03: 53 del primer caso, 73 del segundo, 38 cerradas sin RESULTADO y
+// 17 instancias sin ningun asignado.
+//
+// Esto NO cambia el conteo de anomalias del panel: son dos preguntas distintas (que se detecto /
+// que esta mal cargado), mismo criterio que tareasBajaFrecuencia vs bajaFrecuenciaVencida.
+const CRITERIO_SIN_ANOMALIAS = "Sin anomalías";
+const DECLARA_CON = "CON ANOMALÍAS";
+const DECLARA_SIN = "SIN ANOMALÍAS";
+
+function criteriosTildadosDe(inst) {
+  return (inst.criterios || [])
+    .filter((c) => c.resuelto && c.criterio !== CRITERIO_SIN_ANOMALIAS)
+    .map((c) => c.criterio);
+}
+
+export function inconsistenciasDeCarga(instancias) {
+  const filas = [];
+  const armar = (i, problema, declarado, tildados) => ({
+    empresa: i.empresa, sucursal: i.sucursal, sector_lista: i.sector_lista ?? "",
+    cod: i.cod, nombre: i.nombre, periodo: i.periodo, frecuencia: i.frecuencia ?? "",
+    responsable: i.responsable ?? "", due_date: i.due_date ?? null,
+    problema, declarado, criteriosTildados: tildados,
+  });
+
+  for (const i of instancias) {
+    const tildados = criteriosTildadosDe(i);
+    const declarado = String(i.resultado ?? "").trim();
+
+    // Solo las EJECUTADO: una NO EJECUTADO (type "done") no tiene RESULTADO cargado por
+    // definicion, y una abierta todavia no tiene por que tenerlo. Incluirlas daria ~500 falsos
+    // positivos que ahogarian los 164 reales.
+    if (i.status_type === "closed") {
+      if (declarado === DECLARA_CON && tildados.length === 0) {
+        filas.push(armar(i, "declara_con_sin_criterio", declarado, tildados));
+      } else if (declarado === DECLARA_SIN && tildados.length > 0) {
+        filas.push(armar(i, "declara_sin_con_criterio", declarado, tildados));
+      } else if (declarado === "") {
+        filas.push(armar(i, "sin_resultado", "", tildados));
+      }
+    }
+
+    // Este si aplica a TODAS: una tarea abierta sin asignado es justo el caso accionable, y es el
+    // sintoma del fallo silencioso de asignacion (assignees: [] sin error) que documenta CLAUDE.md.
+    if (String(i.responsable ?? "").trim() === "") {
+      filas.push(armar(i, "sin_responsable", declarado, tildados));
+    }
+  }
+  return filas;
+}
+
+export function resumenInconsistencias(instancias) {
+  const filas = inconsistenciasDeCarga(instancias);
+  const cuenta = (p) => filas.reduce((n, f) => n + (f.problema === p ? 1 : 0), 0);
+  return {
+    declaraConSinCriterio: cuenta("declara_con_sin_criterio"),
+    declaraSinConCriterio: cuenta("declara_sin_con_criterio"),
+    sinResultado: cuenta("sin_resultado"),
+    sinResponsable: cuenta("sin_responsable"),
+    total: filas.length,
+  };
+}
