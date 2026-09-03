@@ -1,0 +1,127 @@
+// panel/js/calidad.js
+// Pestaña Calidad: los registros donde el campo "5 RESULTADO" y el checklist CRITERIOS no
+// coinciden, mas los que quedaron sin responsable. No son anomalias -- son registros mal
+// cargados, y cada uno hay que ir a corregirlo a ClickUp.
+//
+// Vive aparte de render.js (que ya concentra cinco renders) siguiendo el precedente de
+// ejecutivo.js. Igual que el resto, SOLO escribe container.innerHTML: nunca toca document, por
+// eso se puede testear con `const container = {}` sin jsdom.
+import { inconsistenciasDeCarga, resumenInconsistencias } from "./metrics.js";
+import { escapeHtml } from "./charts.js";
+
+const PROBLEMAS = [
+  {
+    clave: "declara_con_sin_criterio",
+    etiqueta: "Declara CON ANOMALÍAS sin criterio tildado",
+    detalle: "La anomalía no se ve en ninguna parte del panel",
+    campoResumen: "declaraConSinCriterio",
+    clase: "bajo",
+  },
+  {
+    clave: "declara_sin_con_criterio",
+    etiqueta: "Declara SIN ANOMALÍAS con criterio tildado",
+    detalle: "Aparece como anomalía contradiciendo al auditor",
+    campoResumen: "declaraSinConCriterio",
+    clase: "medio",
+  },
+  {
+    clave: "sin_resultado",
+    etiqueta: "Cerrada sin cargar 5 RESULTADO",
+    detalle: "Solo cuenta las EJECUTADO",
+    campoResumen: "sinResultado",
+    clase: "medio",
+  },
+  {
+    clave: "sin_responsable",
+    etiqueta: "Sin responsable asignado",
+    detalle: "Síntoma del fallo silencioso de asignación",
+    campoResumen: "sinResponsable",
+    clase: "destaque",
+  },
+];
+
+const ETIQUETA_PROBLEMA = Object.fromEntries(PROBLEMAS.map((p) => [p.clave, p.etiqueta]));
+
+function tileHTML(p, valor, activo) {
+  return `<div class="card tile tile-${p.clase} tile-clickeable${activo ? " tile-activo" : ""}"
+    role="button" tabindex="0" data-calidad-problema="${p.clave}"
+    aria-pressed="${activo}">
+    <span class="tile-valor">${valor}</span>
+    <span class="tile-etiqueta">${escapeHtml(p.etiqueta)}</span>
+    <span class="tile-detalle">${escapeHtml(p.detalle)}</span>
+  </div>`;
+}
+
+function encabezadoOrdenable(campo, texto, orden) {
+  const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
+  return `<th data-orden="${campo}" role="button" tabindex="0" scope="col">${texto}${indicador}</th>`;
+}
+
+function filaHTML(f) {
+  return `<tr>
+    <td>${escapeHtml(f.empresa)}</td>
+    <td>${escapeHtml(f.sucursal)}</td>
+    <td>${escapeHtml(f.sector_lista)}</td>
+    <td>Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
+    <td>${escapeHtml(f.periodo)}</td>
+    <td>${escapeHtml(ETIQUETA_PROBLEMA[f.problema] ?? f.problema)}</td>
+    <td>${escapeHtml(f.declarado || "—")}</td>
+    <td>${f.criteriosTildados.length === 0 ? "—" : escapeHtml(f.criteriosTildados.join(", "))}</td>
+    <td>${escapeHtml(f.responsable || "—")}</td>
+  </tr>`;
+}
+
+export function renderCalidad(container, instances, { orden, busqueda, filtroProblema }) {
+  const resumen = resumenInconsistencias(instances);
+  let filas = inconsistenciasDeCarga(instances);
+
+  if (filtroProblema) filas = filas.filter((f) => f.problema === filtroProblema);
+
+  if (busqueda) {
+    const q = busqueda.toLowerCase();
+    filas = filas.filter((f) =>
+      String(f.cod).includes(q) ||
+      f.nombre.toLowerCase().includes(q) ||
+      f.sucursal.toLowerCase().includes(q) ||
+      f.empresa.toLowerCase().includes(q));
+  }
+
+  if (orden) {
+    const { campo, dir } = orden;
+    filas = [...filas].sort((a, b) => {
+      const va = a[campo] ?? "", vb = b[campo] ?? "";
+      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
+      return dir === "asc" ? cmp : -cmp;
+    });
+  }
+
+  const tiles = PROBLEMAS
+    .map((p) => tileHTML(p, resumen[p.campoResumen], filtroProblema === p.clave))
+    .join("");
+
+  container.innerHTML = `
+    <p class="ejec-nota">Registros donde el campo <strong>5 RESULTADO</strong> y el checklist
+      CRITERIOS no coinciden, o que quedaron sin responsable. No afectan el % de cumplimiento ni
+      el conteo de anomalías: son cargas que hay que corregir en ClickUp.
+      Cubre todo el año, no solo el período en pantalla.</p>
+    <div class="tiles">${tiles}</div>
+    ${resumen.total === 0
+      ? `<p class="estado-vacio">No se detectaron problemas de carga en esta selección.</p>`
+      : `
+        <h2>Detalle</h2>
+        ${filtroProblema ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(ETIQUETA_PROBLEMA[filtroProblema] ?? filtroProblema)} <button data-limpiar-filtro aria-label="Quitar filtro">✕</button></div>` : ""}
+        <input type="search" id="calidad-buscador" placeholder="Buscar por código, nombre, sucursal o empresa" value="${escapeHtml(busqueda ?? "")}" />
+        ${filas.length === 0 ? `<p class="estado-vacio">No hay registros para esta selección.</p>` : `
+          <div class="tabla-scroll"><table><thead><tr>
+            ${encabezadoOrdenable("empresa", "Empresa", orden)}
+            ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+            ${encabezadoOrdenable("sector_lista", "Sector", orden)}
+            ${encabezadoOrdenable("cod", "Tarea", orden)}
+            ${encabezadoOrdenable("periodo", "Período", orden)}
+            ${encabezadoOrdenable("problema", "Problema", orden)}
+            ${encabezadoOrdenable("declarado", "Declarado", orden)}
+            <th scope="col">Criterios tildados</th>
+            ${encabezadoOrdenable("responsable", "Responsable", orden)}
+          </tr></thead><tbody>${filas.map(filaHTML).join("")}</tbody></table></div>`}`}
+  `;
+}
