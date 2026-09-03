@@ -663,3 +663,63 @@ export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new
     })
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 }
+
+// Modelo "issue" de anomalias (patron Sentry: no se listan eventos, se listan problemas con
+// primera vez / ultima vez / ocurrencias). Un issue es la clave (empresa, sucursal, cod,
+// criterio): en el snapshot real las 463 filas de anomalia son 319 problemas distintos, y 79 de
+// ellos se repiten -- eso es lo que una tabla plana no deja ver.
+//
+// NO modifica anomaliasDe: sigue siendo la fuente de las filas y del conteo publicado.
+export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
+  // Todas las instancias por tarea+sucursal, ordenadas: la tira necesita las ejecuciones
+  // LIMPIAS tambien, porque sin ellas no se distingue "fallo 3 de 3" de "fallo 3 de 40".
+  const porTarea = new Map();
+  for (const i of instancias) {
+    const clave = `${i.empresa}|${i.sucursal}|${i.cod}`;
+    if (!porTarea.has(clave)) porTarea.set(clave, []);
+    porTarea.get(clave).push(i);
+  }
+  for (const lista of porTarea.values()) {
+    lista.sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+  }
+
+  const issues = new Map();
+  for (const a of anomaliasDe(instancias)) {
+    const clave = `${a.empresa}|${a.sucursal}|${a.cod}|${a.criterio}`;
+    if (!issues.has(clave)) {
+      issues.set(clave, {
+        empresa: a.empresa, sucursal: a.sucursal, sector_lista: a.sector_lista ?? "",
+        cod: a.cod, nombre: a.nombre, area: a.area ?? "", frecuencia: a.frecuencia ?? "",
+        criterio: a.criterio, responsable: a.responsable ?? "",
+        ocurrencias: 0, primera: null, ultima: null,
+        ultimaEvidencia: null, ultimoComentario: "", tira: [], racha: 0,
+      });
+    }
+    const iss = issues.get(clave);
+    iss.ocurrencias++;
+    if (iss.primera === null || String(a.start_date) < String(iss.primera)) iss.primera = a.start_date;
+    if (iss.ultima === null || String(a.start_date) > String(iss.ultima)) {
+      iss.ultima = a.start_date;
+      iss.ultimaEvidencia = a.evidencia ?? null;
+      iss.ultimoComentario = a.comentario ?? "";
+      iss.responsable = a.responsable ?? "";
+    }
+  }
+
+  for (const iss of issues.values()) {
+    const todas = porTarea.get(`${iss.empresa}|${iss.sucursal}|${iss.cod}`) ?? [];
+    const completa = todas.map((i) => ({
+      periodo: i.periodo,
+      start_date: i.start_date,
+      tuvo: (i.criterios || []).some((c) => c.resuelto && c.criterio === iss.criterio),
+    }));
+    // La racha se calcula sobre la tira COMPLETA, antes de recortarla: es el numero, no el dibujo.
+    let racha = 0;
+    for (let n = completa.length - 1; n >= 0 && completa[n].tuvo; n--) racha++;
+    iss.racha = racha;
+    iss.tira = completa.slice(-topeTira);
+  }
+
+  return [...issues.values()].sort((a, b) =>
+    b.ocurrencias - a.ocurrencias || String(b.ultima).localeCompare(String(a.ultima)));
+}

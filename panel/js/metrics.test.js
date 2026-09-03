@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1179,4 +1179,132 @@ test("claveNatural: distingue dos periodos de la misma tarea y sucursal", () => 
   const q2 = instBaja({ periodo: "2do Trimestre 2026" });
   assert.notEqual(claveNatural(q1), claveNatural(q2));
   assert.equal(claveNatural(q1), claveNatural({ ...q1, due_date: "otra" }));
+});
+
+function instConCriterios(over) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC1", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo: "Semana 1 2026", responsable: "R1",
+    start_date: "2026-01-05T00:00:00Z", due_date: "2026-01-11T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-01-10T00:00:00Z",
+    resultado: "CON ANOMALÍAS", comentario: "", criterios: [],
+    ...over,
+  };
+}
+const conAnomalia = (criterio, over) => instConCriterios({
+  criterios: [{ criterio, resuelto: true, evidencia: 3 }], ...over,
+});
+const limpia = (criterio, over) => instConCriterios({
+  criterios: [{ criterio, resuelto: false, evidencia: null }],
+  resultado: "SIN ANOMALÍAS", ...over,
+});
+
+test("agruparAnomalias: agrupa por empresa+sucursal+cod+criterio y cuenta ocurrencias", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Sobrante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].criterio, "Faltante");
+  assert.equal(issues[0].ocurrencias, 2);
+  assert.equal(issues[1].ocurrencias, 1);
+});
+
+test("agruparAnomalias: la misma tarea en otra sucursal es otro issue", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { sucursal: "S1" }),
+    conAnomalia("Faltante", { sucursal: "S2" }),
+  ]);
+  assert.equal(issues.length, 2);
+});
+
+test("agruparAnomalias: 'Sin anomalías' nunca genera un issue", () => {
+  assert.deepEqual(agruparAnomalias([conAnomalia("Sin anomalías")]), []);
+});
+
+test("agruparAnomalias: primera y ultima son el start_date min y max", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.equal(iss.primera, "2026-01-05T00:00:00Z");
+  assert.equal(iss.ultima, "2026-01-12T00:00:00Z");
+});
+
+test("agruparAnomalias: evidencia, comentario y responsable son los de la ocurrencia mas reciente", () => {
+  const [iss] = agruparAnomalias([
+    instConCriterios({ start_date: "2026-01-05T00:00:00Z", comentario: "viejo", responsable: "Ana",
+      criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 1 }] }),
+    instConCriterios({ start_date: "2026-01-12T00:00:00Z", comentario: "nuevo", responsable: "Luis",
+      criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 9 }] }),
+  ]);
+  assert.equal(iss.ultimaEvidencia, 9);
+  assert.equal(iss.ultimoComentario, "nuevo");
+  assert.equal(iss.responsable, "Luis");
+});
+
+test("agruparAnomalias: la tira incluye las ejecuciones limpias, para distinguir 2 de 2 de 2 de 40", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+  ]);
+  assert.deepEqual(iss.tira.map((c) => c.tuvo), [true, false, true]);
+  assert.deepEqual(iss.tira.map((c) => c.periodo), ["S1", "S2", "S3"]);
+  assert.equal(iss.ocurrencias, 2);
+});
+
+test("agruparAnomalias: la tira se ordena por start_date, no por orden de llegada", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.deepEqual(iss.tira.map((c) => c.periodo), ["S1", "S3"]);
+});
+
+test("agruparAnomalias: racha son las ocurrencias consecutivas al final de la tira", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S4", start_date: "2026-01-26T00:00:00Z" }),
+  ]);
+  assert.equal(iss.racha, 2);
+});
+
+test("agruparAnomalias: racha 0 si la ultima ejecucion salio limpia", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+  ]);
+  assert.equal(iss.racha, 0);
+});
+
+test("agruparAnomalias: la tira se recorta al tope pero ocurrencias y racha son del total", () => {
+  const instancias = [];
+  for (let n = 1; n <= 30; n++) {
+    instancias.push(conAnomalia("Faltante", {
+      periodo: `D${n}`,
+      start_date: `2026-01-${String(n).padStart(2, "0")}T00:00:00Z`,
+    }));
+  }
+  const [iss] = agruparAnomalias(instancias, { topeTira: 24 });
+  assert.equal(iss.tira.length, 24);
+  assert.equal(iss.tira[0].periodo, "D7");
+  assert.equal(iss.ocurrencias, 30);
+  assert.equal(iss.racha, 30);
+});
+
+test("agruparAnomalias: ordena por ocurrencias desc y desempata por ultima desc", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Pocas", { start_date: "2026-03-01T00:00:00Z", periodo: "M3" }),
+    conAnomalia("Muchas", { start_date: "2026-01-05T00:00:00Z", periodo: "M1" }),
+    conAnomalia("Muchas", { start_date: "2026-02-05T00:00:00Z", periodo: "M2" }),
+  ]);
+  assert.deepEqual(issues.map((i) => i.criterio), ["Muchas", "Pocas"]);
+});
+
+test("agruparAnomalias: sin instancias devuelve lista vacia", () => {
+  assert.deepEqual(agruparAnomalias([]), []);
 });
