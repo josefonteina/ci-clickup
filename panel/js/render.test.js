@@ -56,6 +56,58 @@ test("renderDesglose: no incluye la vieja seccion 'Evolución mensual' ni grafic
   assert.doesNotMatch(container.innerHTML, /barra-vertical/);
 });
 
+test("renderDesglose: cada fila de codigo trae su sparkline de tendencia", () => {
+  const container = {};
+  const inst = (mes, cerrada) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: `M${mes}`, responsable: "R1",
+    start_date: `2026-0${mes}-01T00:00:00Z`, due_date: `2026-0${mes}-28T00:00:00Z`,
+    status_type: cerrada ? "closed" : "open", status: cerrada ? "ejecutado" : "pendiente",
+    date_closed: cerrada ? `2026-0${mes}-20T00:00:00Z` : null, criterios: [], comentario: "",
+  });
+  renderDesglose(container, [inst(7, true), inst(8, false)], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "area", filtro: null, orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /class="sparkline"/);
+});
+
+test("renderDesglose: la tabla de codigos tiene 8 columnas", () => {
+  const container = {};
+  renderDesglose(container, [{
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  }], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+        agruparPor: "area", filtro: null, orden: null, busqueda: "" });
+  // /<th[\s>]/ y no /<th[^>]*>/: el segundo tambien matchea <thead>, asi que contaba 8 con
+  // 7 columnas reales y paso en falso antes de que existiera la octava.
+  const encabezados = container.innerHTML.match(/<th[\s>]/g) || [];
+  assert.equal(encabezados.length, 8);
+});
+
+test("renderDesglose: los colspan de las filas expandidas suman 8 columnas", () => {
+  const container = {};
+  const base = {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  };
+  renderDesglose(container, [base], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "area", filtro: null, orden: null, busqueda: "",
+    desgloseExpandido: new Set([7]), periodosExpandido: new Set(["7::S1::SEC"]),
+  });
+  assert.match(container.innerHTML, /colspan="4"/);
+  assert.match(container.innerHTML, /colspan="7"/);
+  assert.doesNotMatch(container.innerHTML, /colspan="3"/);
+  assert.doesNotMatch(container.innerHTML, /colspan="6"/);
+});
+
 test("renderResumen: una tarea con sucursales en estados distintos aparece en ambas columnas del kanban", () => {
   const instances = [
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
