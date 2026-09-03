@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { crearEstadoInicial, serializarEstado, deserializarEstado, VENTANAS, TABS } from "./state.js";
+import { crearEstadoInicial, serializarEstado, deserializarEstado, VENTANAS, TABS, AGRUPACIONES } from "./state.js";
 
 const NOW = new Date("2026-08-20T00:00:00Z");
 
@@ -11,6 +11,14 @@ test("crearEstadoInicial: la fecha ancla es hoy y la ventana por defecto es mes"
   assert.equal(s.ventana, "mes");
   assert.equal(s.tab, "ejecutivo");
   assert.equal(s.empresa, "todas");
+});
+
+test("AGRUPACIONES incluye tipo, la dimension que estaba en el snapshot sin usar", () => {
+  assert.deepEqual(AGRUPACIONES, ["area", "frecuencia", "sucursal", "responsable", "tipo"]);
+});
+
+test("deserializarEstado: g=tipo es una agrupacion valida", () => {
+  assert.equal(deserializarEstado("g=tipo").agruparPor, "tipo");
 });
 
 test("serializarEstado: omite los campos que estan en su valor por defecto", () => {

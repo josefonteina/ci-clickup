@@ -13,7 +13,7 @@
 export const VENTANAS = ["dia", "semana", "quincena", "mes", "trimestre", "anio"];
 export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"];
 export const PROBLEMAS_CALIDAD = ["declara_con_sin_criterio", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"];
-export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable"];
+export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable", "tipo"];
 export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 // El ranking de la pestaña Ejecutivo tiene dos niveles, no cuatro: responde "a quien llamo hoy",
 // y para eso empresa -> sucursal alcanza. Los niveles sector/tarea viven en Evolucion.

@@ -317,6 +317,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
       <button type="button" class="toggle-btn${agruparPor === "frecuencia" ? " toggle-activo" : ""}" data-agrupar-por="frecuencia">Frecuencia</button>
       <button type="button" class="toggle-btn${agruparPor === "sucursal" ? " toggle-activo" : ""}" data-agrupar-por="sucursal">Sucursal</button>
       <button type="button" class="toggle-btn${agruparPor === "responsable" ? " toggle-activo" : ""}" data-agrupar-por="responsable">Responsable</button>
+      <button type="button" class="toggle-btn${agruparPor === "tipo" ? " toggle-activo" : ""}" data-agrupar-por="tipo">Tipo de Tarea</button>
     </div>
     ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>` : ""}
     <div class="grafico-barras">

@@ -108,6 +108,24 @@ test("renderDesglose: los colspan de las filas expandidas suman 8 columnas", () 
   assert.doesNotMatch(container.innerHTML, /colspan="6"/);
 });
 
+test("renderDesglose: agrupa por tipo de tarea", () => {
+  const container = {};
+  const inst = (tipo, cod) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod, nombre: "T", tipo,
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  });
+  renderDesglose(container, [inst("CAMPO", 1), inst("ANÁLISIS", 2)], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "tipo", filtro: null, orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /CAMPO/);
+  assert.match(container.innerHTML, /ANÁLISIS/);
+  assert.match(container.innerHTML, /data-agrupar-por="tipo"[^>]*class="[^"]*toggle-activo|toggle-activo[^"]*"[^>]*data-agrupar-por="tipo"/);
+});
+
 test("renderResumen: una tarea con sucursales en estados distintos aparece en ambas columnas del kanban", () => {
   const instances = [
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),

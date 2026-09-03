@@ -63,7 +63,7 @@ PESTANAS_PANEL = (
 # test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
 _TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad")
-_AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable")
+_AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable", "tipo")
 _MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_NOMBRE = 80
@@ -346,15 +346,20 @@ TOOLS = [
                 "name": "get_desglose",
                 "description": (
                     "Desglosa el % de cumplimiento agrupado por area, frecuencia, codigo de "
-                    "tarea, sucursal o responsable. Cuando campo='sucursal', cada fila tambien "
-                    "trae el conteo por estado (en_plazo, vencida_abierta, cumplida_a_tiempo, "
-                    "cumplida_tarde, total) igual que get_cumplimiento -- usa esos conteos, no "
-                    "'porcentaje', para preguntas de 'como va hoy/esta semana' por sucursal."
+                    "tarea, sucursal, responsable o tipo de tarea. Cuando campo='sucursal', cada "
+                    "fila tambien trae el conteo por estado (en_plazo, vencida_abierta, "
+                    "cumplida_a_tiempo, cumplida_tarde, total) igual que get_cumplimiento -- usa "
+                    "esos conteos, no 'porcentaje', para preguntas de 'como va hoy/esta semana' "
+                    "por sucursal."
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["area", "frecuencia", "cod", "sucursal", "responsable"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["area", "frecuencia", "cod", "sucursal", "responsable", "tipo"],
+                            "description": "'tipo' agrupa por tipo de tarea: CAMPO, ANALISIS u OPERATIVA.",
+                        },
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {"type": "string"},
                         "responsable": _RESPONSABLE_PROP,
@@ -520,8 +525,8 @@ TOOLS = [
                 "name": "listar_valores",
                 "description": (
                     "Devuelve la lista de valores reales para un campo (empresa, "
-                    "sucursal, area, frecuencia, codigo de tarea o responsable). Usar SIEMPRE "
-                    "antes de filtrar por un nombre si no estas seguro de que "
+                    "sucursal, area, frecuencia, codigo de tarea, responsable o tipo de tarea). "
+                    "Usar SIEMPRE antes de filtrar por un nombre si no estas seguro de que "
                     "exista exactamente como lo escribio el usuario -- incluidas "
                     "las frecuencias (ej. confirmar si existe 'S/necesidad' antes "
                     "de listarlas de memoria)."
@@ -529,7 +534,11 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable", "tipo"],
+                            "description": "'tipo' es el tipo de tarea: CAMPO, ANALISIS u OPERATIVA.",
+                        },
                         "empresa": {
                             "type": "string",
                             "description": "Opcional, solo tiene efecto si campo='sucursal' -- acota la lista a las sucursales de esa empresa en vez de mezclar las de todas.",

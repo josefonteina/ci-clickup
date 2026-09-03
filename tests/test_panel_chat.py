@@ -209,6 +209,20 @@ def test_todas_las_tools_con_ventana_usan_el_mismo_enum():
             assert set(ventana["enum"]) == set(chat._VENTANA_PROP["enum"]), tool["name"]
 
 
+def _enum_de_campo(nombre_tool):
+    # chat.TOOLS es [{"functionDeclarations": [tool, ...]}], no una lista plana de tools
+    # (mismo patron ya usado por test_todas_las_tools_con_ventana_usan_el_mismo_enum arriba).
+    tool = next(
+        t for grupo in chat.TOOLS for t in grupo["functionDeclarations"] if t["name"] == nombre_tool
+    )
+    return set(tool["parameters"]["properties"]["campo"]["enum"])
+
+
+def test_get_desglose_y_listar_valores_aceptan_tipo():
+    assert "tipo" in _enum_de_campo("get_desglose")
+    assert "tipo" in _enum_de_campo("listar_valores")
+
+
 # --- Segunda vuelta del 2026-08-21: la vista tambien tiene que describir tab/filtros y decir
 # --- que llega actualizada en cada pregunta (el modelo afirmaba que solo la recibia al inicio).
 
