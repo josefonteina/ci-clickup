@@ -230,7 +230,7 @@ test("renderEjecutivo: toda fila del ranking emite el slot del delta, tambien si
 // --- Arrastradas de baja frecuencia ----------------------------------------------------------
 // Segundo bloque de "Requiere atencion". Las cuatro frecuencias largas no mueren al cerrar el mes,
 // pero la ventana "mes" las ubica por start_date: una Semestral H1 (start 01/01, vence 30/06) vive
-// en el balde de enero todo el semestre y no aparece ni en junio ni en julio. Ver CLAUDE.md.
+// en el balde de enero todo el semestre y no aparece ni en junio ni en julio. Ver panel/CLAUDE.md.
 const semestralVencida = (over) => instanciaBase({
   cod: 77, nombre: "Inventario semestral", frecuencia: "Semestral", periodo: "H1 2026",
   start_date: "2026-01-01T00:00:00Z", due_date: "2026-06-30T00:00:00Z", ...over,

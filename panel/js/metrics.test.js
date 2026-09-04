@@ -1114,7 +1114,7 @@ test("anclaAlCambiarVentana: subir de granularidad dentro del periodo en curso t
 // Trimestral/Cuatrimestral/Semestral/Anual vencidas sin cerrar. No mueren al cerrar el mes (a
 // diferencia de las cuatro frecuencias cortas) y la ventana `mes` del panel las ubica por
 // start_date, asi que una Semestral H1 vive en el balde de enero todo el semestre y no aparece
-// en ningun mes donde alguien la busque. Ver CLAUDE.md, pestania Ejecutivo.
+// en ningun mes donde alguien la busque. Ver panel/CLAUDE.md, pestania Ejecutivo.
 function instBaja(over) {
   return {
     empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 77, nombre: "Inventario semestral",
