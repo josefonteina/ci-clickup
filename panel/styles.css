@@ -819,7 +819,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .ejec-hero-tendencia-pie { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .ejec-hero .donut { width: 150px; height: 150px; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+/* auto-fit y no un numero fijo de columnas: Ejecutivo y Calidad tienen 5 tiles cada uno desde
+   2026-09-04 y con `repeat(4, 1fr)` el quinto caia solo a una segunda fila. Con auto-fit, las
+   pistas vacias colapsan y los tiles que haya se estiran para ocupar la fila -- una pestaña
+   con un tile mas o menos no vuelve a partirse sin que nadie toque el CSS. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
 .tile { display: flex; flex-direction: column; gap: 2px; }
 .tile-valor { font-size: var(--txt-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tile-etiqueta { font-size: var(--txt-sm); font-weight: 600; }
@@ -858,7 +862,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .fila-atencion { cursor: pointer; }
 .fila-atencion:hover { background: var(--color-bg); }
 
-@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) {
   .tiles { grid-template-columns: 1fr; }
   .ejec-hero { flex-direction: column; align-items: stretch; }

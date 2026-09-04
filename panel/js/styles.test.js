@@ -87,6 +87,14 @@ test("lo nuevo se imprime en blanco y negro", () => {
   }
 });
 
+test(".tiles no fija el numero de columnas: se adapta a cuantos tiles haya", () => {
+  // Con `repeat(4, 1fr)` el quinto tile de Ejecutivo y Calidad caia solo a una segunda fila.
+  // Un numero fijo vuelve a partir la fila en cuanto una pestaña gane o pierda un tile.
+  const reglas = bloque(".tiles");
+  assert.match(reglas, /grid-template-columns:\s*repeat\(auto-fit,/);
+  assert.doesNotMatch(reglas, /repeat\(\d+,/);
+});
+
 test("el núcleo del chat tiene animación y respeta movimiento reducido", () => {
   assert.match(CSS, /\.chat-nucleo\s*\{/);
   assert.match(CSS, /\.chat-nucleo-orbita\s*\{/);
