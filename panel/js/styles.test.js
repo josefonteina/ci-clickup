@@ -95,13 +95,16 @@ test(".tiles no fija el numero de columnas: se adapta a cuantos tiles haya", () 
   assert.doesNotMatch(reglas, /repeat\(\d+,/);
 });
 
-test("el núcleo del chat tiene animación y respeta movimiento reducido", () => {
+// El boton flotante del chat, una sola vez: lo miran varios tests.
+const BOTON = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
+
+test("el globo del chat tiene animación y respeta movimiento reducido", () => {
   assert.match(CSS, /\.chat-nucleo\s*\{/);
-  assert.match(CSS, /\.chat-nucleo-orbita\s*\{/);
+  assert.match(CSS, /\.chat-nucleo-set\s*\{/);
   assert.match(CSS, /@keyframes chat-nucleo-pulso/);
   assert.match(CSS, /@keyframes chat-nucleo-giro/);
   assert.match(CSS, /@keyframes chat-nucleo-onda/);
-  assert.match(CSS, /@keyframes chat-nucleo-plasma/);
+  assert.match(CSS, /@keyframes chat-nucleo-chispa/);
   assert.match(
     CSS,
     /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.chat-nucleo[^{]*\{[^}]*animation:\s*none/s,
@@ -116,17 +119,21 @@ test("todas las capas animadas del núcleo se frenan con movimiento reducido", (
   // Cualquier clase del nucleo con `animation:` propia tiene que estar en la lista de arriba.
   const animadas = [...CSS.matchAll(/^(\.chat-nucleo-[a-z-]+)\s*\{([^}]*)\}/gm)]
     .filter(([, , cuerpo]) => /animation:/.test(cuerpo)).map(([, sel]) => sel);
-  assert.ok(animadas.length >= 6, `esperaba varias capas animadas, encontre ${animadas.length}`);
+  assert.ok(animadas.length >= 5, `esperaba varias capas animadas, encontre ${animadas.length}`);
   for (const sel of animadas) assert.ok(frenadas.has(sel), `${sel} sigue animándose con reduced-motion`);
 });
 
-test("el plasma va recortado contra la esfera y desenfocado", () => {
-  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
-  // Sin el clip, las dos elipses se salen de la bola y el icono vuelve a ser un atomo.
-  assert.match(boton, /<clipPath id="chat-nucleo-recorte"/);
-  assert.match(boton, /clip-path="url\(#chat-nucleo-recorte\)"[\s\S]*chat-nucleo-plasma/);
-  // El blur va en la elipse (adentro del grupo recortado) y no en el grupo, o derrite el borde.
-  assert.match(bloque(".chat-nucleo-plasma"), /filter:\s*blur/);
+test("los filamentos van recortados contra la esfera y las ondas NO", () => {
+  // El clip es lo que hace que los filamentos mueran exactamente en la cascara, como en un globo
+  // de plasma real. Sin el, se escapan de la bola y el icono deja de ser un globo.
+  assert.match(BOTON, /<clipPath id="chat-nucleo-recorte"/);
+  const desde = BOTON.indexOf('clip-path="url(#chat-nucleo-recorte)"');
+  assert.notEqual(desde, -1);
+  const recortado = BOTON.slice(desde, BOTON.indexOf("</g>", BOTON.lastIndexOf("chat-nucleo-filamento")));
+  assert.match(recortado, /chat-nucleo-filamento/);
+  // Las ondas son las de AFUERA: si entraran al recorte desaparecerian, justo lo contrario.
+  assert.doesNotMatch(recortado, /chat-nucleo-onda/);
+  assert.ok(BOTON.indexOf("chat-nucleo-onda") < desde, "las ondas tienen que ir antes del recorte");
 });
 
 test("las ondas no se sincronizan entre sí: cada una con su duración", () => {
@@ -136,37 +143,87 @@ test("las ondas no se sincronizan entre sí: cada una con su duración", () => {
   assert.equal(duraciones.size, 3);
 });
 
-test("el núcleo usa la paleta por tema, no colores fijos: se ve también en modo claro", () => {
-  // El cian del tema oscuro sobre el fondo claro casi no se ve -- el bug que motivó los tokens.
+test("el globo usa la paleta por tema, no colores fijos: se ve también en modo claro", () => {
+  // Un magenta que se ve bien en el tema oscuro casi no se ve sobre el fondo claro -- el bug que
+  // motivó que el icono tenga tokens propios en vez de usar los de la marca.
   const chat = CSS.slice(CSS.indexOf(".chat-nucleo-stop-brillo"), CSS.indexOf(".chat-panel {"));
-  assert.doesNotMatch(chat, /#[0-9a-f]{3,8}/i, "el núcleo no debe tener colores hardcodeados");
-  for (const token of ["--chat-brillo", "--chat-cian", "--chat-violeta", "--chat-glow"]) {
+  assert.doesNotMatch(chat, /#[0-9a-f]{3,8}/i, "el globo no debe tener colores hardcodeados");
+  for (const token of ["--chat-brillo", "--chat-plasma", "--chat-violeta", "--chat-glow"]) {
     // Los 4 lugares donde vive toda la paleta: :root, el @media dark y los dos [data-theme].
     assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
   }
+  // "cian" quedó obsoleto cuando la paleta pasó a magenta: no debe volver con ese nombre.
+  assert.doesNotMatch(CSS, /--chat-cian/);
 });
 
-test("el botón de chat contiene el SVG de núcleo orbital accesible", () => {
-  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
-  assert.match(boton, /aria-label="Abrir chat del panel"/);
-  assert.match(boton, /<svg class="chat-nucleo"[^>]*aria-hidden="true"/);
+test("el botón de chat es un globo de plasma: filamentos adentro, ondas afuera", () => {
+  assert.match(BOTON, /aria-label="Abrir chat del panel"/);
+  assert.match(BOTON, /<svg class="chat-nucleo"[^>]*aria-hidden="true"/);
   // Radial, no lineal: un degradado lineal pinta un disco plano en vez de una esfera.
-  assert.match(boton, /<radialGradient id="chat-nucleo-degradado"/);
-  assert.match(boton, /class="chat-nucleo-centro"/);
-  assert.equal((boton.match(/class="chat-nucleo-orbita(?:\s|")/g) ?? []).length, 2);
-  assert.equal((boton.match(/chat-nucleo-particula/g) ?? []).length, 3);
-  assert.equal((boton.match(/class="chat-nucleo-onda(?:\s|")/g) ?? []).length, 3);
-  assert.equal((boton.match(/class="chat-nucleo-plasma(?:\s|")/g) ?? []).length, 2);
-  // Cada partícula va adentro de un grupo que rota, para que orbite en vez de titilar quieta.
-  assert.doesNotMatch(boton, /<\/g>\s*<circle class="chat-nucleo-particula"/);
+  assert.match(BOTON, /<radialGradient id="chat-nucleo-degradado"/);
+  assert.match(BOTON, /class="chat-nucleo-centro"/);
+  assert.match(BOTON, /class="chat-nucleo-cascara"/);
+  assert.equal((BOTON.match(/class="chat-nucleo-filamento"/g) ?? []).length, 8);
+  assert.equal((BOTON.match(/class="chat-nucleo-set(?:\s|")/g) ?? []).length, 3);
+  assert.equal((BOTON.match(/class="chat-nucleo-onda(?:\s|")/g) ?? []).length, 3);
+  // Historial de lo que ya se probó y se descartó mirando el render, para no reintroducirlo:
+  // órbitas con partículas (leía como átomo), reflejo especular (implica una luz externa, y el
+  // globo emite la propia), y la corona de rayos con fulguraciones (el pedido cambió a un globo
+  // contenido, con las ondas afuera).
+  assert.doesNotMatch(BOTON, /chat-nucleo-orbita|chat-nucleo-particula|chat-nucleo-reflejo/);
+  assert.doesNotMatch(BOTON, /chat-nucleo-rayo|chat-nucleo-fulguracion|chat-nucleo-lengua/);
+});
+
+test("el degradado abarca exactamente la esfera y su hotspot está centrado", () => {
+  // Bug real: con r="76%" el stop del offset=1 cae en r=9,12 para un círculo de radio 6, así que
+  // NUNCA se alcanza -- el borde se queda a dos tercios y el disco sale pastel en los dos temas.
+  // Y descentrado (estuvo en cx=36% cy=32%) se lee como una esfera con una lámpara apuntándole.
+  assert.match(BOTON, /<radialGradient id="chat-nucleo-degradado" cx="50%" cy="50%" r="50%">/);
+});
+
+test("los 8 filamentos parpadean cada uno a su ritmo", () => {
+  const decimos = [...CSS.matchAll(/\.chat-nucleo-set--\d > path:nth-child\(\d\)\s*\{[^}]*--d:\s*([\d.]+)s/g)]
+    .map(([, d]) => Math.round(Number(d) * 10));
+  assert.equal(decimos.length, 8, "esperaba una duración propia por filamento");
+  assert.equal(new Set(decimos).size, 8, "dos filamentos comparten duración: parpadean juntos");
+  // Distintas no alcanza: 1,3s y 2,6s vuelven a coincidir cada 2,6s y el globo parpadea en bloque.
+  // Por eso las 11 son primas en décimas de segundo -- no-múltiplos por construcción.
+  const orden = [...decimos].sort((a, b) => a - b);
+  for (let i = 0; i < orden.length; i++) {
+    for (let j = i + 1; j < orden.length; j++) {
+      assert.notEqual(orden[j] % orden[i], 0, `${orden[j] / 10}s es múltiplo de ${orden[i] / 10}s`);
+    }
+  }
+});
+
+test("el ángulo del filamento va horneado en el path, no en un transform", () => {
+  // La única transform en juego adentro de la esfera es el giro del set. Si el filamento tuviera
+  // su propio `transform`, el de CSS del set y el del atributo se pisarían entre sí.
+  const paths = [...BOTON.matchAll(/<path class="chat-nucleo-filamento"[^>]*>/g)].map(([m]) => m);
+  assert.equal(paths.length, 8);
+  for (const p of paths) assert.doesNotMatch(p, /transform=/);
+  assert.doesNotMatch(bloque(".chat-nucleo-filamento"), /transform/);
+  // Cada filamento arranca cerca del centro (de ahí nace el plasma) y cruza r=6 para que el clip
+  // lo corte en la cáscara: un tronco que no llegue al borde deja el globo con flecos cortos.
+  for (const p of paths) {
+    const [, x, y] = p.match(/d="M([\d.]+) ([\d.]+)/);
+    assert.ok(Math.hypot(x - 12, y - 12) < 1.2, `el filamento arranca en (${x},${y}), lejos del centro`);
+  }
+});
+
+test("los tres sets de filamentos giran a ritmos distintos", () => {
+  // Con la misma duración los 8 filamentos giran en bloque y se lee una rueda, no plasma.
+  const dur = [bloque(".chat-nucleo-set"), bloque(".chat-nucleo-set--2"), bloque(".chat-nucleo-set--3")]
+    .map((b) => (b.match(/animation(?:-duration)?:[^;]*?(\d+)s/) ?? [])[1]);
+  assert.equal(new Set(dur).size, 3, `los sets comparten duración: ${dur}`);
+  assert.match(bloque(".chat-nucleo-set--2"), /animation-direction:\s*reverse/);
 });
 
 test("el núcleo del chat ocupa el botón transparente completo", () => {
-  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
   const estilosBoton = bloque(".chat-burbuja");
   assert.match(estilosBoton, /width:\s*56px/);
   assert.match(estilosBoton, /height:\s*56px/);
   assert.match(estilosBoton, /background:\s*transparent/);
   assert.match(estilosBoton, /box-shadow:\s*none/);
-  assert.match(boton, /<svg class="chat-nucleo" width="56" height="56"/);
+  assert.match(BOTON, /<svg class="chat-nucleo" width="56" height="56"/);
 });

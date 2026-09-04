@@ -170,14 +170,96 @@ Vercel (proyecto con Root Directory = panel/)
     - **Se evalúa solo sobre `closed`,** igual que los otros tres problemas de `RESULTADO`: fuera de ahí hay 3 casos en todo el snapshot (2 `NO EJECUTADO`, 1 abierta), y una tarea abierta puede estar a mitad de carga.
     - **Tile en "medio" y no en "bajo":** la anomalía **sí** se ve en el panel, lo que falta es el número. El rojo queda para `declara_con_sin_criterio`, donde la anomalía no se ve en ninguna parte.
     - **`anomaliasDe` sigue sin tocarse** (mismo criterio que el resto de la pestaña): el conteo de anomalías del panel sigue siendo el del checklist tildado, y estos 82 ya estaban ahí adentro — lo que faltaba era decir que su evidencia no sirve.
-  - **Ícono del chat: bola de energía (2026-09-04).** El botón flotante es un SVG inline animado con CSS (`panel/index.html` + el bloque `.chat-nucleo-*` de `styles.css`), sin dependencias. Lo que conviene no deshacer creyendo que sobra:
-    - **La paleta del núcleo son 4 tokens propios (`--chat-brillo`/`--chat-cian`/`--chat-violeta`/`--chat-glow`) y NO los colores de la marca**, porque en modo claro tiene que ir **más saturada y oscura** que en oscuro: el cian `#40e6ff` que se ve bien sobre `#0b1220` prácticamente desaparece sobre `#f8fafc` (era el reclamo concreto del usuario). Como cualquier token de color del panel, viven en los **cuatro** lugares (`:root`, el `@media` dark y los dos `[data-theme]`) — hay un test que cuenta 4 apariciones de cada uno.
-    - **Los `stop-color` del `<radialGradient>` en el HTML son solo un fallback**: los pisa CSS vía `.chat-nucleo-stop-*`. Un custom property no se puede usar dentro de un atributo de presentación del markup, así que todo color del ícono se declara en el CSS y no en el SVG — un test falla si aparece un hex en ese bloque.
-    - **Radial y descentrado, no lineal:** un degradado lineal pinta un disco plano. Junto con el borde (`stroke` violeta al 50%) es lo que hace leer el círculo como una esfera sobre fondo claro.
-    - **El plasma va recortado (`clipPath`) contra la esfera y desenfocado (`filter: blur`) en la elipse, no en el grupo.** Sin el clip las dos elipses se salen de la bola y el ícono vuelve a ser un átomo; sin el blur se leen como figuras geométricas superpuestas; con el blur en el grupo, el desenfoque derrite también el borde de la esfera.
-    - **Las tres ondas tienen duraciones distintas (3,6 / 4,4 / 5,2 s) y delays escalonados, a propósito:** con la misma duración salen en fila ordenada y parece un radar. El pulso tiene cuatro pasos desparejos en vez de un `50%` por la misma razón — un pulso sinusoidal se lee como un latido mecánico.
-    - **Las partículas van adentro de los `<g>` que rotan** (orbitan de verdad) y usan `transform-box: fill-box`, al revés que las demás capas: con el `view-box` heredado, escalar una partícula la aleja del centro del SVG en vez de hacerla titilar en su lugar.
-    - **Verificado con Chrome headless, no a ojo:** `--headless=new --screenshot` sobre una página que inyecta `styles.css` real y varias copias del botón con `animation-delay` negativo, una por fase del ciclo, en los dos temas y sobre los dos fondos de cada uno. **Trampa del método:** pisar `animation-delay` con `!important` para todas las capas también borra el escalonado propio de las ondas 2 y 3, y el preview muestra un disco sincronizado que en la realidad no existe — hay que sumarle la fase (`calc(1.1s + var(--f))`), no reemplazarla.
+  - **Ícono del chat: globo de plasma (2026-09-04).** El botón flotante es un SVG inline animado
+    con CSS (`panel/index.html` + el bloque `.chat-nucleo-*` de `styles.css`), sin dependencias.
+    Filamentos de rayo **adentro** de la esfera, tres ondas fluctuando **afuera**. Se rehízo tres
+    veces el mismo día y el historial importa, porque cada versión se descartó mirando el render:
+    (1) bola de energía con órbitas elípticas y partículas → leía como **átomo**; (2) sol con corona
+    de 12 rayos y dos fulguraciones → el usuario pasó una referencia de globo de plasma; (3) esta,
+    con las ondas externas que el usuario pidió explícitamente conservar.
+    - **No volver a agregar órbitas, partículas, reflejo especular, corona de rayos ni
+      fulguraciones.** Hay un test que falla si reaparece cualquiera de esas clases. Un reflejo
+      especular además implica una luz **externa** iluminando una canica, y el globo emite la propia.
+    - **Las ondas de afuera no son decoración removible: son un pedido explícito.** Si alguna vez
+      parece que "sobran" porque el globo ya se entiende solo, no se sacan.
+    - **La paleta son 4 tokens propios (`--chat-brillo`/`--chat-plasma`/`--chat-violeta`/`--chat-glow`)
+      y NO los colores de la marca**, porque en modo claro tiene que ir **más saturada y oscura** que
+      en oscuro: un magenta que se ve bien sobre `#0b1220` casi desaparece sobre `#f8fafc`. Viven en
+      los **cuatro** lugares (`:root`, el `@media` dark y los dos `[data-theme]`) — hay un test que
+      cuenta 4 apariciones de cada uno. El token se llamaba `--chat-cian` mientras el ícono era un
+      sol; con esta paleta ese nombre sería mentira, y hay un test que falla si vuelve.
+    - **Ámbar/naranja se descartó a propósito, no por falta de ganas:** `--color-medio: #a16207` y
+      `--color-destaque: #b45309` ya son ámbar/naranja y significan "cumplimiento medio / atención".
+      Un botón flotante naranja permanente en un panel de auditoría lee como una alerta encendida
+      todo el día. Magenta/violeta no choca con nada semántico del panel (verde/ámbar/rojo son
+      cumplimiento, el acento es navy).
+    - **Los `stop-color` del `<radialGradient>` en el HTML son solo un fallback**: los pisa CSS vía
+      `.chat-nucleo-stop-*`. Un custom property no se puede usar dentro de un atributo de
+      presentación del markup, así que todo color del ícono se declara en el CSS y no en el SVG —
+      un test falla si aparece un hex en ese bloque.
+    - **`r="50%"` en el degradado, y ese número no es decorativo.** Nació con `r="76%"`: en
+      `objectBoundingBox` el radio es una fracción de la caja (12 unidades), así que eso son 9,12
+      unidades para un círculo de radio **6** y el stop violeta del `offset="1"` **nunca se
+      alcanzaba** — el borde de la bola se quedaba a dos tercios del camino y el disco salía pastel
+      en los dos temas. Con `r="50%"` el degradado abarca exactamente la esfera.
+    - **El cuerpo termina oscuro a propósito y el borde luminoso lo dibuja `.chat-nucleo-cascara`
+      encima.** Son dos cosas distintas y las dos hacen falta: el degradado **oscurece** (con el
+      magenta hasta el 38% el interior quedaba parejo y ni el corazón blanco ni los filamentos
+      resaltaban; está en el 24%), la cáscara **ilumina** y es lo que hace leer vidrio. Ojo con el
+      `blur` de la cáscara: probada en `.8px` el borde se disuelve y el globo se convierte en un
+      blob difuso — va en `.35px`, un aro nítido.
+    - **Los filamentos se recortan (`clipPath`) contra la esfera y cruzan `r=6` a propósito:** el
+      clip los mata exactamente en la cáscara, como en un globo real. Las ondas, al contrario, van
+      **fuera** del clip — si entraran, desaparecerían. Hay un test que verifica las dos cosas.
+    - **Los path de los filamentos se generan con semilla fija, no se editan a mano.** El script
+      está en el scratchpad de la sesión; los parámetros que importan y por qué: 8 filamentos (no
+      11), jitter angular ±9° (no ±15°) y una rama en poco más de la mitad (no 1-2 en todos) —
+      con la densidad original el interior leía como **vidrio rajado**, no como rayos irradiando.
+    - **El trazo del filamento es casi blanco y el color lo pone el bloom de abajo**
+      (`drop-shadow` en `--chat-plasma`): un rayo es blanco en el núcleo con halo de color
+      alrededor. Pintar el trazo de magenta lo aplana.
+    - **Colocar es atributo de presentación, animar es CSS — y no se pueden mezclar en el mismo
+      elemento**, porque un `transform` de CSS pisa el atributo `transform` del markup. Por eso el
+      ángulo de cada filamento va **horneado en el `d`** y no en un `transform` propio: así la única
+      transform en juego adentro de la esfera es el giro de su set. Hay un test que verifica que
+      ningún `<path>` tenga `transform`.
+    - **Nada se sincroniza con nada, a propósito.** Tres movimientos superpuestos hacen que el
+      plasma se retuerza: el giro lento de cada set (19 / 26 / 33 s, el segundo en reverse), el
+      parpadeo propio de cada filamento, y que los ritmos no coincidan. Las 8 duraciones de
+      parpadeo son **primas en décimas de segundo** (1,3 a 4,1 s) — distintas no alcanza, tienen
+      que ser **no-múltiplos** entre sí o cada tanto vuelven a coincidir y los 8 parpadean a la
+      vez; primas lo garantizan por construcción. Hay un test que las verifica de a pares, y otro
+      que verifica que los tres sets no compartan duración (con la misma, los 8 filamentos giran
+      en bloque y se lee una rueda). Las tres ondas siguen con 3,6 / 4,4 / 5,2 s y delays
+      escalonados por la misma razón.
+    - **`chat-nucleo-chispa` tiene diez pasos irregulares y saltos bruscos, no una curva:** la
+      electricidad salta, no respira. Y **no llega a 0** — un filamento que se apaga del todo
+      parpadea como un cartel roto.
+    - **No se anima el atributo `d`.** Chrome lo interpola, Firefox no. La sensación de que los
+      filamentos cambian de forma sale de los tres movimientos superpuestos de arriba.
+    - **Todo lo que parece redundante con los keyframes es el estado con `prefers-reduced-motion`:**
+      la opacidad base del filamento (`.55`) y de la onda (`.4`), y sobre todo la **escala base
+      escalonada de las tres ondas** (1 / 1,26 / 1,5). Sin esa escala las tres quedan en `r=6,3`
+      encimadas contra la cáscara y el usuario con movimiento reducido **no ve ninguna onda** —
+      justo la parte del ícono que se pidió. Mientras la animación corre, los keyframes las pisan.
+    - **Verificado con Chrome headless, no a ojo:** `--headless=new --screenshot` sobre una página
+      que inyecta `styles.css` real y 10 copias del botón con `animation-delay` negativo y
+      `animation-play-state: paused`, una por fase del ciclo (de décimas a 30 s, porque los sets
+      tardan 19-33 s en dar la vuelta), en los dos temas y sobre los dos fondos de cada uno, más
+      una pasada con `--force-prefers-reduced-motion` y otra a `--force-device-scale-factor=1`
+      para ver el ícono a sus 56 px reales. **Tres trampas del método:**
+      - pisar `animation-delay` con `!important` para todas las capas también borra el escalonado
+        propio de cada onda y de cada filamento, y el preview muestra un globo sincronizado que en
+        la realidad no existe — hay que **sumarle** la fase (`calc(var(--r, 0s) + var(--f))`), no
+        reemplazarla;
+      - el `data-theme` va en `<html>`, porque los tokens se declaran en `:root[data-theme="…"]` —
+        ponerlo en un `<div>` de la página no cambia nada y se termina mirando el tema del sistema
+        cuatro veces creyendo que son dos temas distintos;
+      - **no diagnosticar sobre celdas chicas reescaladas.** Las ondas del tema claro parecían
+        invisibles en una tira de celdas de 108 px, y se "arreglaron" dos veces antes de aislar las
+        capas y comprobar que **siempre habían estado visibles**: era el downsampling de la captura.
+        Ante la duda, aislar la capa (un render con `display: none` en la de al lado) antes de
+        tocar valores.
   - **Bug corregido (2026-09-04): la tabla "Problemas recurrentes" nació sin ningún encabezado ordenable.** Como el modo `agrupadas` es el default de la pestaña, el efecto para el usuario fue que Anomalías **dejó de poder ordenarse** (reportado por la columna de evidencia, pero aplicaba a las 11 columnas) — el modo `detalle` conservaba sus `encabezadoOrdenable` intactos, así que el orden seguía existiendo pero escondido detrás del toggle. Fix: 9 de las 11 columnas de la tabla agrupada usan ahora `encabezadoOrdenable` (quedan fuera "Últimas ejecuciones", que es un SVG, y "Comentario", igual que en `detalle`), y `renderAnomalias` ordena `issues` con el mismo helper que las demás tablas. El wiring de `app.js` no necesitó nada: el handler de `[data-orden]` ya mapeaba cualquier click dentro de `#tab-anomalias` a `state.anomaliasOrden`.
     - **Sin `orden` explícito manda el default de `agruparAnomalias`** (ocurrencias desc, desempate por la más reciente) — es el orden útil de esa tabla y no debe reemplazarse por un sort alfabético "por prolijidad".
     - **Los dos modos comparten `state.anomaliasOrden` y NO comparten todos los nombres de campo** (`evidencia` vs `ultimaEvidencia`; `periodo`/`sector_lista`/`nombre` solo existen en `detalle`). Es deliberado que el orden sobreviva al toggle para las columnas comunes (empresa, sucursal, cod, criterio, responsable); para las que no existen en el otro modo, el comparante colapsa a `""` en ambas filas → `cmp = 0` en todas y, como `Array.prototype.sort` es estable, queda el orden por defecto en vez de una tabla revuelta. No "arreglar" eso limpiando el orden al togglear: se perdería el caso común.

@@ -169,47 +169,58 @@
     <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" aria-expanded="false">
       <svg class="chat-nucleo" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
         <defs>
-          <!-- Radial y descentrado (no lineal): un degradado lineal pinta un disco plano; este
-               pone el punto caliente arriba a la izquierda y oscurece el borde, que es lo que
-               hace leer el circulo como una esfera. Los stop-color son solo el fallback: los
-               pisa la paleta por tema de styles.css (.chat-nucleo-stop-*). -->
-          <radialGradient id="chat-nucleo-degradado" cx="36%" cy="32%" r="76%">
-            <stop class="chat-nucleo-stop-brillo" offset="0" stop-color="#eafcff" />
-            <stop class="chat-nucleo-stop-1" offset=".36" stop-color="#40e6ff" />
-            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#a855f7" />
+          <!-- r="50%" y no mas: en objectBoundingBox el radio es una fraccion de la caja (12
+               unidades), asi que 50% son exactamente los 6 del circulo. Con r="76%" (como estuvo
+               un rato) el stop del offset="1" cae en r=9,12 y NUNCA se alcanza: el borde de la
+               bola se queda a dos tercios del degradado y el disco sale pastel, sin masa oscura.
+               El cuerpo termina oscuro a proposito -- el borde luminoso lo dibuja .chat-nucleo-
+               cascara encima, que es lo que hace leer vidrio. Los stop-color son solo el
+               fallback: los pisa la paleta por tema de styles.css (.chat-nucleo-stop-*). -->
+          <radialGradient id="chat-nucleo-degradado" cx="50%" cy="50%" r="50%">
+            <stop class="chat-nucleo-stop-brillo" offset="0" stop-color="#fdf4ff" />
+            <stop class="chat-nucleo-stop-brillo" offset=".06" stop-color="#fdf4ff" />
+            <stop class="chat-nucleo-stop-1" offset=".24" stop-color="#e879f9" />
+            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#6b21a8" />
           </radialGradient>
           <radialGradient id="chat-nucleo-aura">
-            <stop class="chat-nucleo-stop-1" offset=".4" stop-color="#40e6ff" stop-opacity=".42" />
-            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#a855f7" stop-opacity="0" />
+            <stop class="chat-nucleo-stop-1" offset=".4" stop-color="#e879f9" stop-opacity=".42" />
+            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#6b21a8" stop-opacity="0" />
           </radialGradient>
-          <!-- El plasma se recorta contra la esfera: si se sale, deja de ser energia adentro de
-               una bola y vuelve a ser un par de elipses girando. -->
+          <!-- Los filamentos se recortan contra la esfera: cruzan r=6 a proposito y el clip los
+               corta ahi, asi mueren exactamente en la cascara como en un globo de plasma real.
+               Sin el clip se escapan de la bola y el icono deja de ser un globo. -->
           <clipPath id="chat-nucleo-recorte"><circle cx="12" cy="12" r="6" /></clipPath>
         </defs>
-        <circle class="chat-nucleo-aura" cx="12" cy="12" r="10.5" fill="url(#chat-nucleo-aura)" />
-        <!-- Ondas: tres anillos que salen del borde de la bola con duraciones DISTINTAS, para que
-             nunca se sincronicen entre si -- una fluctuacion, no un latido de reloj. -->
+        <circle class="chat-nucleo-aura" cx="12" cy="12" r="8.2" fill="url(#chat-nucleo-aura)" />
+        <!-- AFUERA de la esfera: tres ondas que salen del borde con duraciones DISTINTAS, para
+             que nunca se sincronicen entre si -- una fluctuacion, no un latido de reloj. -->
         <circle class="chat-nucleo-onda" cx="12" cy="12" r="6.3" />
         <circle class="chat-nucleo-onda chat-nucleo-onda--2" cx="12" cy="12" r="6.3" />
         <circle class="chat-nucleo-onda chat-nucleo-onda--3" cx="12" cy="12" r="6.3" />
         <circle class="chat-nucleo-bola" cx="12" cy="12" r="6" fill="url(#chat-nucleo-degradado)" />
+        <!-- ADENTRO: los filamentos. Su angulo esta horneado en el path (no hay transform propio),
+             asi que la unica transform en juego es el giro del set y no se pisan entre si. Los 8
+             tienen la ramificacion generada con semilla fija, ver el script del scratchpad. -->
         <g clip-path="url(#chat-nucleo-recorte)">
-          <ellipse class="chat-nucleo-plasma" cx="12" cy="12" rx="6.8" ry="3.2" />
-          <ellipse class="chat-nucleo-plasma chat-nucleo-plasma--inversa" cx="12" cy="12" rx="3" ry="6.8" />
+          <g class="chat-nucleo-set chat-nucleo-set--1">
+            <path class="chat-nucleo-filamento" d="M11.85 11.27L11.88 10.04L11.59 8.24L11.43 6.87L10.62 5.39M11.59 8.24L13.39 6.91L13.45 5.45" />
+            <path class="chat-nucleo-filamento" d="M12.52 12.48L13.84 13.26L14.71 14.38L15.57 15.79L16.56 16.64" />
+            <path class="chat-nucleo-filamento" d="M12.45 11.93L13.99 11.53L15.50 11.14L17.04 10.49L18.35 9.95M15.50 11.14L15.29 7.92L15.98 6.86" />
+          </g>
+          <g class="chat-nucleo-set chat-nucleo-set--2">
+            <path class="chat-nucleo-filamento" d="M11.91 12.60L11.42 14.06L10.94 15.30L11.02 16.88L9.74 18.19" />
+            <path class="chat-nucleo-filamento" d="M11.40 12.06L9.95 11.93L8.30 11.59L7.06 11.72L5.50 10.63" />
+            <path class="chat-nucleo-filamento" d="M11.64 12.44L10.60 13.65L9.36 14.30L8.09 15.28L6.31 15.59" />
+          </g>
+          <g class="chat-nucleo-set chat-nucleo-set--3">
+            <path class="chat-nucleo-filamento" d="M12.49 11.62L13.48 10.69L14.50 9.60L15.68 8.73L16.85 7.68M14.50 9.60L13.52 7.37L13.71 5.63" />
+            <path class="chat-nucleo-filamento" d="M11.51 11.52L10.47 10.61L9.49 9.47L8.37 8.61L6.47 8.19" />
+          </g>
         </g>
-        <circle class="chat-nucleo-centro" cx="12" cy="12" r="1.9" />
-        <ellipse class="chat-nucleo-reflejo" cx="9.7" cy="9.3" rx="2" ry="1.3" />
-        <!-- Las particulas van ADENTRO del grupo que rota: asi orbitan de verdad en vez de
-             titilar quietas en una esquina. -->
-        <g class="chat-nucleo-orbita">
-          <ellipse cx="12" cy="12" rx="9.4" ry="3.4" fill="none" stroke-width=".7" />
-          <circle class="chat-nucleo-particula" cx="21.4" cy="12" r=".9" />
-          <circle class="chat-nucleo-particula" cx="2.6" cy="12" r=".6" />
-        </g>
-        <g class="chat-nucleo-orbita chat-nucleo-orbita--inversa">
-          <ellipse cx="12" cy="12" rx="3.4" ry="9.4" fill="none" stroke-width=".7" />
-          <circle class="chat-nucleo-particula" cx="12" cy="2.6" r=".7" />
-        </g>
+        <!-- La cascara: el borde luminoso que cierra la bola y la hace leer como vidrio. -->
+        <circle class="chat-nucleo-cascara" cx="12" cy="12" r="6" fill="none" />
+        <!-- El corazon sobreexpuesto: de aca nacen todos los filamentos. -->
+        <circle class="chat-nucleo-centro" cx="12" cy="12" r="2.4" />
       </svg>
     </button>
     <div id="chat-panel" class="chat-panel" hidden>
