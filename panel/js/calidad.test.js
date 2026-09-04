@@ -132,3 +132,21 @@ test("renderCalidad: la nota aclara que es del período en pantalla", () => {
   assert.match(container.innerHTML, /Solo del período en pantalla/);
   assert.doesNotMatch(container.innerHTML, /Cubre todo el año/);
 });
+
+test("renderCalidad: el tile de evidencia dice su alcance (explica por qué puede estar en 0)", () => {
+  // Una anomalía con evidencia 0 cuyo RESULTADO dice SIN ANOMALÍAS sale como contradicción, no
+  // acá: sin el alcance escrito, el tile parece roto al ver filas con 0 en Anomalías.
+  const container = {};
+  renderCalidad(container, [cerrada({ resultado: "CON ANOMALÍAS" })], OPCIONES);
+  assert.match(container.innerHTML, /Declara CON ANOMALÍAS y el criterio quedó en 0/);
+});
+
+test("renderCalidad: una tildada con evidencia 0 que declara SIN ANOMALÍAS sale como contradicción", () => {
+  const container = {};
+  renderCalidad(container, [cerrada({
+    resultado: "SIN ANOMALÍAS",
+    criterios: [{ criterio: "Mal conteo", resuelto: true, evidencia: 0 }],
+  })], OPCIONES);
+  assert.match(container.innerHTML, /Declara SIN ANOMALÍAS con criterio tildado/);
+  assert.match(container.innerHTML, /Mal conteo/);
+});

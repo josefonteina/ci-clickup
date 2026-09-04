@@ -22,7 +22,10 @@ const PROBLEMAS = [
     etiqueta: "Anomalía sin evidencia cargada",
     // "medio" y no "bajo": la anomalía sí se ve en el panel, lo que falta es cuánto se revisó.
     // El rojo queda para el caso en que la anomalía no se ve en ninguna parte.
-    detalle: "El criterio quedó en Evidencia: 0",
+    // El detalle dice el alcance porque explica un 0 que sorprende: una anomalia con evidencia 0
+    // cuyo RESULTADO dice SIN ANOMALIAS no se cuenta aca, sale como contradiccion (tile de al
+    // lado). Sin esta linea, el tile parece estar en 0 cuando en Anomalias se ven filas con 0.
+    detalle: "Declara CON ANOMALÍAS y el criterio quedó en 0",
     campoResumen: "anomaliaSinEvidencia",
     clase: "medio",
   },
