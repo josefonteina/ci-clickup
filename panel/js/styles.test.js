@@ -92,20 +92,65 @@ test("el núcleo del chat tiene animación y respeta movimiento reducido", () =>
   assert.match(CSS, /\.chat-nucleo-orbita\s*\{/);
   assert.match(CSS, /@keyframes chat-nucleo-pulso/);
   assert.match(CSS, /@keyframes chat-nucleo-giro/);
+  assert.match(CSS, /@keyframes chat-nucleo-onda/);
+  assert.match(CSS, /@keyframes chat-nucleo-plasma/);
   assert.match(
     CSS,
     /@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*\.chat-nucleo[^{]*\{[^}]*animation:\s*none/s,
   );
 });
 
+test("todas las capas animadas del núcleo se frenan con movimiento reducido", () => {
+  // Hay tres bloques de reduced-motion en el archivo; interesa el del núcleo.
+  const inicio = CSS.lastIndexOf("@media (prefers-reduced-motion: reduce)", CSS.indexOf(".chat-nucleo-centro, "));
+  const reduce = CSS.slice(inicio, CSS.indexOf("}", CSS.indexOf("{", inicio + 40)));
+  const frenadas = new Set(reduce.split("{")[1].split(",").map((x) => x.trim()));
+  // Cualquier clase del nucleo con `animation:` propia tiene que estar en la lista de arriba.
+  const animadas = [...CSS.matchAll(/^(\.chat-nucleo-[a-z-]+)\s*\{([^}]*)\}/gm)]
+    .filter(([, , cuerpo]) => /animation:/.test(cuerpo)).map(([, sel]) => sel);
+  assert.ok(animadas.length >= 6, `esperaba varias capas animadas, encontre ${animadas.length}`);
+  for (const sel of animadas) assert.ok(frenadas.has(sel), `${sel} sigue animándose con reduced-motion`);
+});
+
+test("el plasma va recortado contra la esfera y desenfocado", () => {
+  const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
+  // Sin el clip, las dos elipses se salen de la bola y el icono vuelve a ser un atomo.
+  assert.match(boton, /<clipPath id="chat-nucleo-recorte"/);
+  assert.match(boton, /clip-path="url\(#chat-nucleo-recorte\)"[\s\S]*chat-nucleo-plasma/);
+  // El blur va en la elipse (adentro del grupo recortado) y no en el grupo, o derrite el borde.
+  assert.match(bloque(".chat-nucleo-plasma"), /filter:\s*blur/);
+});
+
+test("las ondas no se sincronizan entre sí: cada una con su duración", () => {
+  // Con la misma duración los tres anillos salen en fila y parece un radar, no una fluctuación.
+  const duraciones = new Set([bloque(".chat-nucleo-onda"), bloque(".chat-nucleo-onda--2"), bloque(".chat-nucleo-onda--3")]
+    .map((b) => (b.match(/animation(?:-duration)?:[^;]*?([\d.]+)s/) ?? [])[1]));
+  assert.equal(duraciones.size, 3);
+});
+
+test("el núcleo usa la paleta por tema, no colores fijos: se ve también en modo claro", () => {
+  // El cian del tema oscuro sobre el fondo claro casi no se ve -- el bug que motivó los tokens.
+  const chat = CSS.slice(CSS.indexOf(".chat-nucleo-stop-brillo"), CSS.indexOf(".chat-panel {"));
+  assert.doesNotMatch(chat, /#[0-9a-f]{3,8}/i, "el núcleo no debe tener colores hardcodeados");
+  for (const token of ["--chat-brillo", "--chat-cian", "--chat-violeta", "--chat-glow"]) {
+    // Los 4 lugares donde vive toda la paleta: :root, el @media dark y los dos [data-theme].
+    assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
+  }
+});
+
 test("el botón de chat contiene el SVG de núcleo orbital accesible", () => {
   const boton = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
   assert.match(boton, /aria-label="Abrir chat del panel"/);
   assert.match(boton, /<svg class="chat-nucleo"[^>]*aria-hidden="true"/);
-  assert.match(boton, /<linearGradient id="chat-nucleo-degradado"/);
+  // Radial, no lineal: un degradado lineal pinta un disco plano en vez de una esfera.
+  assert.match(boton, /<radialGradient id="chat-nucleo-degradado"/);
   assert.match(boton, /class="chat-nucleo-centro"/);
   assert.equal((boton.match(/class="chat-nucleo-orbita(?:\s|")/g) ?? []).length, 2);
   assert.equal((boton.match(/chat-nucleo-particula/g) ?? []).length, 3);
+  assert.equal((boton.match(/class="chat-nucleo-onda(?:\s|")/g) ?? []).length, 3);
+  assert.equal((boton.match(/class="chat-nucleo-plasma(?:\s|")/g) ?? []).length, 2);
+  // Cada partícula va adentro de un grupo que rota, para que orbite en vez de titilar quieta.
+  assert.doesNotMatch(boton, /<\/g>\s*<circle class="chat-nucleo-particula"/);
 });
 
 test("el núcleo del chat ocupa el botón transparente completo", () => {
