@@ -179,7 +179,21 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
 
 function encabezadoOrdenable(campo, texto, orden) {
   const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
-  return `<th data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+  return `<th scope="col" data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+}
+
+// Comparador generico de las tablas ordenables. Un campo ausente en la fila (pasa al alternar
+// entre las dos vistas de Anomalias, que no comparten todos los nombres de campo) colapsa a
+// `vacio` en las dos filas: cmp = 0 en todas, y como Array.sort es estable queda el orden por
+// defecto en vez de una tabla revuelta.
+function ordenarPor(filas, orden, vacio = "") {
+  if (!orden) return filas;
+  const { campo, dir } = orden;
+  return [...filas].sort((a, b) => {
+    const va = a[campo] ?? vacio, vb = b[campo] ?? vacio;
+    const cmp = va > vb ? 1 : va < vb ? -1 : 0;
+    return dir === "asc" ? cmp : -cmp;
+  });
 }
 
 function aplicarFiltroActivo(rows, filtro, tabEsperado) {
@@ -422,14 +436,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     anomalias = anomalias.filter((a) =>
       String(a.cod).includes(q) || a.nombre.toLowerCase().includes(q) || a.criterio.toLowerCase().includes(q));
   }
-  if (orden) {
-    const { campo, dir } = orden;
-    anomalias = [...anomalias].sort((a, b) => {
-      const va = a[campo] ?? "", vb = b[campo] ?? "";
-      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
-      return dir === "asc" ? cmp : -cmp;
-    });
-  }
+  anomalias = ordenarPor(anomalias, orden);
 
   // Los issues se derivan de las instancias ya recortadas por periodo, y despues se filtran por
   // los mismos chips: asi el toggle cambia la AGRUPACION, no el conjunto de datos.
@@ -441,6 +448,9 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     issues = issues.filter((i) =>
       String(i.cod).includes(q) || i.nombre.toLowerCase().includes(q) || i.criterio.toLowerCase().includes(q));
   }
+  // Sin orden explicito manda el de agruparAnomalias (ocurrencias desc, despues la mas reciente):
+  // el problema mas repetido primero es el default util de esta tabla.
+  issues = ordenarPor(issues, orden);
 
   container.innerHTML = `
     ${toggleAnomaliasModoHTML(modo)}
@@ -457,10 +467,17 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     ${modo === "agrupadas"
       ? (issues.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
         <div class="tabla-scroll"><table><thead><tr>
-          <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th>
-          <th scope="col">Criterio</th><th scope="col">Últimas ejecuciones</th>
-          <th scope="col">Ocurrencias</th><th scope="col">Primera</th><th scope="col">Última</th>
-          <th scope="col">Últ. evidencia</th><th scope="col">Responsable</th><th scope="col">Comentario</th>
+          ${encabezadoOrdenable("empresa", "Empresa", orden)}
+          ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+          ${encabezadoOrdenable("cod", "Tarea", orden)}
+          ${encabezadoOrdenable("criterio", "Criterio", orden)}
+          <th scope="col">Últimas ejecuciones</th>
+          ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden)}
+          ${encabezadoOrdenable("primera", "Primera", orden)}
+          ${encabezadoOrdenable("ultima", "Última", orden)}
+          ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden)}
+          ${encabezadoOrdenable("responsable", "Responsable", orden)}
+          <th scope="col">Comentario</th>
         </tr></thead><tbody>${issues.map(filaIssueHTML).join("")}</tbody></table></div>`)
       : (anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
@@ -495,14 +512,7 @@ export function renderHistorico(container, historico, { orden, busqueda }) {
       String(h.cod).includes(q) || h.nombre.toLowerCase().includes(q) ||
       h.sucursal.toLowerCase().includes(q) || h.empresa.toLowerCase().includes(q));
   }
-  if (orden) {
-    const { campo, dir } = orden;
-    filas = [...filas].sort((a, b) => {
-      const va = a[campo] ?? "", vb = b[campo] ?? "";
-      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
-      return dir === "asc" ? cmp : -cmp;
-    });
-  }
+  filas = ordenarPor(filas, orden);
 
   container.innerHTML = `
     <input type="search" id="historico-buscador" placeholder="Buscar por código, nombre, sucursal o empresa" value="${escapeHtml(busqueda ?? "")}" />

@@ -474,6 +474,59 @@ test("renderAnomalias: en modo agrupadas muestra una fila por issue con ocurrenc
   assert.doesNotMatch(container.innerHTML, /NaN/);
 });
 
+const instAnomalia = (criterio, evidencia, cod = 55, start = "2026-08-03T00:00:00Z") => ({
+  empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod, nombre: `T${cod}`,
+  area: "TESORERIA", frecuencia: "Semanal", periodo: start, responsable: "R1",
+  start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+  date_closed: start, comentario: "", resultado: "CON ANOMALÍAS",
+  criterios: [{ criterio, resuelto: true, evidencia }],
+});
+
+test("renderAnomalias: en modo agrupadas los encabezados son ordenables (incluida la evidencia)", () => {
+  const container = {};
+  renderAnomalias(container, [instAnomalia("Faltante", 5)], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  // Modo detalle: la evidencia siempre fue ordenable. Modo agrupadas nacio sin ningun
+  // data-orden, asi que la vista por defecto de la pestaña dejo de poder ordenarse.
+  for (const campo of ["empresa", "sucursal", "cod", "criterio", "ocurrencias", "primera", "ultima", "ultimaEvidencia", "responsable"]) {
+    assert.match(container.innerHTML, new RegExp(`data-orden="${campo}"`), `falta el orden por ${campo}`);
+  }
+});
+
+test("renderAnomalias: en modo agrupadas ordena por la ultima evidencia, no solo por ocurrencias", () => {
+  const datos = [instAnomalia("Faltante", 5, 1), instAnomalia("Sobrante", 100, 2), instAnomalia("Rotura", 40, 3)];
+  const posiciones = (orden) => {
+    const container = {};
+    renderAnomalias(container, datos, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+      filtros: [], orden, busqueda: "", modo: "agrupadas" });
+    // Solo la tabla: los rankings de arriba tambien nombran cada criterio, con su propio orden.
+    const tabla = container.innerHTML.slice(container.innerHTML.indexOf("Problemas recurrentes"));
+    return ["Faltante", "Sobrante", "Rotura"].map((c) => tabla.indexOf(c));
+  };
+  const [f, s, r] = posiciones({ campo: "ultimaEvidencia", dir: "asc" });
+  assert.ok(f < r && r < s, "asc deberia ir 5, 40, 100");
+  const [f2, s2, r2] = posiciones({ campo: "ultimaEvidencia", dir: "desc" });
+  assert.ok(s2 < r2 && r2 < f2, "desc deberia ir 100, 40, 5");
+});
+
+test("renderAnomalias: sin orden explicito manda el default de agruparAnomalias (ocurrencias desc)", () => {
+  const inst = (criterio, start) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo: start, responsable: "R1",
+    start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+    date_closed: start, comentario: "", resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio, resuelto: true, evidencia: 1 }],
+  });
+  const container = {};
+  renderAnomalias(container, [
+    inst("Unico", "2026-08-01T00:00:00Z"),
+    inst("Repetido", "2026-08-08T00:00:00Z"),
+    inst("Repetido", "2026-08-15T00:00:00Z"),
+  ], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+       filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  assert.ok(container.innerHTML.indexOf("Repetido") < container.innerHTML.indexOf("Unico"));
+});
+
 test("renderAnomalias: en modo detalle sigue mostrando la tabla fila por anomalia", () => {
   const container = {};
   renderAnomalias(container, [], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
