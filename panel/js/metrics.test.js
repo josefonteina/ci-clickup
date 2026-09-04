@@ -1340,6 +1340,59 @@ test("inconsistenciasDeCarga: declara SIN ANOMALIAS y si tiene un criterio tilda
   assert.deepEqual(filas[0].criteriosTildados, ["Faltante"]);
 });
 
+const TILDADO_EV0 = [{ criterio: "Faltante", resuelto: true, evidencia: 0 }];
+
+test("inconsistenciasDeCarga: anomalia declarada con el criterio tildado pero evidencia en 0", () => {
+  // El 0 es el valor con el que nace el item del checklist, no una medicion: si hubo anomalia,
+  // tiene que decir cuanta evidencia se reviso.
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: TILDADO_EV0 })]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0].problema, "anomalia_sin_evidencia");
+  assert.deepEqual(filas[0].criteriosTildados, ["Faltante"]);
+});
+
+test("inconsistenciasDeCarga: evidencia null cuenta igual que 0 (el item quedo sin el sufijo)", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Con anomalía", resuelto: true, evidencia: null }],
+  })]);
+  assert.equal(filas[0].problema, "anomalia_sin_evidencia");
+});
+
+test("inconsistenciasDeCarga: la fila lista SOLO los criterios sin evidencia, no todos los tildados", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS",
+    criterios: [
+      { criterio: "Faltante", resuelto: true, evidencia: 3 },
+      { criterio: "Sobrante", resuelto: true, evidencia: 0 },
+    ],
+  })]);
+  assert.deepEqual(filas[0].criteriosTildados, ["Sobrante"]);
+});
+
+test("inconsistenciasDeCarga: una anomalia con evidencia cargada no genera ninguna fila", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: TILDADO })]), []);
+});
+
+test("inconsistenciasDeCarga: 'Sin anomalias' tildado nunca exige evidencia (nace sin el sufijo)", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({
+    resultado: "SIN ANOMALÍAS", criterios: SOLO_SIN_ANOMALIAS,
+  })]), []);
+});
+
+test("inconsistenciasDeCarga: declara SIN con evidencia en 0 sale una sola vez, como contradiccion", () => {
+  // El arreglo ahi es destildar el criterio, no cargar un numero: listarlo tambien como
+  // anomalia_sin_evidencia daria el consejo contrario sobre el mismo registro.
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: TILDADO_EV0 })]);
+  assert.deepEqual(filas.map((f) => f.problema), ["declara_sin_con_criterio"]);
+});
+
+test("inconsistenciasDeCarga: una abierta con evidencia en 0 todavia no se reclama", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: TILDADO_EV0,
+    status_type: "open", status: "en ejecución", date_closed: null,
+  })]), []);
+});
+
 test("inconsistenciasDeCarga: cerrada sin cargar RESULTADO", () => {
   const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "", criterios: NADA_TILDADO })]);
   assert.equal(filas[0].problema, "sin_resultado");
@@ -1401,14 +1454,14 @@ test("resumenInconsistencias: cuenta cada problema por separado y el total", () 
     cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: NADA_TILDADO, responsable: "" }),
   ]);
   assert.deepEqual(r, {
-    declaraConSinCriterio: 1, declaraSinConCriterio: 1,
+    declaraConSinCriterio: 1, anomaliaSinEvidencia: 0, declaraSinConCriterio: 1,
     sinResultado: 1, sinResponsable: 1, total: 4,
   });
 });
 
 test("resumenInconsistencias: sin instancias devuelve ceros, no null", () => {
   assert.deepEqual(resumenInconsistencias([]), {
-    declaraConSinCriterio: 0, declaraSinConCriterio: 0,
+    declaraConSinCriterio: 0, anomaliaSinEvidencia: 0, declaraSinConCriterio: 0,
     sinResultado: 0, sinResponsable: 0, total: 0,
   });
 });

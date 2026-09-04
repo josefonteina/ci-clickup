@@ -104,7 +104,7 @@ for (const empresa of EMPRESAS) {
   }
 }
 
-// Cuatro inconsistencias de carga, una por tipo de problema: sin esto la pestaña Calidad se ve
+// Cinco inconsistencias de carga, una por tipo de problema: sin esto la pestaña Calidad se ve
 // vacia en QA local y parece rota. Los numeros no importan; que exista uno de cada si.
 const plantilla = instances.find((i) => i.status_type === "closed" && i.frecuencia === "Mensual");
 if (plantilla) {
@@ -117,6 +117,11 @@ if (plantilla) {
       criterios: [{ criterio: "Faltante de stock", resuelto: false, evidencia: null }] },
     { ...plantilla, cod: 904, nombre: "QA sin responsable", responsable: "",
       status_type: "open", status: "pendiente", date_closed: null },
+    // Uno con evidencia y otro sin: es el caso que distingue si la fila lista todos los
+    // criterios tildados o solo los que faltan.
+    { ...plantilla, cod: 905, nombre: "QA anomalia sin evidencia", resultado: "CON ANOMALÍAS",
+      criterios: [{ criterio: "Faltante de stock", resuelto: true, evidencia: 0 },
+                  { criterio: "Vencimiento", resuelto: true, evidencia: 4 }] },
   );
 }
 

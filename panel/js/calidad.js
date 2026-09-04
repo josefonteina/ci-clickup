@@ -18,6 +18,15 @@ const PROBLEMAS = [
     clase: "bajo",
   },
   {
+    clave: "anomalia_sin_evidencia",
+    etiqueta: "Anomalía sin evidencia cargada",
+    // "medio" y no "bajo": la anomalía sí se ve en el panel, lo que falta es cuánto se revisó.
+    // El rojo queda para el caso en que la anomalía no se ve en ninguna parte.
+    detalle: "El criterio quedó en Evidencia: 0",
+    campoResumen: "anomaliaSinEvidencia",
+    clase: "medio",
+  },
+  {
     clave: "declara_sin_con_criterio",
     etiqueta: "Declara SIN ANOMALÍAS con criterio tildado",
     detalle: "Aparece como anomalía contradiciendo al auditor",

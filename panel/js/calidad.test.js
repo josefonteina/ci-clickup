@@ -22,17 +22,27 @@ test("renderCalidad: sin inconsistencias felicita en vez de mostrar una tabla va
   assert.doesNotMatch(container.innerHTML, /<table/);
 });
 
-test("renderCalidad: los cuatro tiles muestran el conteo por problema", () => {
+test("renderCalidad: los cinco tiles muestran el conteo por problema", () => {
   const container = {};
   renderCalidad(container, [
     cerrada({ resultado: "CON ANOMALÍAS" }),
     cerrada({ resultado: "" }),
     cerrada({ responsable: "" }),
   ], OPCIONES);
-  assert.match(container.innerHTML, /data-calidad-problema="declara_con_sin_criterio"/);
-  assert.match(container.innerHTML, /data-calidad-problema="sin_resultado"/);
-  assert.match(container.innerHTML, /data-calidad-problema="sin_responsable"/);
-  assert.match(container.innerHTML, /data-calidad-problema="declara_sin_con_criterio"/);
+  for (const clave of ["declara_con_sin_criterio", "anomalia_sin_evidencia",
+                       "declara_sin_con_criterio", "sin_resultado", "sin_responsable"]) {
+    assert.match(container.innerHTML, new RegExp(`data-calidad-problema="${clave}"`), `falta el tile ${clave}`);
+  }
+});
+
+test("renderCalidad: una anomalía con la evidencia en 0 aparece con su criterio", () => {
+  const container = {};
+  renderCalidad(container, [cerrada({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Faltante de caja", resuelto: true, evidencia: 0 }],
+  })], OPCIONES);
+  assert.match(container.innerHTML, /Anomalía sin evidencia cargada/);
+  assert.match(container.innerHTML, /Faltante de caja/);
 });
 
 test("renderCalidad: filtroProblema acota la tabla a ese problema", () => {

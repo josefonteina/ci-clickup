@@ -742,6 +742,20 @@ function criteriosTildadosDe(inst) {
     .map((c) => c.criterio);
 }
 
+// Un criterio tildado dice QUE hubo anomalia; la evidencia dice CUANTA se reviso, asi que una
+// anomalia sin evidencia es un registro incompleto. El 0 no es una medicion: es el valor con el
+// que nace el item del checklist ("{CRITERIO} — Evidencia: 0", ver checklist_item_text en
+// renovar_tareas.py), o sea el default que el auditor no toco. El null es el mismo agujero por
+// otra via -- el item quedo sin el sufijo y parse_checklist_item no encontro ningun numero.
+// Medido contra el snapshot de produccion (2026-09-04): de 473 criterios tildados, 210 tienen
+// evidencia 0 y 5 null.
+function criteriosSinEvidenciaDe(inst) {
+  return (inst.criterios || [])
+    .filter((c) => c.resuelto && c.criterio !== CRITERIO_SIN_ANOMALIAS &&
+      !(typeof c.evidencia === "number" && c.evidencia > 0))
+    .map((c) => c.criterio);
+}
+
 export function inconsistenciasDeCarga(instancias) {
   const filas = [];
   const armar = (i, problema, declarado, tildados) => ({
@@ -753,6 +767,7 @@ export function inconsistenciasDeCarga(instancias) {
 
   for (const i of instancias) {
     const tildados = criteriosTildadosDe(i);
+    const sinEvidencia = criteriosSinEvidenciaDe(i);
     const declarado = String(i.resultado ?? "").trim();
 
     // Solo las EJECUTADO: una NO EJECUTADO (type "done") no tiene RESULTADO cargado por
@@ -761,6 +776,16 @@ export function inconsistenciasDeCarga(instancias) {
     if (i.status_type === "closed") {
       if (declarado === DECLARA_CON && tildados.length === 0) {
         filas.push(armar(i, "declara_con_sin_criterio", declarado, tildados));
+      // Solo sobre las que declaran CON ANOMALIAS, no sobre cualquiera con un criterio tildado:
+      // las 59 que declaran SIN y tienen un tildado sin evidencia ya salen arriba como
+      // declara_sin_con_criterio, y ahi el arreglo es destildar, no cargar un numero -- listarlas
+      // de nuevo con el consejo contrario seria ruido. Las ramas son excluyentes entre si:
+      // esta exige tildados.length > 0, que es justo lo que la primera descarta.
+      } else if (declarado === DECLARA_CON && sinEvidencia.length > 0) {
+        // La fila lleva SOLO los criterios sin evidencia, no todos los tildados: 8 de los 82
+        // registros reales tienen un criterio con evidencia y otro sin, y listar los dos juntos
+        // no dice cual hay que ir a corregir.
+        filas.push(armar(i, "anomalia_sin_evidencia", declarado, sinEvidencia));
       } else if (declarado === DECLARA_SIN && tildados.length > 0) {
         filas.push(armar(i, "declara_sin_con_criterio", declarado, tildados));
       } else if (declarado === "") {
@@ -782,6 +807,7 @@ export function resumenInconsistencias(instancias) {
   const cuenta = (p) => filas.reduce((n, f) => n + (f.problema === p ? 1 : 0), 0);
   return {
     declaraConSinCriterio: cuenta("declara_con_sin_criterio"),
+    anomaliaSinEvidencia: cuenta("anomalia_sin_evidencia"),
     declaraSinConCriterio: cuenta("declara_sin_con_criterio"),
     sinResultado: cuenta("sin_resultado"),
     sinResponsable: cuenta("sin_responsable"),
