@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1179,4 +1179,337 @@ test("claveNatural: distingue dos periodos de la misma tarea y sucursal", () => 
   const q2 = instBaja({ periodo: "2do Trimestre 2026" });
   assert.notEqual(claveNatural(q1), claveNatural(q2));
   assert.equal(claveNatural(q1), claveNatural({ ...q1, due_date: "otra" }));
+});
+
+function instConCriterios(over) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC1", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo: "Semana 1 2026", responsable: "R1",
+    start_date: "2026-01-05T00:00:00Z", due_date: "2026-01-11T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-01-10T00:00:00Z",
+    resultado: "CON ANOMALÍAS", comentario: "", criterios: [],
+    ...over,
+  };
+}
+const conAnomalia = (criterio, over) => instConCriterios({
+  criterios: [{ criterio, resuelto: true, evidencia: 3 }], ...over,
+});
+const limpia = (criterio, over) => instConCriterios({
+  criterios: [{ criterio, resuelto: false, evidencia: null }],
+  resultado: "SIN ANOMALÍAS", ...over,
+});
+
+test("agruparAnomalias: agrupa por empresa+sucursal+cod+criterio y cuenta ocurrencias", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Sobrante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].criterio, "Faltante");
+  assert.equal(issues[0].ocurrencias, 2);
+  assert.equal(issues[1].ocurrencias, 1);
+});
+
+test("agruparAnomalias: la misma tarea en otra sucursal es otro issue", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { sucursal: "S1" }),
+    conAnomalia("Faltante", { sucursal: "S2" }),
+  ]);
+  assert.equal(issues.length, 2);
+});
+
+test("agruparAnomalias: 'Sin anomalías' nunca genera un issue", () => {
+  assert.deepEqual(agruparAnomalias([conAnomalia("Sin anomalías")]), []);
+});
+
+test("agruparAnomalias: primera y ultima son el start_date min y max", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.equal(iss.primera, "2026-01-05T00:00:00Z");
+  assert.equal(iss.ultima, "2026-01-12T00:00:00Z");
+});
+
+test("agruparAnomalias: evidencia, comentario y responsable son los de la ocurrencia mas reciente", () => {
+  const [iss] = agruparAnomalias([
+    instConCriterios({ start_date: "2026-01-05T00:00:00Z", comentario: "viejo", responsable: "Ana",
+      criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 1 }] }),
+    instConCriterios({ start_date: "2026-01-12T00:00:00Z", comentario: "nuevo", responsable: "Luis",
+      criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 9 }] }),
+  ]);
+  assert.equal(iss.ultimaEvidencia, 9);
+  assert.equal(iss.ultimoComentario, "nuevo");
+  assert.equal(iss.responsable, "Luis");
+});
+
+test("agruparAnomalias: la tira incluye las ejecuciones limpias, para distinguir 2 de 2 de 2 de 40", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+  ]);
+  assert.deepEqual(iss.tira.map((c) => c.tuvo), [true, false, true]);
+  assert.deepEqual(iss.tira.map((c) => c.periodo), ["S1", "S2", "S3"]);
+  assert.equal(iss.ocurrencias, 2);
+});
+
+test("agruparAnomalias: la tira se ordena por start_date, no por orden de llegada", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+  ]);
+  assert.deepEqual(iss.tira.map((c) => c.periodo), ["S1", "S3"]);
+});
+
+test("agruparAnomalias: racha son las ocurrencias consecutivas al final de la tira", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S4", start_date: "2026-01-26T00:00:00Z" }),
+  ]);
+  assert.equal(iss.racha, 2);
+});
+
+test("agruparAnomalias: racha 0 si la ultima ejecucion salio limpia", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+  ]);
+  assert.equal(iss.racha, 0);
+});
+
+test("agruparAnomalias: la tira se recorta al tope pero ocurrencias y racha son del total", () => {
+  const instancias = [];
+  for (let n = 1; n <= 30; n++) {
+    instancias.push(conAnomalia("Faltante", {
+      periodo: `D${n}`,
+      start_date: `2026-01-${String(n).padStart(2, "0")}T00:00:00Z`,
+    }));
+  }
+  const [iss] = agruparAnomalias(instancias, { topeTira: 24 });
+  assert.equal(iss.tira.length, 24);
+  assert.equal(iss.tira[0].periodo, "D7");
+  assert.equal(iss.ocurrencias, 30);
+  assert.equal(iss.racha, 30);
+});
+
+test("agruparAnomalias: ordena por ocurrencias desc y desempata por ultima desc", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Pocas", { start_date: "2026-03-01T00:00:00Z", periodo: "M3" }),
+    conAnomalia("Muchas", { start_date: "2026-01-05T00:00:00Z", periodo: "M1" }),
+    conAnomalia("Muchas", { start_date: "2026-02-05T00:00:00Z", periodo: "M2" }),
+  ]);
+  assert.deepEqual(issues.map((i) => i.criterio), ["Muchas", "Pocas"]);
+});
+
+test("agruparAnomalias: sin instancias devuelve lista vacia", () => {
+  assert.deepEqual(agruparAnomalias([]), []);
+});
+
+function cerradaCon({ resultado, criterios, ...over }) {
+  return {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "Agosto 2026", responsable: "Ana",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-30T00:00:00Z",
+    resultado, criterios, comentario: "", ...over,
+  };
+}
+const TILDADO = [{ criterio: "Faltante", resuelto: true, evidencia: 2 }];
+const NADA_TILDADO = [{ criterio: "Faltante", resuelto: false, evidencia: null }];
+const SOLO_SIN_ANOMALIAS = [{ criterio: "Sin anomalías", resuelto: true, evidencia: null }];
+
+test("inconsistenciasDeCarga: declara CON ANOMALIAS y no tiene ningun criterio tildado", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: NADA_TILDADO })]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0].problema, "declara_con_sin_criterio");
+  assert.equal(filas[0].declarado, "CON ANOMALÍAS");
+});
+
+test("inconsistenciasDeCarga: tildar solo 'Sin anomalias' no alcanza para declarar CON ANOMALIAS", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: SOLO_SIN_ANOMALIAS })]);
+  assert.equal(filas[0].problema, "declara_con_sin_criterio");
+});
+
+test("inconsistenciasDeCarga: declara SIN ANOMALIAS y si tiene un criterio tildado", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: TILDADO })]);
+  assert.equal(filas[0].problema, "declara_sin_con_criterio");
+  assert.deepEqual(filas[0].criteriosTildados, ["Faltante"]);
+});
+
+const TILDADO_EV0 = [{ criterio: "Faltante", resuelto: true, evidencia: 0 }];
+
+test("inconsistenciasDeCarga: anomalia declarada con el criterio tildado pero evidencia en 0", () => {
+  // El 0 es el valor con el que nace el item del checklist, no una medicion: si hubo anomalia,
+  // tiene que decir cuanta evidencia se reviso.
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: TILDADO_EV0 })]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0].problema, "anomalia_sin_evidencia");
+  assert.deepEqual(filas[0].criteriosTildados, ["Faltante"]);
+});
+
+test("inconsistenciasDeCarga: evidencia null cuenta igual que 0 (el item quedo sin el sufijo)", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Con anomalía", resuelto: true, evidencia: null }],
+  })]);
+  assert.equal(filas[0].problema, "anomalia_sin_evidencia");
+});
+
+test("inconsistenciasDeCarga: la fila lista SOLO los criterios sin evidencia, no todos los tildados", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS",
+    criterios: [
+      { criterio: "Faltante", resuelto: true, evidencia: 3 },
+      { criterio: "Sobrante", resuelto: true, evidencia: 0 },
+    ],
+  })]);
+  assert.deepEqual(filas[0].criteriosTildados, ["Sobrante"]);
+});
+
+test("inconsistenciasDeCarga: una anomalia con evidencia cargada no genera ninguna fila", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({ resultado: "CON ANOMALÍAS", criterios: TILDADO })]), []);
+});
+
+test("inconsistenciasDeCarga: 'Sin anomalias' tildado nunca exige evidencia (nace sin el sufijo)", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({
+    resultado: "SIN ANOMALÍAS", criterios: SOLO_SIN_ANOMALIAS,
+  })]), []);
+});
+
+test("inconsistenciasDeCarga: declara SIN con evidencia en 0 sale una sola vez, como contradiccion", () => {
+  // El arreglo ahi es destildar el criterio, no cargar un numero: listarlo tambien como
+  // anomalia_sin_evidencia daria el consejo contrario sobre el mismo registro.
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: TILDADO_EV0 })]);
+  assert.deepEqual(filas.map((f) => f.problema), ["declara_sin_con_criterio"]);
+});
+
+test("inconsistenciasDeCarga: una abierta con evidencia en 0 todavia no se reclama", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: TILDADO_EV0,
+    status_type: "open", status: "en ejecución", date_closed: null,
+  })]), []);
+});
+
+test("inconsistenciasDeCarga: cerrada sin cargar RESULTADO", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({ resultado: "", criterios: NADA_TILDADO })]);
+  assert.equal(filas[0].problema, "sin_resultado");
+});
+
+test("inconsistenciasDeCarga: una carga coherente no genera ninguna fila", () => {
+  assert.deepEqual(inconsistenciasDeCarga([
+    cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: NADA_TILDADO }),
+    cerradaCon({ resultado: "CON ANOMALÍAS", criterios: TILDADO }),
+  ]), []);
+});
+
+test("inconsistenciasDeCarga: NO EJECUTADO no cuenta como falta de RESULTADO", () => {
+  const noEjecutada = cerradaCon({
+    resultado: "", criterios: NADA_TILDADO,
+    status_type: "done", status: "no ejecutado", date_closed: null,
+  });
+  assert.deepEqual(inconsistenciasDeCarga([noEjecutada]), []);
+});
+
+test("inconsistenciasDeCarga: una tarea abierta sin cerrar no se evalua por RESULTADO", () => {
+  const abierta = cerradaCon({
+    resultado: "", criterios: NADA_TILDADO,
+    status_type: "open", status: "pendiente", date_closed: null,
+  });
+  assert.deepEqual(inconsistenciasDeCarga([abierta]), []);
+});
+
+test("inconsistenciasDeCarga: sin_responsable aplica tambien a las abiertas", () => {
+  const abiertaSinAsignar = cerradaCon({
+    resultado: "", criterios: NADA_TILDADO, responsable: "",
+    status_type: "open", status: "pendiente", date_closed: null,
+  });
+  const filas = inconsistenciasDeCarga([abiertaSinAsignar]);
+  assert.equal(filas.length, 1);
+  assert.equal(filas[0].problema, "sin_responsable");
+});
+
+test("inconsistenciasDeCarga: una instancia con dos problemas genera dos filas", () => {
+  const filas = inconsistenciasDeCarga([
+    cerradaCon({ resultado: "", criterios: NADA_TILDADO, responsable: "   " }),
+  ]);
+  assert.deepEqual(filas.map((f) => f.problema).sort(), ["sin_responsable", "sin_resultado"]);
+});
+
+test("inconsistenciasDeCarga: el campo se llama 'problema', nunca 'tipo' (tipo ya es tipo de tarea)", () => {
+  const filas = inconsistenciasDeCarga([
+    cerradaCon({ resultado: "CON ANOMALÍAS", criterios: NADA_TILDADO, tipo: "CAMPO" }),
+  ]);
+  assert.equal(filas[0].problema, "declara_con_sin_criterio");
+  assert.equal(filas[0].tipo, undefined);
+});
+
+test("resumenInconsistencias: cuenta cada problema por separado y el total", () => {
+  const r = resumenInconsistencias([
+    cerradaCon({ resultado: "CON ANOMALÍAS", criterios: NADA_TILDADO }),
+    cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: TILDADO }),
+    cerradaCon({ resultado: "", criterios: NADA_TILDADO }),
+    cerradaCon({ resultado: "SIN ANOMALÍAS", criterios: NADA_TILDADO, responsable: "" }),
+  ]);
+  assert.deepEqual(r, {
+    declaraConSinCriterio: 1, anomaliaSinEvidencia: 0, declaraSinConCriterio: 1,
+    sinResultado: 1, sinResponsable: 1, total: 4,
+  });
+});
+
+test("resumenInconsistencias: sin instancias devuelve ceros, no null", () => {
+  assert.deepEqual(resumenInconsistencias([]), {
+    declaraConSinCriterio: 0, anomaliaSinEvidencia: 0, declaraSinConCriterio: 0,
+    sinResultado: 0, sinResponsable: 0, total: 0,
+  });
+});
+
+function cierre(diasRespectoVencimiento, over = {}) {
+  const due = new Date("2026-08-15T00:00:00Z");
+  const closed = new Date(due.getTime() + diasRespectoVencimiento * 86400000);
+  return {
+    empresa: "E1", sucursal: "S1", cod: 1, nombre: "T", periodo: "P", frecuencia: "Mensual",
+    status_type: "closed", status: "ejecutado",
+    due_date: due.toISOString(), date_closed: closed.toISOString(),
+    start_date: "2026-08-01T00:00:00Z", criterios: [], ...over,
+  };
+}
+
+test("histogramaCierre: devuelve los seis bins fijos siempre, en orden", () => {
+  const bins = histogramaCierre([]);
+  assert.equal(bins.length, 6);
+  assert.deepEqual(bins.map((b) => b.cantidad), [0, 0, 0, 0, 0, 0]);
+  assert.match(bins[2].etiqueta, /vencimiento/);
+});
+
+test("histogramaCierre: ubica cada cierre en su bin", () => {
+  const bins = histogramaCierre([
+    cierre(-20), cierre(-8), cierre(-3), cierre(0), cierre(0), cierre(4), cierre(15), cierre(60),
+  ]);
+  assert.deepEqual(bins.map((b) => b.cantidad), [2, 1, 2, 1, 1, 1]);
+});
+
+test("histogramaCierre: ignora abiertas, NO EJECUTADO y cerradas sin fecha", () => {
+  const bins = histogramaCierre([
+    cierre(0, { status_type: "open", status: "pendiente" }),
+    cierre(0, { status_type: "done", status: "no ejecutado" }),
+    cierre(0, { date_closed: null }),
+    cierre(0, { due_date: null }),
+    cierre(0),
+  ]);
+  assert.equal(bins.reduce((s, b) => s + b.cantidad, 0), 1);
+});
+
+test("histogramaCierre: los bordes -8, -7, -1, +1, +7, +8, +30, +31 caen donde deben", () => {
+  const en = (d) => histogramaCierre([cierre(d)]).findIndex((b) => b.cantidad === 1);
+  assert.equal(en(-8), 0);
+  assert.equal(en(-7), 1);
+  assert.equal(en(-1), 1);
+  assert.equal(en(1), 3);
+  assert.equal(en(7), 3);
+  assert.equal(en(8), 4);
+  assert.equal(en(30), 4);
+  assert.equal(en(31), 5);
 });

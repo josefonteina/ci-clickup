@@ -663,3 +663,178 @@ export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new
     })
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 }
+
+// Modelo "issue" de anomalias (patron Sentry: no se listan eventos, se listan problemas con
+// primera vez / ultima vez / ocurrencias). Un issue es la clave (empresa, sucursal, cod,
+// criterio): en el snapshot real las 463 filas de anomalia son 319 problemas distintos, y 79 de
+// ellos se repiten -- eso es lo que una tabla plana no deja ver.
+//
+// NO modifica anomaliasDe: sigue siendo la fuente de las filas y del conteo publicado.
+export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
+  // Todas las instancias por tarea+sucursal, ordenadas: la tira necesita las ejecuciones
+  // LIMPIAS tambien, porque sin ellas no se distingue "fallo 3 de 3" de "fallo 3 de 40".
+  const porTarea = new Map();
+  for (const i of instancias) {
+    const clave = `${i.empresa}|${i.sucursal}|${i.cod}`;
+    if (!porTarea.has(clave)) porTarea.set(clave, []);
+    porTarea.get(clave).push(i);
+  }
+  for (const lista of porTarea.values()) {
+    lista.sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+  }
+
+  const issues = new Map();
+  for (const a of anomaliasDe(instancias)) {
+    const clave = `${a.empresa}|${a.sucursal}|${a.cod}|${a.criterio}`;
+    if (!issues.has(clave)) {
+      issues.set(clave, {
+        empresa: a.empresa, sucursal: a.sucursal, sector_lista: a.sector_lista ?? "",
+        cod: a.cod, nombre: a.nombre, area: a.area ?? "", frecuencia: a.frecuencia ?? "",
+        criterio: a.criterio, responsable: a.responsable ?? "",
+        ocurrencias: 0, primera: null, ultima: null,
+        ultimaEvidencia: null, ultimoComentario: "", tira: [], racha: 0,
+      });
+    }
+    const iss = issues.get(clave);
+    iss.ocurrencias++;
+    if (iss.primera === null || String(a.start_date) < String(iss.primera)) iss.primera = a.start_date;
+    if (iss.ultima === null || String(a.start_date) > String(iss.ultima)) {
+      iss.ultima = a.start_date;
+      iss.ultimaEvidencia = a.evidencia ?? null;
+      iss.ultimoComentario = a.comentario ?? "";
+      iss.responsable = a.responsable ?? "";
+    }
+  }
+
+  for (const iss of issues.values()) {
+    const todas = porTarea.get(`${iss.empresa}|${iss.sucursal}|${iss.cod}`) ?? [];
+    const completa = todas.map((i) => ({
+      periodo: i.periodo,
+      start_date: i.start_date,
+      tuvo: (i.criterios || []).some((c) => c.resuelto && c.criterio === iss.criterio),
+    }));
+    // La racha se calcula sobre la tira COMPLETA, antes de recortarla: es el numero, no el dibujo.
+    let racha = 0;
+    for (let n = completa.length - 1; n >= 0 && completa[n].tuvo; n--) racha++;
+    iss.racha = racha;
+    iss.tira = completa.slice(-topeTira);
+  }
+
+  return [...issues.values()].sort((a, b) =>
+    b.ocurrencias - a.ocurrencias || String(b.ultima).localeCompare(String(a.ultima)));
+}
+
+// Inconsistencias entre el campo "5 RESULTADO" (dropdown) y el checklist CRITERIOS. El panel
+// deriva las anomalias EXCLUSIVAMENTE del checklist (anomaliasDe), asi que un registro donde los
+// dos no coinciden es una anomalia invisible o una anomalia que contradice al auditor. En el
+// snapshot real de 2026-09-03: 53 del primer caso, 73 del segundo, 38 cerradas sin RESULTADO y
+// 17 instancias sin ningun asignado.
+//
+// Esto NO cambia el conteo de anomalias del panel: son dos preguntas distintas (que se detecto /
+// que esta mal cargado), mismo criterio que tareasBajaFrecuencia vs bajaFrecuenciaVencida.
+const CRITERIO_SIN_ANOMALIAS = "Sin anomalías";
+const DECLARA_CON = "CON ANOMALÍAS";
+const DECLARA_SIN = "SIN ANOMALÍAS";
+
+function criteriosTildadosDe(inst) {
+  return (inst.criterios || [])
+    .filter((c) => c.resuelto && c.criterio !== CRITERIO_SIN_ANOMALIAS)
+    .map((c) => c.criterio);
+}
+
+// Un criterio tildado dice QUE hubo anomalia; la evidencia dice CUANTA se reviso, asi que una
+// anomalia sin evidencia es un registro incompleto. El 0 no es una medicion: es el valor con el
+// que nace el item del checklist ("{CRITERIO} — Evidencia: 0", ver checklist_item_text en
+// renovar_tareas.py), o sea el default que el auditor no toco. El null es el mismo agujero por
+// otra via -- el item quedo sin el sufijo y parse_checklist_item no encontro ningun numero.
+// Medido contra el snapshot de produccion (2026-09-04): de 473 criterios tildados, 210 tienen
+// evidencia 0 y 5 null.
+function criteriosSinEvidenciaDe(inst) {
+  return (inst.criterios || [])
+    .filter((c) => c.resuelto && c.criterio !== CRITERIO_SIN_ANOMALIAS &&
+      !(typeof c.evidencia === "number" && c.evidencia > 0))
+    .map((c) => c.criterio);
+}
+
+export function inconsistenciasDeCarga(instancias) {
+  const filas = [];
+  const armar = (i, problema, declarado, tildados) => ({
+    empresa: i.empresa, sucursal: i.sucursal, sector_lista: i.sector_lista ?? "",
+    cod: i.cod, nombre: i.nombre, periodo: i.periodo, frecuencia: i.frecuencia ?? "",
+    responsable: i.responsable ?? "", due_date: i.due_date ?? null,
+    problema, declarado, criteriosTildados: tildados,
+  });
+
+  for (const i of instancias) {
+    const tildados = criteriosTildadosDe(i);
+    const sinEvidencia = criteriosSinEvidenciaDe(i);
+    const declarado = String(i.resultado ?? "").trim();
+
+    // Solo las EJECUTADO: una NO EJECUTADO (type "done") no tiene RESULTADO cargado por
+    // definicion, y una abierta todavia no tiene por que tenerlo. Incluirlas daria ~500 falsos
+    // positivos que ahogarian los 164 reales.
+    if (i.status_type === "closed") {
+      if (declarado === DECLARA_CON && tildados.length === 0) {
+        filas.push(armar(i, "declara_con_sin_criterio", declarado, tildados));
+      // Solo sobre las que declaran CON ANOMALIAS, no sobre cualquiera con un criterio tildado:
+      // las 59 que declaran SIN y tienen un tildado sin evidencia ya salen arriba como
+      // declara_sin_con_criterio, y ahi el arreglo es destildar, no cargar un numero -- listarlas
+      // de nuevo con el consejo contrario seria ruido. Las ramas son excluyentes entre si:
+      // esta exige tildados.length > 0, que es justo lo que la primera descarta.
+      } else if (declarado === DECLARA_CON && sinEvidencia.length > 0) {
+        // La fila lleva SOLO los criterios sin evidencia, no todos los tildados: 8 de los 82
+        // registros reales tienen un criterio con evidencia y otro sin, y listar los dos juntos
+        // no dice cual hay que ir a corregir.
+        filas.push(armar(i, "anomalia_sin_evidencia", declarado, sinEvidencia));
+      } else if (declarado === DECLARA_SIN && tildados.length > 0) {
+        filas.push(armar(i, "declara_sin_con_criterio", declarado, tildados));
+      } else if (declarado === "") {
+        filas.push(armar(i, "sin_resultado", "", tildados));
+      }
+    }
+
+    // Este si aplica a TODAS: una tarea abierta sin asignado es justo el caso accionable, y es el
+    // sintoma del fallo silencioso de asignacion (assignees: [] sin error) que documenta CLAUDE.md.
+    if (String(i.responsable ?? "").trim() === "") {
+      filas.push(armar(i, "sin_responsable", declarado, tildados));
+    }
+  }
+  return filas;
+}
+
+export function resumenInconsistencias(instancias) {
+  const filas = inconsistenciasDeCarga(instancias);
+  const cuenta = (p) => filas.reduce((n, f) => n + (f.problema === p ? 1 : 0), 0);
+  return {
+    declaraConSinCriterio: cuenta("declara_con_sin_criterio"),
+    anomaliaSinEvidencia: cuenta("anomalia_sin_evidencia"),
+    declaraSinConCriterio: cuenta("declara_sin_con_criterio"),
+    sinResultado: cuenta("sin_resultado"),
+    sinResponsable: cuenta("sin_responsable"),
+    total: filas.length,
+  };
+}
+
+// Distribucion de cierres respecto del vencimiento. Bins FIJOS, no derivados de los datos: con
+// bins automaticos el mismo dibujo significaria cosas distintas en dos meses y dejarian de ser
+// comparables. En el snapshot real 859 de 2.122 cierres caen exactamente el dia del
+// vencimiento -- eso el promedio de atraso lo esconde por completo.
+const BINS_CIERRE = [
+  { etiqueta: "8+ d antes", desde: -Infinity, hasta: -8 },
+  { etiqueta: "1 a 7 d antes", desde: -7, hasta: -1 },
+  { etiqueta: "El día del vencimiento", desde: 0, hasta: 0 },
+  { etiqueta: "1 a 7 d tarde", desde: 1, hasta: 7 },
+  { etiqueta: "8 a 30 d tarde", desde: 8, hasta: 30 },
+  { etiqueta: "Más de 30 d tarde", desde: 31, hasta: Infinity },
+];
+
+export function histogramaCierre(instancias) {
+  const bins = BINS_CIERRE.map((b) => ({ ...b, cantidad: 0 }));
+  for (const i of instancias) {
+    if (i.status_type !== "closed" || !i.date_closed || !i.due_date) continue;
+    const dias = Math.round((new Date(i.date_closed) - new Date(i.due_date)) / 86400000);
+    const bin = bins.find((b) => dias >= b.desde && dias <= b.hasta);
+    if (bin) bin.cantidad++;
+  }
+  return bins;
+}

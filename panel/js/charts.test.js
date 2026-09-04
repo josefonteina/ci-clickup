@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
+  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -344,8 +345,86 @@ test("barraApiladaHTML: total cero muestra el estado vacio y no divide por cero"
   assert.match(html, /Sin datos aún/);
 });
 
+test("tiraOcurrenciasSVG: una celda por periodo, marcada solo donde tuvo anomalia", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [
+    { periodo: "S1", tuvo: true }, { periodo: "S2", tuvo: false },
+  ] });
+  assert.equal((svg.match(/<rect/g) || []).length, 2);
+  assert.equal((svg.match(/tira-celda--anomalia/g) || []).length, 1);
+});
+
+test("tiraOcurrenciasSVG: el aria-label dice cuantas de cuantas, no solo 'tira'", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [
+    { periodo: "S1", tuvo: true }, { periodo: "S2", tuvo: true }, { periodo: "S3", tuvo: false },
+  ] });
+  assert.match(svg, /aria-label="2 de las últimas 3 ejecuciones con anomalía"/);
+});
+
+test("tiraOcurrenciasSVG: escapa el nombre del periodo en el title", () => {
+  const svg = tiraOcurrenciasSVG({ tira: [{ periodo: '<script>"x"', tuvo: false }] });
+  assert.doesNotMatch(svg, /<script>/);
+  assert.match(svg, /&lt;script&gt;/);
+});
+
+test("tiraOcurrenciasSVG: tira vacia no dibuja nada", () => {
+  assert.equal(tiraOcurrenciasSVG({ tira: [] }), "");
+});
+
 test("barraApiladaHTML: la etiqueta de un segmento se escapa", () => {
   const html = barraApiladaHTML({ segmentos: [{ clase: "en_plazo", valor: 1, etiqueta: "<b>x</b>" }] });
   assert.match(html, /&lt;b&gt;/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
+});
+
+test("histogramaHTML: una columna por bin, con su conteo visible", () => {
+  const html = histogramaHTML({ bins: [
+    { etiqueta: "antes", cantidad: 3 }, { etiqueta: "el dia", cantidad: 7 },
+  ] });
+  assert.equal((html.match(/histo-col/g) || []).length, 2);
+  assert.match(html, />7</);
+});
+
+test("histogramaHTML: la altura es relativa al bin mas alto", () => {
+  const html = histogramaHTML({ bins: [
+    { etiqueta: "a", cantidad: 5 }, { etiqueta: "b", cantidad: 10 },
+  ] });
+  assert.match(html, /height: 50%/);
+  assert.match(html, /height: 100%/);
+});
+
+test("histogramaHTML: todo en cero muestra el estado vacio y no divide por cero", () => {
+  const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 0 }] });
+  assert.match(html, /Sin cierres registrados/);
+  assert.doesNotMatch(html, /NaN/);
+});
+
+test("OBJETIVO_PCT es 80, el umbral 'alto' de clasificar", () => {
+  assert.equal(OBJETIVO_PCT, 80);
+});
+
+test("barraHorizontalHTML: sin conObjetivo no dibuja la marca (por defecto)", () => {
+  const html = barraHorizontalHTML({ id: "b", label: "A", porcentaje: 40, color: "bajo" });
+  assert.doesNotMatch(html, /barra-objetivo/);
+});
+
+test("barraHorizontalHTML: con conObjetivo dibuja la marca al 80%", () => {
+  const html = barraHorizontalHTML({ id: "b", label: "A", porcentaje: 40, color: "bajo", conObjetivo: true });
+  assert.match(html, /class="barra-objetivo"[^>]*left: 80%/);
+});
+
+test("rankingBarrasHTML: nunca dibuja objetivo, porque sus barras son conteos", () => {
+  const html = rankingBarrasHTML([{ sucursal: "S1", count: 4 }], {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
+  assert.doesNotMatch(html, /barra-objetivo/);
+});
+
+test("sparklineSVG: con conObjetivo dibuja la linea al 80% de la escala fija", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }], alto: 50, conObjetivo: true });
+  assert.match(html, /class="sparkline-objetivo"/);
+  assert.match(html, /y1="10"/);
+});
+
+test("sparklineSVG: sin conObjetivo el SVG queda exactamente como antes", () => {
+  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }] });
+  assert.doesNotMatch(html, /sparkline-objetivo/);
 });

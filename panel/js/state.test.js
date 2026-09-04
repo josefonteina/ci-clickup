@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crearEstadoInicial, serializarEstado, deserializarEstado, VENTANAS, TABS } from "./state.js";
+import { readFileSync } from "node:fs";
+import { crearEstadoInicial, serializarEstado, deserializarEstado, VENTANAS, TABS, AGRUPACIONES } from "./state.js";
 
 const NOW = new Date("2026-08-20T00:00:00Z");
 
@@ -10,6 +11,14 @@ test("crearEstadoInicial: la fecha ancla es hoy y la ventana por defecto es mes"
   assert.equal(s.ventana, "mes");
   assert.equal(s.tab, "ejecutivo");
   assert.equal(s.empresa, "todas");
+});
+
+test("AGRUPACIONES incluye tipo, la dimension que estaba en el snapshot sin usar", () => {
+  assert.deepEqual(AGRUPACIONES, ["area", "frecuencia", "sucursal", "responsable", "tipo"]);
+});
+
+test("deserializarEstado: g=tipo es una agrupacion valida", () => {
+  assert.equal(deserializarEstado("g=tipo").agruparPor, "tipo");
 });
 
 test("serializarEstado: omite los campos que estan en su valor por defecto", () => {
@@ -95,7 +104,7 @@ test("deserializarEstado: ignora parametros desconocidos sin romper", () => {
 
 test("VENTANAS y TABS exponen los valores que la UI ofrece", () => {
   assert.deepEqual(VENTANAS, ["dia", "semana", "quincena", "mes", "trimestre", "anio"]);
-  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico"]);
+  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"]);
 });
 
 test("crearEstadoInicial: sucursales arranca como lista vacia (= todas las sucursales)", () => {
@@ -130,4 +139,48 @@ test("deserializarEstado: deduplica una sucursal repetida en el hash", () => {
 
 test("deserializarEstado: descarta valores vacios de 'sucursal'", () => {
   assert.deepEqual(deserializarEstado("sucursal=&sucursal=CDE", crearEstadoInicial(NOW)).sucursales, ["CDE"]);
+});
+
+test("serializarEstado: anomaliasModo viaja en el hash solo si no es el default", () => {
+  const base = crearEstadoInicial(new Date("2026-09-03T00:00:00Z"));
+  assert.doesNotMatch(serializarEstado(base), /am=/);
+  assert.match(serializarEstado({ ...base, anomaliasModo: "detalle" }), /am=detalle/);
+});
+
+test("deserializarEstado: anomaliasModo invalido cae al default agrupadas", () => {
+  assert.equal(deserializarEstado("am=cualquiera").anomaliasModo, "agrupadas");
+  assert.equal(deserializarEstado("am=detalle").anomaliasModo, "detalle");
+});
+
+test("TABS, el <nav> del HTML y la paleta declaran las MISMAS pestañas", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const delNav = [...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(delNav, TABS, "el <nav> de index.html quedo desincronizado de TABS");
+
+  const atajos = readFileSync(new URL("./atajos.js", import.meta.url), "utf8");
+  const dePaleta = [...atajos.matchAll(/\{ valor: "([a-z]+)", etiqueta:/g)].map((m) => m[1]);
+  assert.deepEqual(dePaleta, TABS, "PESTANAS de atajos.js quedo desincronizado de TABS");
+});
+
+test("cada pestaña tiene su <section id=tab-...> en el HTML", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  for (const tab of TABS) assert.match(html, new RegExp(`id="tab-${tab}"`));
+});
+
+test("crearEstadoInicial incluye el estado de la pestaña Calidad", () => {
+  const base = crearEstadoInicial(new Date("2026-09-03T00:00:00Z"));
+  assert.equal(base.calidadBusqueda, "");
+  assert.equal(base.calidadOrden, null);
+  assert.equal(base.calidadFiltroProblema, null);
+});
+
+test("el estado de Calidad hace round-trip por el hash", () => {
+  const base = crearEstadoInicial(new Date("2026-09-03T00:00:00Z"));
+  const estado = { ...base, tab: "calidad", calidadBusqueda: "cde",
+    calidadFiltroProblema: "sin_resultado", calidadOrden: { campo: "cod", dir: "asc" } };
+  const vuelta = deserializarEstado(serializarEstado(estado, base), base);
+  assert.equal(vuelta.tab, "calidad");
+  assert.equal(vuelta.calidadBusqueda, "cde");
+  assert.equal(vuelta.calidadFiltroProblema, "sin_resultado");
+  assert.deepEqual(vuelta.calidadOrden, { campo: "cod", dir: "asc" });
 });

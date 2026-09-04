@@ -19,7 +19,7 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 PESTANAS_PANEL = (
-    "Las pestanas del panel son EXACTAMENTE estas 6, en este orden -- nunca "
+    "Las pestanas del panel son EXACTAMENTE estas 7, en este orden -- nunca "
     "describas una inventando contenido, usa solo esto:\n"
     "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
     "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
@@ -44,6 +44,14 @@ PESTANAS_PANEL = (
     "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
     "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
     "un grafico de cumplimiento -- no la confundas con Evolucion.\n"
+    "- Calidad: los registros mal cargados, no las anomalias. Cruza el campo "
+    "'5 RESULTADO' contra el checklist CRITERIOS y lista cinco problemas: declara "
+    "CON ANOMALIAS sin ningun criterio tildado (la anomalia no se ve en el panel), "
+    "anomalia con el criterio tildado pero la evidencia en 0 (no dice cuanta se "
+    "reviso), "
+    "declara SIN ANOMALIAS con un criterio tildado (contradice al auditor), cerrada "
+    "sin cargar 5 RESULTADO, y sin responsable asignado. Cubre el periodo en "
+    "pantalla, igual que el resto del panel, y NO afecta el % ni las anomalias.\n"
     "El periodo se elige con una de 6 ventanas de tiempo (dia, semana, quincena, "
     "mes, trimestre, anio) mas una fecha ancla. El % de cada ventana solo cuenta "
     "las frecuencias cuyo periodo completo cabe dentro de ella (dia = solo Diario; "
@@ -56,8 +64,8 @@ PESTANAS_PANEL = (
 # con la lista vieja de 4 ventanas y 5 pestanas cuando el panel ya tenia 6 de cada una (hay un
 # test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
-_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico")
-_AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable")
+_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad")
+_AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable", "tipo")
 _MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_NOMBRE = 80
@@ -340,15 +348,20 @@ TOOLS = [
                 "name": "get_desglose",
                 "description": (
                     "Desglosa el % de cumplimiento agrupado por area, frecuencia, codigo de "
-                    "tarea, sucursal o responsable. Cuando campo='sucursal', cada fila tambien "
-                    "trae el conteo por estado (en_plazo, vencida_abierta, cumplida_a_tiempo, "
-                    "cumplida_tarde, total) igual que get_cumplimiento -- usa esos conteos, no "
-                    "'porcentaje', para preguntas de 'como va hoy/esta semana' por sucursal."
+                    "tarea, sucursal, responsable o tipo de tarea. Cuando campo='sucursal', cada "
+                    "fila tambien trae el conteo por estado (en_plazo, vencida_abierta, "
+                    "cumplida_a_tiempo, cumplida_tarde, total) igual que get_cumplimiento -- usa "
+                    "esos conteos, no 'porcentaje', para preguntas de 'como va hoy/esta semana' "
+                    "por sucursal."
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["area", "frecuencia", "cod", "sucursal", "responsable"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["area", "frecuencia", "cod", "sucursal", "responsable", "tipo"],
+                            "description": "'tipo' agrupa por tipo de tarea: CAMPO, ANALISIS u OPERATIVA.",
+                        },
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {"type": "string"},
                         "responsable": _RESPONSABLE_PROP,
@@ -514,8 +527,8 @@ TOOLS = [
                 "name": "listar_valores",
                 "description": (
                     "Devuelve la lista de valores reales para un campo (empresa, "
-                    "sucursal, area, frecuencia, codigo de tarea o responsable). Usar SIEMPRE "
-                    "antes de filtrar por un nombre si no estas seguro de que "
+                    "sucursal, area, frecuencia, codigo de tarea, responsable o tipo de tarea). "
+                    "Usar SIEMPRE antes de filtrar por un nombre si no estas seguro de que "
                     "exista exactamente como lo escribio el usuario -- incluidas "
                     "las frecuencias (ej. confirmar si existe 'S/necesidad' antes "
                     "de listarlas de memoria)."
@@ -523,7 +536,11 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable", "tipo"],
+                            "description": "'tipo' es el tipo de tarea: CAMPO, ANALISIS u OPERATIVA.",
+                        },
                         "empresa": {
                             "type": "string",
                             "description": "Opcional, solo tiene efecto si campo='sucursal' -- acota la lista a las sucursales de esa empresa en vez de mezclar las de todas.",

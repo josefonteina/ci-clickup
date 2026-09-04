@@ -57,6 +57,15 @@
   --ease-entra: cubic-bezier(0, 0, 0.2, 1);
   --ease-sale: cubic-bezier(0.4, 0, 1, 1);
 
+
+  /* Paleta propia del nucleo del chat. En claro va MAS saturada y oscura que en oscuro: el cian
+     #40e6ff del tema oscuro sobre el fondo #f8fafc practicamente no se ve. Como cualquier token
+     de color, vive en los cuatro lugares (:root, el @media dark, y los dos [data-theme]). */
+  --chat-brillo: #a5f3fc;
+  --chat-cian: #0284c7;
+  --chat-violeta: #6d28d9;
+  --chat-glow: rgba(109, 40, 217, 0.38);
+
   --fuente-base: 'Inter', system-ui, sans-serif;
 }
 
@@ -80,6 +89,11 @@
     --sombra-reposo: none;
     --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
     --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
+
+    --chat-brillo: #eafcff;
+    --chat-cian: #40e6ff;
+    --chat-violeta: #a855f7;
+    --chat-glow: rgba(64, 230, 255, 0.55);
   }
 }
 
@@ -125,7 +139,18 @@ button, input, select { font-family: inherit; font-size: var(--txt-base); }
 .barra-sin_datos, .donut-relleno.donut-sin_datos { background: linear-gradient(180deg, color-mix(in srgb, var(--color-sin-datos) 85%, white 15%), var(--color-sin-datos)); stroke: var(--color-sin-datos); }
 .barra-accent { background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); }
 
-.donut-relleno { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray var(--dur-media) var(--ease-entra); }
+/* Entrada del donut: el arco se "dibuja" desde cero. Es CSS puro y no toca el render, a
+   diferencia de un morph de barras entre filtros, que exigiria DOM keyed en vez de innerHTML y
+   romperia la testeabilidad de los seis renders sin jsdom. El bloque global de
+   prefers-reduced-motion mas abajo ya la neutraliza. */
+@keyframes donut-dibujar { from { stroke-dashoffset: var(--donut-circunferencia); } }
+.donut-relleno {
+  fill: none; stroke-width: 11; stroke-linecap: round;
+  transition: stroke-dasharray var(--dur-media) var(--ease-entra);
+  --donut-circunferencia: 251.33;   /* 2*PI*40, igual que DONUT_CIRCUNFERENCIA en charts.js */
+  stroke-dashoffset: 0;
+  animation: donut-dibujar var(--dur-media) var(--ease-entra) both;
+}
 .donut-fondo { fill: none; stroke: var(--color-borde); stroke-width: 10; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: left; }
@@ -285,6 +310,14 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 }
 .toggle-btn.toggle-activo { background: var(--color-acento); color: var(--color-acento-texto); }
 
+/* Tira de ocurrencias (patron contribution graph). Las celdas limpias son el borde, no el
+   fondo: con fondo, 24 celdas limpias pesan visualmente mas que 2 con anomalia. */
+.tira { display: block; }
+.tira-celda { fill: var(--color-borde); }
+.tira-celda--anomalia { fill: var(--color-bajo); }
+.celda-tira { white-space: nowrap; }
+.issue-racha { font-size: var(--txt-xs); font-weight: 700; margin-left: var(--sp-1); }
+
 .punto-estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .punto-estado.punto-alto { background: var(--color-alto); }
 .punto-estado.punto-medio { background: var(--color-medio); }
@@ -368,7 +401,7 @@ main { padding: 16px; }
 .barra-clickeable:hover { background: var(--color-bg); }
 .barra-activa { outline: 2px solid var(--color-acento); border-radius: 6px; }
 .barra-label { font-size: var(--txt-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.barra-track { background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
+.barra-track { position: relative; background: var(--color-borde); border-radius: 4px; height: 12px; overflow: hidden; }
 .barra-relleno {
   height: 100%; border-radius: 4px; transition: width var(--dur-media) var(--ease-entra);
   animation: barra-entrar var(--dur-media) var(--ease-entra) both;
@@ -376,6 +409,16 @@ main { padding: 16px; }
 }
 @keyframes barra-entrar { from { width: 0 !important; } }
 .barra-valor { font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Marca de objetivo, DENTRO de .barra-track y por encima del relleno, para que se vea tambien
+   cuando la barra lo supera. .barra-track ya tiene position: relative (arriba); el marcador va
+   de top:0 a bottom:0, sin sobresalir: overflow: hidden recorta cualquier cosa que se salga
+   de la pista. */
+.barra-objetivo {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--color-texto-secundario); opacity: 0.55; pointer-events: none;
+}
+.sparkline-objetivo { stroke: var(--color-texto-secundario); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
 
 /* El tooltip dispara en hover, en foco de teclado y con .tooltip-visible (que agrega el
    handler de pointerdown para touch, donde no existe hover). white-space normal + max-width:
@@ -490,17 +533,125 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--color-acento);
+  background: transparent;
   color: var(--color-acento-texto);
   border: none;
-  box-shadow: var(--sombra-flotante);
+  box-shadow: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 40;
 }
-.chat-burbuja:hover { background: var(--color-acento-hover); }
+.chat-burbuja:hover { background: transparent; }
+
+/* Los stop-color del SVG son solo el fallback; la paleta real por tema entra por aca. Un
+   custom property no se puede usar dentro de un atributo de presentacion del HTML, asi que
+   los colores del nucleo tienen que declararse en CSS y no en el markup. */
+.chat-nucleo-stop-brillo { stop-color: var(--chat-brillo); }
+.chat-nucleo-stop-1 { stop-color: var(--chat-cian); }
+.chat-nucleo-stop-2 { stop-color: var(--chat-violeta); }
+
+.chat-nucleo {
+  overflow: visible;
+  filter: drop-shadow(0 0 6px var(--chat-glow));
+}
+/* La esfera es la figura principal; las orbitas van finitas y semitransparentes adelante para
+   no volver a convertir el icono en un atomo. El borde oscuro es lo que la cierra como bola
+   sobre un fondo claro, donde el degradado solo no alcanza. */
+.chat-nucleo-bola {
+  transform-origin: center;
+  stroke: var(--chat-violeta);
+  stroke-width: .4;
+  stroke-opacity: .5;
+  animation: chat-nucleo-pulso 3.1s ease-in-out infinite;
+}
+.chat-nucleo-aura {
+  transform-origin: center;
+  animation: chat-nucleo-respiro 4.8s ease-in-out infinite;
+}
+.chat-nucleo-centro {
+  transform-origin: center;
+  fill: var(--chat-brillo);
+  filter: blur(.6px);
+  animation: chat-nucleo-pulso 2.4s ease-in-out infinite;
+}
+.chat-nucleo-reflejo { fill: var(--chat-brillo); opacity: .42; filter: blur(.5px); }
+/* Cada onda con su propia duracion: con la misma para las tres, los anillos salen en fila
+   ordenada y parece un radar. Desfasadas, la bola late de forma irregular. */
+.chat-nucleo-onda {
+  transform-box: view-box;
+  transform-origin: center;
+  fill: none;
+  stroke: var(--chat-cian);
+  stroke-width: .65;
+  opacity: .32;
+  animation: chat-nucleo-onda 3.6s ease-out infinite;
+}
+.chat-nucleo-onda--2 { animation-duration: 4.4s; animation-delay: 1.1s; stroke: var(--chat-violeta); }
+.chat-nucleo-onda--3 { animation-duration: 5.2s; animation-delay: 2.2s; }
+.chat-nucleo-plasma {
+  transform-box: view-box;
+  transform-origin: center;
+  fill: var(--chat-brillo);
+  opacity: .34;
+  /* Desenfocado: sin esto las dos elipses se leen como figuras geometricas superpuestas y no
+     como energia. El blur va en la elipse y el clip en el grupo padre, en ese orden, para que
+     el desenfoque no derrita tambien el borde de la esfera. */
+  filter: blur(.9px);
+  animation: chat-nucleo-plasma 4.2s ease-in-out infinite;
+}
+.chat-nucleo-plasma--inversa { animation-duration: 6.5s; animation-direction: reverse; opacity: .26; }
+.chat-nucleo-orbita {
+  transform-box: view-box;
+  transform-origin: center;
+  opacity: .6;
+  animation: chat-nucleo-giro 5s linear infinite;
+}
+.chat-nucleo-orbita ellipse { stroke: var(--chat-cian); }
+.chat-nucleo-orbita circle { fill: var(--chat-cian); }
+.chat-nucleo-orbita--inversa { animation-direction: reverse; animation-duration: 3.6s; }
+.chat-nucleo-orbita--inversa ellipse { stroke: var(--chat-violeta); }
+.chat-nucleo-orbita--inversa circle { fill: var(--chat-violeta); }
+/* fill-box y no el view-box heredado: sin esto la particula escala respecto del centro del
+   SVG, asi que "pulsar" la aleja y la acerca del nucleo en vez de hacerla titilar. */
+.chat-nucleo-particula {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chat-nucleo-pulso 1.8s ease-in-out infinite;
+}
+.chat-burbuja:hover .chat-nucleo,
+.chat-burbuja:focus-visible .chat-nucleo {
+  filter: drop-shadow(0 0 12px var(--chat-glow)) drop-shadow(0 0 5px var(--chat-cian));
+}
+/* Cuatro pasos desparejos en vez de un 50%: un pulso sinusoidal se lee como un latido mecanico,
+   y lo que se busca es que la energia fluctue. */
+@keyframes chat-nucleo-pulso {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  28% { transform: scale(1.09); opacity: .86; }
+  52% { transform: scale(1.01); opacity: .97; }
+  76% { transform: scale(1.13); opacity: .82; }
+}
+@keyframes chat-nucleo-respiro {
+  0%, 100% { transform: scale(1); opacity: .55; }
+  50% { transform: scale(1.16); opacity: .8; }
+}
+@keyframes chat-nucleo-giro { to { transform: rotate(360deg); } }
+@keyframes chat-nucleo-onda {
+  0% { transform: scale(.92); opacity: 0; }
+  20% { opacity: .5; }
+  100% { transform: scale(1.72); opacity: 0; }
+}
+@keyframes chat-nucleo-plasma {
+  0%, 100% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(180deg) scale(1.18); }
+}
+/* Sin animacion queda la esfera quieta con sus tres anillos concentricos: se sigue entendiendo,
+   solo que sin movimiento. Por eso la opacidad base de la onda no es 0 (el 0% del keyframe si). */
+@media (prefers-reduced-motion: reduce) {
+  .chat-nucleo-centro, .chat-nucleo-orbita, .chat-nucleo-particula, .chat-nucleo-onda,
+  .chat-nucleo-plasma, .chat-nucleo-bola, .chat-nucleo-aura { animation: none; }
+}
 
 .chat-panel {
   position: fixed;
@@ -668,7 +819,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .ejec-hero-tendencia-pie { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .ejec-hero .donut { width: 150px; height: 150px; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+/* auto-fit y no un numero fijo de columnas: Ejecutivo y Calidad tienen 5 tiles cada uno desde
+   2026-09-04 y con `repeat(4, 1fr)` el quinto caia solo a una segunda fila. Con auto-fit, las
+   pistas vacias colapsan y los tiles que haya se estiran para ocupar la fila -- una pestaña
+   con un tile mas o menos no vuelve a partirse sin que nadie toque el CSS. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
 .tile { display: flex; flex-direction: column; gap: 2px; }
 .tile-valor { font-size: var(--txt-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tile-etiqueta { font-size: var(--txt-sm); font-weight: 600; }
@@ -679,6 +834,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .tile-clickeable { cursor: pointer; transition: box-shadow var(--dur-rapida) var(--ease-entra), transform var(--dur-rapida) var(--ease-entra); }
 .tile-clickeable:hover { box-shadow: var(--sombra-hover); transform: translateY(-2px); }
 .tile-clickeable:active { transform: scale(0.98); }
+.tile-activo { border-color: var(--color-acento); box-shadow: var(--sombra-hover); }
 
 /* Titulo de la seccion y su toggle de nivel en la misma linea. El toggle a la derecha para que
    el titulo siga siendo lo primero que se lee. */
@@ -706,7 +862,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .fila-atencion { cursor: pointer; }
 .fila-atencion:hover { background: var(--color-bg); }
 
-@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) {
   .tiles { grid-template-columns: 1fr; }
   .ejec-hero { flex-direction: column; align-items: stretch; }
@@ -753,6 +908,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --sombra-reposo: none;
   --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
   --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
+
+  --chat-brillo: #eafcff;
+  --chat-cian: #40e6ff;
+  --chat-violeta: #a855f7;
+  --chat-glow: rgba(64, 230, 255, 0.55);
   color-scheme: dark;
 }
 
@@ -776,6 +936,10 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --sombra-reposo: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
   --sombra-hover: 0 4px 10px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.08);
   --sombra-flotante: 0 10px 24px rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.08);
+  --chat-brillo: #a5f3fc;
+  --chat-cian: #0284c7;
+  --chat-violeta: #6d28d9;
+  --chat-glow: rgba(109, 40, 217, 0.38);
   color-scheme: light;
 }
 
@@ -848,6 +1012,13 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
      refuerzo y no el unico canal). */
   .celda-valor { border: 1pt solid #000; color: #000 !important; background: none !important; }
   .apilada-tramo { border-right: 1pt solid #000; }
+
+  /* En papel el color no llega: la celda con anomalia pasa a relleno negro y la limpia a borde. */
+  .tira-celda { fill: #fff; stroke: #999; stroke-width: 0.5; }
+  .tira-celda--anomalia { fill: #000; stroke: #000; }
+  .histo-barra { background: #000 !important; }
+  .barra-objetivo { background: #000 !important; opacity: 1 !important; }
+  .sparkline-objetivo { stroke: #000 !important; opacity: 1 !important; }
   @page { margin: 12mm; }
 }
 
@@ -892,7 +1063,12 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   color: var(--color-texto-secundario); min-width: 74px; flex-shrink: 0;
 }
 .paleta-item-activo .paleta-tipo { color: var(--color-acento-texto); opacity: 0.85; }
-.paleta-etiqueta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paleta-etiqueta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.paleta-borrar {
+  flex-shrink: 0; margin-left: auto; border: none; background: transparent; cursor: pointer;
+  color: inherit; opacity: 0.6; font-size: var(--txt-md); line-height: 1; padding: var(--sp-1);
+}
+.paleta-borrar:hover { opacity: 1; }
 .paleta-vacio { padding: var(--sp-3); color: var(--color-texto-secundario); font-style: italic; }
 .paleta-pie {
   margin: 0; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--color-borde);
@@ -923,3 +1099,11 @@ kbd {
 .descarga-grupo { display: inline-flex; gap: var(--sp-1); }
 .btn-descarga--secundario { background: transparent; color: var(--color-acento-texto); }
 .btn-descarga--secundario:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+
+/* Histograma de cierre: columnas de alto proporcional, con el conteo arriba y la etiqueta
+   abajo. Sin libreria -- son 6 columnas, un flex alcanza. */
+.histo { display: flex; align-items: flex-end; gap: var(--sp-2); height: 160px; margin-bottom: var(--sp-5); }
+.histo-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: var(--sp-1); }
+.histo-valor { font-size: var(--txt-sm); font-weight: 600; color: var(--color-texto-secundario); }
+.histo-barra { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); transition: height var(--dur-media) var(--ease-entra); }
+.histo-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); text-align: center; line-height: 1.2; }

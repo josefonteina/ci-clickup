@@ -56,6 +56,76 @@ test("renderDesglose: no incluye la vieja seccion 'Evolución mensual' ni grafic
   assert.doesNotMatch(container.innerHTML, /barra-vertical/);
 });
 
+test("renderDesglose: cada fila de codigo trae su sparkline de tendencia", () => {
+  const container = {};
+  const inst = (mes, cerrada) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: `M${mes}`, responsable: "R1",
+    start_date: `2026-0${mes}-01T00:00:00Z`, due_date: `2026-0${mes}-28T00:00:00Z`,
+    status_type: cerrada ? "closed" : "open", status: cerrada ? "ejecutado" : "pendiente",
+    date_closed: cerrada ? `2026-0${mes}-20T00:00:00Z` : null, criterios: [], comentario: "",
+  });
+  renderDesglose(container, [inst(7, true), inst(8, false)], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "area", filtro: null, orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /class="sparkline"/);
+});
+
+test("renderDesglose: la tabla de codigos tiene 8 columnas", () => {
+  const container = {};
+  renderDesglose(container, [{
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  }], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+        agruparPor: "area", filtro: null, orden: null, busqueda: "" });
+  // /<th[\s>]/ y no /<th[^>]*>/: el segundo tambien matchea <thead>, asi que contaba 8 con
+  // 7 columnas reales y paso en falso antes de que existiera la octava.
+  const encabezados = container.innerHTML.match(/<th[\s>]/g) || [];
+  assert.equal(encabezados.length, 8);
+});
+
+test("renderDesglose: los colspan de las filas expandidas suman 8 columnas", () => {
+  const container = {};
+  const base = {
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  };
+  renderDesglose(container, [base], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "area", filtro: null, orden: null, busqueda: "",
+    desgloseExpandido: new Set([7]), periodosExpandido: new Set(["7::S1::SEC"]),
+  });
+  assert.match(container.innerHTML, /colspan="4"/);
+  assert.match(container.innerHTML, /colspan="7"/);
+  assert.doesNotMatch(container.innerHTML, /colspan="3"/);
+  assert.doesNotMatch(container.innerHTML, /colspan="6"/);
+});
+
+test("renderDesglose: agrupa por tipo de tarea", () => {
+  const container = {};
+  const inst = (tipo, cod) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod, nombre: "T", tipo,
+    area: "TESORERIA", frecuencia: "Mensual", periodo: "M8", responsable: "R1",
+    start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-28T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-08-20T00:00:00Z",
+    criterios: [], comentario: "",
+  });
+  renderDesglose(container, [inst("CAMPO", 1), inst("ANÁLISIS", 2)], {
+    ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    agruparPor: "tipo", filtro: null, orden: null, busqueda: "",
+  });
+  assert.match(container.innerHTML, /CAMPO/);
+  assert.match(container.innerHTML, /ANÁLISIS/);
+  assert.match(container.innerHTML, /data-agrupar-por="tipo"[^>]*class="[^"]*toggle-activo|toggle-activo[^"]*"[^>]*data-agrupar-por="tipo"/);
+});
+
 test("renderResumen: una tarea con sucursales en estados distintos aparece en ambas columnas del kanban", () => {
   const instances = [
     instanciaBase({ cod: 163, nombre: "Control trimestral", frecuencia: "Trimestral", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-06-15" }),
@@ -316,7 +386,7 @@ test("renderAnomalias: el pseudo-filtro periodoActual no acota las filas ni dibu
   const container = {};
   renderAnomalias(container, [conAnomalia], {
     ventana: "mes", anio: 2026, mes: 7,
-    filtros: [{ campo: "periodoActual", valor: "todas" }], orden: null, busqueda: "",
+    filtros: [{ campo: "periodoActual", valor: "todas" }], orden: null, busqueda: "", modo: "detalle",
   });
   assert.match(container.innerHTML, /Faltante/, "la anomalia debe seguir visible");
   assert.doesNotMatch(container.innerHTML, /chip-filtro-activo/, "no debe mostrar un chip para el pseudo-filtro");
@@ -330,7 +400,7 @@ test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
   const container = {};
   renderAnomalias(container, [base({ cod: 5, sucursal: "A" }), base({ cod: 6, sucursal: "B" })], {
     ventana: "mes", anio: 2026, mes: 7,
-    filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "",
+    filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "", modo: "detalle",
   });
   assert.match(container.innerHTML, /chip-filtro-activo/);
   assert.match(container.innerHTML, /<td>5<\/td>/, "la anomalia de la sucursal A debe estar");
@@ -383,4 +453,90 @@ test("chipsGlobalesHTML: escapa el nombre de sucursal, tambien dentro de data-va
 
 test("chipsGlobalesHTML: tolera sucursales ausente (undefined) sin lanzar", () => {
   assert.equal(chipsGlobalesHTML({ empresa: "todas" }), "");
+});
+
+test("renderAnomalias: en modo agrupadas muestra una fila por issue con ocurrencias y racha", () => {
+  const container = {};
+  const inst = (periodo, start, tuvo) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo, responsable: "R1",
+    start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+    date_closed: start, comentario: "", resultado: tuvo ? "CON ANOMALÍAS" : "SIN ANOMALÍAS",
+    criterios: [{ criterio: "Faltante", resuelto: tuvo, evidencia: tuvo ? 4 : null }],
+  });
+  renderAnomalias(container, [
+    inst("S1", "2026-08-03T00:00:00Z", true),
+    inst("S2", "2026-08-10T00:00:00Z", true),
+  ], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+       filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  assert.match(container.innerHTML, /class="tira"/);
+  assert.match(container.innerHTML, /Faltante/);
+  assert.doesNotMatch(container.innerHTML, /NaN/);
+});
+
+const instAnomalia = (criterio, evidencia, cod = 55, start = "2026-08-03T00:00:00Z") => ({
+  empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod, nombre: `T${cod}`,
+  area: "TESORERIA", frecuencia: "Semanal", periodo: start, responsable: "R1",
+  start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+  date_closed: start, comentario: "", resultado: "CON ANOMALÍAS",
+  criterios: [{ criterio, resuelto: true, evidencia }],
+});
+
+test("renderAnomalias: en modo agrupadas los encabezados son ordenables (incluida la evidencia)", () => {
+  const container = {};
+  renderAnomalias(container, [instAnomalia("Faltante", 5)], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  // Modo detalle: la evidencia siempre fue ordenable. Modo agrupadas nacio sin ningun
+  // data-orden, asi que la vista por defecto de la pestaña dejo de poder ordenarse.
+  for (const campo of ["empresa", "sucursal", "cod", "criterio", "ocurrencias", "primera", "ultima", "ultimaEvidencia", "responsable"]) {
+    assert.match(container.innerHTML, new RegExp(`data-orden="${campo}"`), `falta el orden por ${campo}`);
+  }
+});
+
+test("renderAnomalias: en modo agrupadas ordena por la ultima evidencia, no solo por ocurrencias", () => {
+  const datos = [instAnomalia("Faltante", 5, 1), instAnomalia("Sobrante", 100, 2), instAnomalia("Rotura", 40, 3)];
+  const posiciones = (orden) => {
+    const container = {};
+    renderAnomalias(container, datos, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+      filtros: [], orden, busqueda: "", modo: "agrupadas" });
+    // Solo la tabla: los rankings de arriba tambien nombran cada criterio, con su propio orden.
+    const tabla = container.innerHTML.slice(container.innerHTML.indexOf("Problemas recurrentes"));
+    return ["Faltante", "Sobrante", "Rotura"].map((c) => tabla.indexOf(c));
+  };
+  const [f, s, r] = posiciones({ campo: "ultimaEvidencia", dir: "asc" });
+  assert.ok(f < r && r < s, "asc deberia ir 5, 40, 100");
+  const [f2, s2, r2] = posiciones({ campo: "ultimaEvidencia", dir: "desc" });
+  assert.ok(s2 < r2 && r2 < f2, "desc deberia ir 100, 40, 5");
+});
+
+test("renderAnomalias: sin orden explicito manda el default de agruparAnomalias (ocurrencias desc)", () => {
+  const inst = (criterio, start) => ({
+    empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo: start, responsable: "R1",
+    start_date: start, due_date: start, status_type: "closed", status: "ejecutado",
+    date_closed: start, comentario: "", resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio, resuelto: true, evidencia: 1 }],
+  });
+  const container = {};
+  renderAnomalias(container, [
+    inst("Unico", "2026-08-01T00:00:00Z"),
+    inst("Repetido", "2026-08-08T00:00:00Z"),
+    inst("Repetido", "2026-08-15T00:00:00Z"),
+  ], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+       filtros: [], orden: null, busqueda: "", modo: "agrupadas" });
+  assert.ok(container.innerHTML.indexOf("Repetido") < container.innerHTML.indexOf("Unico"));
+});
+
+test("renderAnomalias: en modo detalle sigue mostrando la tabla fila por anomalia", () => {
+  const container = {};
+  renderAnomalias(container, [], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "detalle" });
+  assert.match(container.innerHTML, /No hay anomalías para esta selección/);
+});
+
+test("renderAnomalias: el toggle marca el modo activo", () => {
+  const container = {};
+  renderAnomalias(container, [], { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+    filtros: [], orden: null, busqueda: "", modo: "detalle" });
+  assert.match(container.innerHTML, /data-anomalias-modo="detalle"[^>]*class="[^"]*toggle-activo|toggle-activo[^"]*"[^>]*data-anomalias-modo="detalle"/);
 });

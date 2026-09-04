@@ -179,10 +179,10 @@ def test_system_instruction_prohibe_recalcular_los_numeros_del_tool():
     assert "recalcules" in texto or "recalcular" in texto
 
 
-def test_pestanas_panel_describe_las_seis_pestanas_reales():
+def test_pestanas_panel_describe_las_siete_pestanas_reales():
     assert "Ejecutivo" in chat.PESTANAS_PANEL
-    assert "EXACTAMENTE estas 6" in chat.PESTANAS_PANEL
-    for pestana in ("Resumen", "Desglose", "Evolucion", "Anomalias", "Historico"):
+    assert "EXACTAMENTE estas 7" in chat.PESTANAS_PANEL
+    for pestana in ("Ejecutivo", "Resumen", "Desglose", "Evolucion", "Anomalias", "Historico", "Calidad"):
         assert pestana in chat.PESTANAS_PANEL
 
 
@@ -207,6 +207,20 @@ def test_todas_las_tools_con_ventana_usan_el_mismo_enum():
             if ventana is None:
                 continue
             assert set(ventana["enum"]) == set(chat._VENTANA_PROP["enum"]), tool["name"]
+
+
+def _enum_de_campo(nombre_tool):
+    # chat.TOOLS es [{"functionDeclarations": [tool, ...]}], no una lista plana de tools
+    # (mismo patron ya usado por test_todas_las_tools_con_ventana_usan_el_mismo_enum arriba).
+    tool = next(
+        t for grupo in chat.TOOLS for t in grupo["functionDeclarations"] if t["name"] == nombre_tool
+    )
+    return set(tool["parameters"]["properties"]["campo"]["enum"])
+
+
+def test_get_desglose_y_listar_valores_aceptan_tipo():
+    assert "tipo" in _enum_de_campo("get_desglose")
+    assert "tipo" in _enum_de_campo("listar_valores")
 
 
 # --- Segunda vuelta del 2026-08-21: la vista tambien tiene que describir tab/filtros y decir

@@ -5,10 +5,12 @@ import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPo
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
+import { renderCalidad } from "./calidad.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 import { construirIndicePaleta, buscarEnPaleta, normalizar } from "./atajos.js";
+import { guardarVista, borrarVista, leerVistas, escribirVistas } from "./vistas.js";
 
 const prefiereReducirMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -18,6 +20,10 @@ const ETIQUETA_TEMA = { sistema: "Tema: sistema", claro: "Tema: claro", oscuro: 
 // tambien tiene que respetar la eleccion guardada.
 let preferenciaTema = leerPreferencia(window.localStorage);
 const mqTemaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
+
+// Vistas guardadas: viven solo en la paleta Ctrl+K (ver vistas.js), nunca en un control del
+// encabezado.
+let vistasGuardadas = leerVistas(window.localStorage);
 
 function pintarTema() {
   aplicarTema(preferenciaTema, {
@@ -415,10 +421,18 @@ function renderizarTab(tab) {
     renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
       ...opcionesVentana,
       filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
+      modo: state.anomaliasModo,
     });
   } else if (tab === "historico") {
     renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
       orden: state.historicoOrden, busqueda: state.historicoBusqueda,
+    });
+  } else if (tab === "calidad") {
+    renderCalidad(document.getElementById("tab-calidad"), filtradas, {
+      ...opcionesVentana,
+      orden: state.calidadOrden,
+      busqueda: state.calidadBusqueda,
+      filtroProblema: state.calidadFiltroProblema,
     });
   }
 
@@ -484,7 +498,10 @@ function activarTab(tab, { nuevaEntrada = true } = {}) {
   sincronizarUrl({ nuevaEntrada });
 }
 
-const ETIQUETA_TIPO = { pestana: "Pestaña", empresa: "Empresa", sucursal: "Sucursal", tarea: "Tarea" };
+const ETIQUETA_TIPO = {
+  pestana: "Pestaña", empresa: "Empresa", sucursal: "Sucursal", tarea: "Tarea",
+  vista: "Vista", accion: "Acción",
+};
 
 const paleta = { abierta: false, indice: [], resultados: [], seleccionado: 0 };
 
@@ -496,12 +513,13 @@ function pintarPaleta() {
             role="option" aria-selected="${idx === paleta.seleccionado}" data-paleta-idx="${idx}">
           <span class="paleta-tipo">${ETIQUETA_TIPO[r.tipo]}</span>
           <span class="paleta-etiqueta">${escapeHtml(r.etiqueta)}</span>
+          ${r.tipo === "vista" ? `<button type="button" class="paleta-borrar" data-borrar-vista="${escapeHtml(r.etiqueta)}" title="Borrar vista" aria-label="Borrar vista ${escapeHtml(r.etiqueta)}">×</button>` : ""}
         </li>`).join("");
 }
 
 function abrirPaleta() {
   paleta.abierta = true;
-  paleta.indice = construirIndicePaleta(state.snapshot.instances);
+  paleta.indice = construirIndicePaleta(state.snapshot.instances, vistasGuardadas);
   paleta.resultados = buscarEnPaleta(paleta.indice, "");
   paleta.seleccionado = 0;
   document.getElementById("paleta-overlay").hidden = false;
@@ -518,6 +536,27 @@ function cerrarPaleta() {
 
 function ejecutarPaleta(item) {
   if (!item) return;
+  if (item.tipo === "accion" && item.valor === "guardar-vista") {
+    cerrarPaleta();
+    const nombre = window.prompt("Nombre para esta vista:");
+    if (nombre === null) return;
+    vistasGuardadas = guardarVista(vistasGuardadas, { nombre, hash: serializarEstado(state) });
+    if (!escribirVistas(window.localStorage, vistasGuardadas)) {
+      mostrarToast("No se pudo guardar la vista en este navegador.");
+      return;
+    }
+    mostrarToast(`Vista guardada: ${String(nombre).trim()}`);
+    return;
+  }
+  if (item.tipo === "vista") {
+    cerrarPaleta();
+    Object.assign(state, deserializarEstado(item.valor, crearEstadoInicial()));
+    validarContraSnapshot();
+    sincronizarControles();
+    marcarTodoSucio();
+    activarTab(state.tab);
+    return;
+  }
   if (item.tipo === "pestana") {
     cerrarPaleta();
     activarTab(item.valor);
@@ -575,6 +614,25 @@ function wirePaleta() {
   });
 
   overlay.addEventListener("click", (e) => {
+    const borrar = e.target.closest("[data-borrar-vista]");
+    if (borrar) {
+      // El boton vive DENTRO de la fila clickeable: sin esto, borrar tambien navegaria a la
+      // vista que se acaba de borrar.
+      e.stopPropagation();
+      const sinLaVista = borrarVista(vistasGuardadas, borrar.dataset.borrarVista);
+      if (!escribirVistas(window.localStorage, sinLaVista)) {
+        // Sin esto la vista desaparece de la paleta pero sigue en localStorage, asi que
+        // reaparece sola en la proxima recarga.
+        mostrarToast("No se pudo borrar la vista en este navegador.");
+        return;
+      }
+      vistasGuardadas = sinLaVista;
+      paleta.indice = construirIndicePaleta(state.snapshot.instances, vistasGuardadas);
+      paleta.resultados = buscarEnPaleta(paleta.indice, input.value);
+      paleta.seleccionado = Math.min(paleta.seleccionado, Math.max(paleta.resultados.length - 1, 0));
+      pintarPaleta();
+      return;
+    }
     const item = e.target.closest("[data-paleta-idx]");
     if (item) return ejecutarPaleta(paleta.resultados[Number(item.dataset.paletaIdx)]);
     // Un click en el fondo del overlay (fuera del dialogo) cierra.
@@ -848,13 +906,20 @@ function wireFiltros() {
   document.getElementById("btn-descargar-todo").addEventListener("click", () => {
     descargarReporteCsv({ idBoton: "btn-descargar-todo", instancias: state.snapshot.instances, alcance: "" });
   });
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda" };
-  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda", "calidad-buscador": "calidadBusqueda" };
+  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden", "tab-calidad": "calidadOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
     if (comentarioEl) {
       comentarioEl.classList.toggle("comentario-expandido");
+      return;
+    }
+
+    const modoAnomaliasEl = e.target.closest("[data-anomalias-modo]");
+    if (modoAnomaliasEl) {
+      state.anomaliasModo = modoAnomaliasEl.dataset.anomaliasModo;
+      rerender();
       return;
     }
 
@@ -882,6 +947,15 @@ function wireFiltros() {
     const filtroEl = e.target.closest("[data-filtro-campo]");
     if (filtroEl) {
       const tabActual = document.querySelector("#tabs button.tab-active").dataset.tab;
+      // "calidadTodos" es un pseudo-filtro (igual que "periodoActual" para Anomalías): no hay
+      // ningun campo de instancia llamado asi, asi que no puede llegar a state.filtro -- filtraria
+      // a cero filas en silencio. Solo navega a la pestaña y limpia el filtro de problema.
+      if (filtroEl.dataset.filtroCampo === "calidadTodos") {
+        state.calidadFiltroProblema = null;
+        marcarTodoSucio();
+        activarTab("calidad");
+        return;
+      }
       if (filtroEl.dataset.filtroTab) {
         state.filtro = {
           tab: filtroEl.dataset.filtroTab,
@@ -910,6 +984,8 @@ function wireFiltros() {
     if (limpiarEl) {
       if (limpiarEl.dataset.campo) {
         state.anomaliasFiltros = state.anomaliasFiltros.filter((f) => f.campo !== limpiarEl.dataset.campo);
+      } else if (document.querySelector("#tabs button.tab-active")?.dataset.tab === "calidad") {
+        state.calidadFiltroProblema = null;
       } else {
         state.filtro = null;
       }
@@ -962,6 +1038,14 @@ function wireFiltros() {
     const agruparEl = e.target.closest("[data-agrupar-por]");
     if (agruparEl) {
       state.agruparPor = agruparEl.dataset.agruparPor;
+      rerender();
+      return;
+    }
+
+    const problemaEl = e.target.closest("[data-calidad-problema]");
+    if (problemaEl) {
+      const clave = problemaEl.dataset.calidadProblema;
+      state.calidadFiltroProblema = state.calidadFiltroProblema === clave ? null : clave;
       rerender();
       return;
     }

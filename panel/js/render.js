@@ -1,10 +1,10 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
-  clasificar, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros,
+  clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomalias, aplicarFiltros,
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
-  desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario,
+  desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieDePeriodos,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -160,6 +160,7 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
           filtroTab: "desglose",
           tooltip: s.porcentaje === null ? "Sin datos aún" : `${s.cumplidas} de ${s.esperadas} instancias cumplidas`,
           indice: idx,
+          conObjetivo: true,
         })).join("")}
     </div>
     <h2>Tareas de baja frecuencia</h2>
@@ -178,7 +179,21 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
 
 function encabezadoOrdenable(campo, texto, orden) {
   const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
-  return `<th data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+  return `<th scope="col" data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+}
+
+// Comparador generico de las tablas ordenables. Un campo ausente en la fila (pasa al alternar
+// entre las dos vistas de Anomalias, que no comparten todos los nombres de campo) colapsa a
+// `vacio` en las dos filas: cmp = 0 en todas, y como Array.sort es estable queda el orden por
+// defecto en vez de una tabla revuelta.
+function ordenarPor(filas, orden, vacio = "") {
+  if (!orden) return filas;
+  const { campo, dir } = orden;
+  return [...filas].sort((a, b) => {
+    const va = a[campo] ?? vacio, vb = b[campo] ?? vacio;
+    const cmp = va > vb ? 1 : va < vb ? -1 : 0;
+    return dir === "asc" ? cmp : -cmp;
+  });
 }
 
 function aplicarFiltroActivo(rows, filtro, tabEsperado) {
@@ -207,7 +222,7 @@ function filaPeriodosHTML(periodos) {
   return `
     <tr class="fila-periodos">
       <td></td>
-      <td colspan="6">
+      <td colspan="7">
         <div class="fila-expandible">
           <div class="fila-expandible-inner">
             <div class="periodos-scroll">
@@ -228,7 +243,7 @@ function filaDetalleSucursalHTML(s, cod, nombre, periodosExpandido, instanciasPa
   const filaSucursal = `
     <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" data-sector="${escapeHtml(s.sector)}" role="button" tabindex="0" aria-expanded="${expandida}">
       <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
-      <td colspan="3">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
+      <td colspan="4">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
       <td>${s.esperadas}</td><td>${s.cumplidas}</td>
       <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
     </tr>`;
@@ -237,7 +252,7 @@ function filaDetalleSucursalHTML(s, cod, nombre, periodosExpandido, instanciasPa
   return filaSucursal + filaPeriodosHTML(periodos);
 }
 
-function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido) {
+function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido, serieDe) {
   const expandida = desgloseExpandido.has(c.cod);
   const filaPrincipal = `
     <tr class="fila-${clasificar(c.porcentaje)} fila-codigo" data-toggle-expandir data-cod="${c.cod}" role="button" tabindex="0" aria-expanded="${expandida}">
@@ -245,6 +260,7 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
       <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
       <td>${c.esperadas}</td><td>${c.cumplidas}</td>
       <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+      <td class="celda-tendencia">${sparklineSVG({ serie: serieDe(c.cod), ancho: 80, alto: 20, conObjetivo: true })}</td>
     </tr>`;
   if (!expandida) return filaPrincipal;
   const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
@@ -300,12 +316,22 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
     });
   }
 
+  // Un serieDePeriodos por codigo. Medido contra el snapshot real (5.231 instancias, 78 codigos):
+  // 26 ms en total, porque cada filter angosta el conjunto antes de calcular. No hace falta
+  // ninguna version batcheada.
+  //
+  // Se calcula sobre `instances` (sin recortar por periodo) y NO sobre `filtradas`: la serie son
+  // los ULTIMOS 12 periodos, que por definicion caen fuera de la ventana en pantalla.
+  const serieDe = (cod) => serieDePeriodos(
+    instances.filter((i) => i.cod === cod), { ventana, fecha, cantidad: 12 });
+
   container.innerHTML = `
     <div class="toggle" id="toggle-agrupar" role="group" aria-label="Agrupar por">
       <button type="button" class="toggle-btn${agruparPor === "area" ? " toggle-activo" : ""}" data-agrupar-por="area">Área de Control</button>
       <button type="button" class="toggle-btn${agruparPor === "frecuencia" ? " toggle-activo" : ""}" data-agrupar-por="frecuencia">Frecuencia</button>
       <button type="button" class="toggle-btn${agruparPor === "sucursal" ? " toggle-activo" : ""}" data-agrupar-por="sucursal">Sucursal</button>
       <button type="button" class="toggle-btn${agruparPor === "responsable" ? " toggle-activo" : ""}" data-agrupar-por="responsable">Responsable</button>
+      <button type="button" class="toggle-btn${agruparPor === "tipo" ? " toggle-activo" : ""}" data-agrupar-por="tipo">Tipo de Tarea</button>
     </div>
     ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>` : ""}
     <div class="grafico-barras">
@@ -320,6 +346,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
           activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
           tooltip: g.porcentaje === null ? "Sin datos aún" : `${g.cumplidas} de ${g.esperadas} instancias cumplidas`,
           indice: idx,
+          conObjetivo: true,
         })).join("")}
     </div>
     <h3>Por Código de Tarea</h3>
@@ -333,8 +360,9 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
         ${encabezadoOrdenable("esperadas", "Esperadas", orden)}
         ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
         ${encabezadoOrdenable("porcentaje", "%", orden)}
+        <th scope="col">Tendencia</th>
       </tr></thead><tbody>
-        ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido)).join("")}
+        ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido, serieDe)).join("")}
       </tbody></table></div>`}
   `;
 }
@@ -346,7 +374,36 @@ const ETIQUETA_CAMPO_ANOMALIA = {
   criterio: "Criterio",
 };
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda }) {
+function toggleAnomaliasModoHTML(modo) {
+  const btn = (valor, texto) =>
+    `<button type="button" class="toggle-btn${modo === valor ? " toggle-activo" : ""}" data-anomalias-modo="${valor}">${texto}</button>`;
+  return `<div class="toggle" id="toggle-anomalias-modo" role="group" aria-label="Vista de anomalías">
+    ${btn("agrupadas", "Agrupadas")}${btn("detalle", "Detalle")}
+  </div>`;
+}
+
+// Una fila por issue. La racha es lo que convierte la fila en accionable: "5 ejecuciones
+// seguidas con anomalia" es un control roto, no un incidente.
+function filaIssueHTML(iss) {
+  const racha = iss.racha >= 2
+    ? `<span class="badge-bajo issue-racha">${iss.racha} seguidas</span>`
+    : "";
+  return `<tr>
+    <td>${escapeHtml(iss.empresa)}</td>
+    <td>${escapeHtml(iss.sucursal)}</td>
+    <td>Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
+    <td>${escapeHtml(iss.criterio)}</td>
+    <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
+    <td><strong>${iss.ocurrencias}</strong> ${racha}</td>
+    <td>${formatFechaVencimiento(iss.primera)}</td>
+    <td>${formatFechaVencimiento(iss.ultima)}</td>
+    <td>${formatEvidencia(iss.ultimaEvidencia)}</td>
+    <td>${escapeHtml(iss.responsable)}</td>
+    <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(iss.ultimoComentario)}</td>
+  </tr>`;
+}
+
+export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas" }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
@@ -379,16 +436,24 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     anomalias = anomalias.filter((a) =>
       String(a.cod).includes(q) || a.nombre.toLowerCase().includes(q) || a.criterio.toLowerCase().includes(q));
   }
-  if (orden) {
-    const { campo, dir } = orden;
-    anomalias = [...anomalias].sort((a, b) => {
-      const va = a[campo] ?? "", vb = b[campo] ?? "";
-      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
-      return dir === "asc" ? cmp : -cmp;
-    });
+  anomalias = ordenarPor(anomalias, orden);
+
+  // Los issues se derivan de las instancias ya recortadas por periodo, y despues se filtran por
+  // los mismos chips: asi el toggle cambia la AGRUPACION, no el conjunto de datos.
+  const issuesTodos = agruparAnomalias(filtradas);
+  let issues = filtrosReales.reduce(
+    (acc, f) => acc.filter((i) => String(i[f.campo]) === String(f.valor)), issuesTodos);
+  if (busqueda) {
+    const q = busqueda.toLowerCase();
+    issues = issues.filter((i) =>
+      String(i.cod).includes(q) || i.nombre.toLowerCase().includes(q) || i.criterio.toLowerCase().includes(q));
   }
+  // Sin orden explicito manda el de agruparAnomalias (ocurrencias desc, despues la mas reciente):
+  // el problema mas repetido primero es el default util de esta tabla.
+  issues = ordenarPor(issues, orden);
 
   container.innerHTML = `
+    ${toggleAnomaliasModoHTML(modo)}
     ${filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
       <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
     <div class="rankings">
@@ -397,9 +462,24 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       ${graficoCruzado("sector_lista", "Por Sector", "rk-sector")}
       ${graficoCruzado("criterio", "Por Criterio", "rk-criterio")}
     </div>
-    <h3>Detalle</h3>
+    <h3>${modo === "agrupadas" ? "Problemas recurrentes" : "Detalle"}</h3>
     <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
-    ${anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
+    ${modo === "agrupadas"
+      ? (issues.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
+        <div class="tabla-scroll"><table><thead><tr>
+          ${encabezadoOrdenable("empresa", "Empresa", orden)}
+          ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+          ${encabezadoOrdenable("cod", "Tarea", orden)}
+          ${encabezadoOrdenable("criterio", "Criterio", orden)}
+          <th scope="col">Últimas ejecuciones</th>
+          ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden)}
+          ${encabezadoOrdenable("primera", "Primera", orden)}
+          ${encabezadoOrdenable("ultima", "Última", orden)}
+          ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden)}
+          ${encabezadoOrdenable("responsable", "Responsable", orden)}
+          <th scope="col">Comentario</th>
+        </tr></thead><tbody>${issues.map(filaIssueHTML).join("")}</tbody></table></div>`)
+      : (anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         ${encabezadoOrdenable("empresa", "Empresa", orden)}
         ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
@@ -419,7 +499,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
             <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td>
             <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
-      </tbody></table></div>`}
+      </tbody></table></div>`)}
   `;
 }
 
@@ -432,14 +512,7 @@ export function renderHistorico(container, historico, { orden, busqueda }) {
       String(h.cod).includes(q) || h.nombre.toLowerCase().includes(q) ||
       h.sucursal.toLowerCase().includes(q) || h.empresa.toLowerCase().includes(q));
   }
-  if (orden) {
-    const { campo, dir } = orden;
-    filas = [...filas].sort((a, b) => {
-      const va = a[campo] ?? "", vb = b[campo] ?? "";
-      const cmp = va > vb ? 1 : va < vb ? -1 : 0;
-      return dir === "asc" ? cmp : -cmp;
-    });
-  }
+  filas = ordenarPor(filas, orden);
 
   container.innerHTML = `
     <input type="search" id="historico-buscador" placeholder="Buscar por código, nombre, sucursal o empresa" value="${escapeHtml(busqueda ?? "")}" />
