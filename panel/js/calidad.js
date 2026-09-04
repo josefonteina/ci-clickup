@@ -6,7 +6,7 @@
 // Vive aparte de render.js (que ya concentra cinco renders) siguiendo el precedente de
 // ejecutivo.js. Igual que el resto, SOLO escribe container.innerHTML: nunca toca document, por
 // eso se puede testear con `const container = {}` sin jsdom.
-import { inconsistenciasDeCarga, resumenInconsistencias } from "./metrics.js";
+import { inconsistenciasDeCarga, resumenInconsistencias, filtrarPorVentanaSinFrecuencia } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
 
 const PROBLEMAS = [
@@ -80,9 +80,16 @@ function filaHTML(f) {
   </tr>`;
 }
 
-export function renderCalidad(container, instances, { orden, busqueda, filtroProblema }) {
-  const resumen = resumenInconsistencias(instances);
-  let filas = inconsistenciasDeCarga(instances);
+export function renderCalidad(container, instances, {
+  ventana, anio, mes, fecha, orden, busqueda, filtroProblema,
+}) {
+  // Acotada al periodo en pantalla, igual que las otras seis pestañas. Sin frecuencia (la variante
+  // "SinFrecuencia") por el mismo motivo que las secciones operativas del Ejecutivo: un registro
+  // mal cargado lo esta igual sea Mensual o Diario, y filtrar por frecuencia escondería una
+  // Mensual mal cargada al mirar una quincena. Para ver el acumulado, la ventana "Año".
+  const delPeriodo = filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha });
+  const resumen = resumenInconsistencias(delPeriodo);
+  let filas = inconsistenciasDeCarga(delPeriodo);
 
   if (filtroProblema) filas = filas.filter((f) => f.problema === filtroProblema);
 
@@ -112,7 +119,7 @@ export function renderCalidad(container, instances, { orden, busqueda, filtroPro
     <p class="ejec-nota">Registros donde el campo <strong>5 RESULTADO</strong> y el checklist
       CRITERIOS no coinciden, o que quedaron sin responsable. No afectan el % de cumplimiento ni
       el conteo de anomalías: son cargas que hay que corregir en ClickUp.
-      Cubre todo el año, no solo el período en pantalla.</p>
+      Solo del período en pantalla — para ver el acumulado, elegí la ventana «Año».</p>
     <div class="tiles">${tiles}</div>
     ${resumen.total === 0
       ? `<p class="estado-vacio">No se detectaron problemas de carga en esta selección.</p>`

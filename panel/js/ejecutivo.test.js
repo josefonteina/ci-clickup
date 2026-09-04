@@ -284,18 +284,31 @@ test("renderEjecutivo: en la ventana anio no se duplica la baja frecuencia en lo
 
 test("renderEjecutivo: el tile de calidad cuenta las inconsistencias y navega a esa pestaña", () => {
   const container = {};
-  renderEjecutivo(container, [cerrada({ resultado: "CON ANOMALÍAS" })], {
+  renderEjecutivo(container, [cerrada({ resultado: "CON ANOMALÍAS", criterios: [] })], {
     ...OPCIONES, todasLasInstancias: [],
-    inconsistencias: { declaraConSinCriterio: 1, declaraSinConCriterio: 0, sinResultado: 0, sinResponsable: 0, total: 1 },
   });
   assert.match(container.innerHTML, /data-filtro-tab="calidad"/);
   assert.match(container.innerHTML, /Registros mal cargados/);
+  assert.match(container.innerHTML, /<span class="tile-valor">1<\/span>/);
 });
 
-test("renderEjecutivo: sin el resumen de inconsistencias no dibuja el tile ni rompe", () => {
+test("renderEjecutivo: el tile de calidad cuenta SOLO el periodo en pantalla", () => {
+  const container = {};
+  const mal = (over) => cerrada({ resultado: "CON ANOMALÍAS", criterios: [], ...over });
+  renderEjecutivo(container, [
+    mal({}),
+    // Otro mes: no tiene que sumar al tile aunque este igual de mal cargada.
+    mal({ periodo: "Marzo 2026", start_date: "2026-03-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z" }),
+  ], { ...OPCIONES, todasLasInstancias: [] });
+  const valores = [...container.innerHTML.matchAll(/<span class="tile-valor">(\d+)<\/span>/g)].map((m) => m[1]);
+  // El ultimo tile de la fila es el de calidad.
+  assert.equal(valores.at(-1), "1");
+});
+
+test("renderEjecutivo: sin ninguna inconsistencia el tile queda en 0, no en undefined", () => {
   const container = {};
   renderEjecutivo(container, [], { ...OPCIONES, todasLasInstancias: [] });
-  assert.doesNotMatch(container.innerHTML, /data-filtro-tab="calidad"/);
+  assert.match(container.innerHTML, /data-filtro-tab="calidad"/);
   assert.doesNotMatch(container.innerHTML, /undefined/);
 });
 

@@ -1,7 +1,7 @@
 // panel/js/app.js
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
-import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana, resumenInconsistencias } from "./metrics.js";
+import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
@@ -394,7 +394,6 @@ function renderizarTab(tab) {
       todasLasInstancias: state.snapshot.instances,
       ejecutivoModo: state.ejecutivoModo,
       ejecutivoEmpresa: state.ejecutivoEmpresa,
-      inconsistencias: resumenInconsistencias(filtradas),
     });
   } else if (tab === "resumen") {
     renderResumen(document.getElementById("tab-resumen"), filtradas, {
@@ -430,6 +429,7 @@ function renderizarTab(tab) {
     });
   } else if (tab === "calidad") {
     renderCalidad(document.getElementById("tab-calidad"), filtradas, {
+      ...opcionesVentana,
       orden: state.calidadOrden,
       busqueda: state.calidadBusqueda,
       filtroProblema: state.calidadFiltroProblema,

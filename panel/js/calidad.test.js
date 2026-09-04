@@ -13,7 +13,10 @@ function cerrada(over) {
     ...over,
   };
 }
-const OPCIONES = { orden: null, busqueda: "", filtroProblema: null };
+const OPCIONES = {
+  ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+  orden: null, busqueda: "", filtroProblema: null,
+};
 
 test("renderCalidad: sin inconsistencias felicita en vez de mostrar una tabla vacia", () => {
   const container = {};
@@ -89,4 +92,43 @@ test("renderCalidad: cada problema tiene una explicacion, no solo su codigo inte
   renderCalidad(container, [cerrada({ resultado: "CON ANOMALÍAS" })], OPCIONES);
   assert.doesNotMatch(container.innerHTML, /declara_con_sin_criterio<\/td>/);
   assert.match(container.innerHTML, /Declara CON ANOMALÍAS/);
+});
+
+test("renderCalidad: solo cuenta el período en pantalla, no todo el año", () => {
+  const container = {};
+  const otroMes = cerrada({
+    resultado: "CON ANOMALÍAS", nombre: "Arqueo de marzo", periodo: "Marzo 2026",
+    start_date: "2026-03-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z",
+  });
+  renderCalidad(container, [cerrada({ resultado: "CON ANOMALÍAS" }), otroMes], OPCIONES);
+  assert.doesNotMatch(container.innerHTML, /Arqueo de marzo/);
+  assert.match(container.innerHTML, /<span class="tile-valor">1<\/span>/);
+});
+
+test("renderCalidad: la ventana 'anio' sigue mostrando el acumulado del año", () => {
+  const container = {};
+  const otroMes = cerrada({
+    resultado: "CON ANOMALÍAS", nombre: "Arqueo de marzo", periodo: "Marzo 2026",
+    start_date: "2026-03-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z",
+  });
+  renderCalidad(container, [cerrada({ resultado: "CON ANOMALÍAS" }), otroMes],
+    { ...OPCIONES, ventana: "anio" });
+  assert.match(container.innerHTML, /Arqueo de marzo/);
+});
+
+// Guard contra "arreglarlo" cambiando a filtrarPorVentana: un registro mal cargado lo esta igual
+// sea Mensual o Diario -- la pestaña responde "que se cargo mal", no un porcentaje, asi que no
+// debe filtrar por frecuencia.
+test("renderCalidad: no filtra por frecuencia dentro del período", () => {
+  const container = {};
+  const mensual = cerrada({ resultado: "CON ANOMALÍAS", nombre: "Cierre mensual" });
+  renderCalidad(container, [mensual], { ...OPCIONES, ventana: "quincena", fecha: "2026-08-20" });
+  assert.match(container.innerHTML, /Cierre mensual/);
+});
+
+test("renderCalidad: la nota aclara que es del período en pantalla", () => {
+  const container = {};
+  renderCalidad(container, [cerrada({ resultado: "CON ANOMALÍAS" })], OPCIONES);
+  assert.match(container.innerHTML, /Solo del período en pantalla/);
+  assert.doesNotMatch(container.innerHTML, /Cubre todo el año/);
 });

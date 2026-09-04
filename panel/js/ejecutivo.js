@@ -7,6 +7,7 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
   requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe,
+  resumenInconsistencias,
   bajaFrecuenciaVencida, claveNatural, clasificar, histogramaCierre,
 } from "./metrics.js";
 import {
@@ -122,7 +123,7 @@ function filaArrastradaHTML(f) {
 
 export function renderEjecutivo(container, instances, {
   ventana, anio, mes, fecha, todasLasInstancias = [], now = new Date(),
-  ejecutivoModo = "empresa", ejecutivoEmpresa = null, inconsistencias = null,
+  ejecutivoModo = "empresa", ejecutivoEmpresa = null,
 }) {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
@@ -135,6 +136,10 @@ export function renderEjecutivo(container, instances, {
   // ventana -- acotarlas por frecuencia esconderia justo lo accionable.
   const delPeriodoSinFrecuencia = filtrarPorVentanaSinFrecuencia(instances, opcionesVentana);
   const anomalias = anomaliasDe(delPeriodoSinFrecuencia);
+  // Del MISMO subconjunto que las anomalias de arriba, y calculado aca adentro en vez de recibirlo
+  // por parametro: los dos tiles estan uno al lado del otro, y recibirlo ya listo era como venian
+  // las cuentas del año entero mientras el resto de la pestaña hablaba del periodo en pantalla.
+  const inconsistencias = resumenInconsistencias(delPeriodoSinFrecuencia);
   // Acotada al periodo en pantalla, igual que todo el resto de la pestaña. Con el año entero, una
   // vez cerrado el mes las Diario/Semanal/Quincenal/Mensual vencidas ahi ya no se van a ejecutar
   // nunca, pero seguian encabezando la lista por ser las de mayor atraso -- empujando fuera del
@@ -194,11 +199,11 @@ export function renderEjecutivo(container, instances, {
         valor: arrastradas.length, etiqueta: "Baja frecuencia vencida", clase: "medio",
         detalle: "Trimestral, cuatrimestral, semestral y anual",
       })}
-      ${inconsistencias ? tileHTML({
+      ${tileHTML({
         valor: inconsistencias.total, etiqueta: "Registros mal cargados", clase: "destaque",
-        detalle: "Todo el año · 5 RESULTADO vs. checklist", filtroCampo: "calidadTodos",
+        detalle: "5 RESULTADO vs. checklist", filtroCampo: "calidadTodos",
         filtroValor: "todos", filtroTab: "calidad",
-      }) : ""}
+      })}
     </div>
 
     <h2>Distribución de estados</h2>
