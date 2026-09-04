@@ -182,31 +182,38 @@ Vercel (proyecto con Root Directory = panel/)
       especular además implica una luz **externa** iluminando una canica, y el globo emite la propia.
     - **Las ondas de afuera no son decoración removible: son un pedido explícito.** Si alguna vez
       parece que "sobran" porque el globo ya se entiende solo, no se sacan.
-    - **La paleta son 4 tokens propios (`--chat-brillo`/`--chat-plasma`/`--chat-violeta`/`--chat-glow`)
-      y NO los colores de la marca**, porque en modo claro tiene que ir **más saturada y oscura** que
-      en oscuro: un magenta que se ve bien sobre `#0b1220` casi desaparece sobre `#f8fafc`. Viven en
-      los **cuatro** lugares (`:root`, el `@media` dark y los dos `[data-theme]`) — hay un test que
-      cuenta 4 apariciones de cada uno. El token se llamaba `--chat-cian` mientras el ícono era un
-      sol; con esta paleta ese nombre sería mentira, y hay un test que falla si vuelve.
+    - **La paleta es la familia del acento del panel (`--color-acento` #1e3a5f / `--color-acento-hover`
+      #3b6ea5), pero en 4 tokens propios (`--chat-brillo`/`--chat-plasma`/`--chat-profundo`/`--chat-glow`)
+      y NO usando `--color-acento` directo.** El motivo es que el ícono necesita el gradiente
+      **invertido por tema**: en claro el cuerpo va más oscuro que el acento (`#16304f`) y la cáscara
+      en un azul profundo (`#2e5f92`) para verse sobre `#f8fafc` siendo trazos finos; en oscuro el
+      cuerpo es el navy de marca (`#1e3a5f`) y la cáscara sube a un azul saturado (`#4f9de8`).
+      Probado primero con `#7fb3e3` en oscuro: es un acero desaturado y sobre `#0b1220` el globo
+      entero leía blanco-gris, sin color. Los 4 tokens viven en los **cuatro** lugares (`:root`, el
+      `@media` dark y los dos `[data-theme]`) — hay un test que cuenta 4 apariciones de cada uno.
+    - **Dos nombres de token quedaron obsoletos y hay un test que falla si vuelven:** `--chat-cian`
+      (de cuando el ícono era un sol cian) y `--chat-violeta` (de cuando el globo era magenta). El
+      token que sobrevive a los dos se llama ahora `--chat-profundo`, por su rol y no por su color.
     - **Ámbar/naranja se descartó a propósito, no por falta de ganas:** `--color-medio: #a16207` y
       `--color-destaque: #b45309` ya son ámbar/naranja y significan "cumplimiento medio / atención".
       Un botón flotante naranja permanente en un panel de auditoría lee como una alerta encendida
-      todo el día. Magenta/violeta no choca con nada semántico del panel (verde/ámbar/rojo son
-      cumplimiento, el acento es navy).
+      todo el día. El azul del acento tampoco choca con nada semántico (verde/ámbar/rojo son
+      cumplimiento). El globo pasó por una etapa magenta que seguía la referencia al pie: se
+      cambió porque desentonaba con el navy/slate del resto del panel.
     - **Los `stop-color` del `<radialGradient>` en el HTML son solo un fallback**: los pisa CSS vía
       `.chat-nucleo-stop-*`. Un custom property no se puede usar dentro de un atributo de
       presentación del markup, así que todo color del ícono se declara en el CSS y no en el SVG —
       un test falla si aparece un hex en ese bloque.
     - **`r="50%"` en el degradado, y ese número no es decorativo.** Nació con `r="76%"`: en
       `objectBoundingBox` el radio es una fracción de la caja (12 unidades), así que eso son 9,12
-      unidades para un círculo de radio **6** y el stop violeta del `offset="1"` **nunca se
+      unidades para un círculo de radio **6** y el stop del fondo hondo (`offset="1"`) **nunca se
       alcanzaba** — el borde de la bola se quedaba a dos tercios del camino y el disco salía pastel
       en los dos temas. Con `r="50%"` el degradado abarca exactamente la esfera.
     - **El cuerpo termina oscuro a propósito y el borde luminoso lo dibuja `.chat-nucleo-cascara`
       encima.** Son dos cosas distintas y las dos hacen falta: el degradado **oscurece** (con el
-      magenta hasta el 38% el interior quedaba parejo y ni el corazón blanco ni los filamentos
+      color de la cáscara hasta el 38% el interior quedaba parejo y ni el corazón blanco ni los filamentos
       resaltaban; está en el 24%), la cáscara **ilumina** y es lo que hace leer vidrio. Ojo con el
-      `blur` de la cáscara: probada en `.8px` el borde se disuelve y el globo se convierte en un
+      `blur` de la cáscara: probado en `.8px` el borde se disuelve y el globo se convierte en un
       blob difuso — va en `.35px`, un aro nítido.
     - **Los filamentos se recortan (`clipPath`) contra la esfera y cruzan `r=6` a propósito:** el
       clip los mata exactamente en la cáscara, como en un globo real. Las ondas, al contrario, van
@@ -217,7 +224,7 @@ Vercel (proyecto con Root Directory = panel/)
       con la densidad original el interior leía como **vidrio rajado**, no como rayos irradiando.
     - **El trazo del filamento es casi blanco y el color lo pone el bloom de abajo**
       (`drop-shadow` en `--chat-plasma`): un rayo es blanco en el núcleo con halo de color
-      alrededor. Pintar el trazo de magenta lo aplana.
+      alrededor. Pintar el trazo del color de la cáscara lo aplana.
     - **Colocar es atributo de presentación, animar es CSS — y no se pueden mezclar en el mismo
       elemento**, porque un `transform` de CSS pisa el atributo `transform` del markup. Por eso el
       ángulo de cada filamento va **horneado en el `d`** y no en un `transform` propio: así la única

@@ -144,16 +144,18 @@ test("las ondas no se sincronizan entre sí: cada una con su duración", () => {
 });
 
 test("el globo usa la paleta por tema, no colores fijos: se ve también en modo claro", () => {
-  // Un magenta que se ve bien en el tema oscuro casi no se ve sobre el fondo claro -- el bug que
-  // motivó que el icono tenga tokens propios en vez de usar los de la marca.
+  // Un azul que se ve bien en el tema oscuro casi no se ve sobre el fondo claro -- el bug que
+  // motivó que el icono tenga tokens propios en vez de usar --color-acento directo, aunque la
+  // paleta salga de esa misma familia: el icono necesita el gradiente invertido por tema.
   const chat = CSS.slice(CSS.indexOf(".chat-nucleo-stop-brillo"), CSS.indexOf(".chat-panel {"));
   assert.doesNotMatch(chat, /#[0-9a-f]{3,8}/i, "el globo no debe tener colores hardcodeados");
-  for (const token of ["--chat-brillo", "--chat-plasma", "--chat-violeta", "--chat-glow"]) {
+  for (const token of ["--chat-brillo", "--chat-plasma", "--chat-profundo", "--chat-glow"]) {
     // Los 4 lugares donde vive toda la paleta: :root, el @media dark y los dos [data-theme].
     assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
   }
-  // "cian" quedó obsoleto cuando la paleta pasó a magenta: no debe volver con ese nombre.
-  assert.doesNotMatch(CSS, /--chat-cian/);
+  // Dos nombres que quedaron obsoletos al cambiar la paleta (cian cuando pasó a magenta,
+  // violeta cuando pasó al azul del panel): ninguno debe volver.
+  assert.doesNotMatch(CSS, /--chat-cian|--chat-violeta/);
 });
 
 test("el botón de chat es un globo de plasma: filamentos adentro, ondas afuera", () => {
