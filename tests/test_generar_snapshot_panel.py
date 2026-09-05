@@ -1,6 +1,6 @@
 import json
 from unittest.mock import MagicMock, patch
-from datetime import datetime
+from datetime import datetime, timezone
 import generar_snapshot_panel
 from generar_snapshot_panel import _epoch_ms_to_iso, _is_current_year, checklist_criterios, instance_to_dict, fetch_instances
 
@@ -563,7 +563,7 @@ def test_generate_lee_historico_y_cache_y_los_persiste(monkeypatch):
         snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
     assert snapshot["historico"] == [{"cod": 61, "sucursal": "CDE"}]
-    mock_upstash_set.assert_called_once_with(
+    mock_upstash_set.assert_any_call(
         "panel:instances_cache",
         {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}},
         "https://x.upstash.io", "tok123",
@@ -590,7 +590,7 @@ def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
 
     mock_client.get_space_by_name.assert_called_once_with("team1", generar_snapshot_panel.CLICKUP_SPACE_NAME)
     mock_publish.assert_called_once()
-    mock_upstash_set.assert_called_once_with(
+    mock_upstash_set.assert_any_call(
         "panel:instances_cache",
         {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}},
         "https://x.upstash.io", "tok123",
@@ -817,9 +817,9 @@ def test_generate_persiste_el_cache_con_envelope_de_schema(monkeypatch):
          patch("generar_snapshot_panel.publish_snapshot"):
         generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
-    args, _ = mock_upstash_set.call_args
-    assert args[0] == "panel:instances_cache"
-    assert args[1] == {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}}
+    llamada_cache = next(c for c in mock_upstash_set.call_args_list
+                         if c.args[0] == "panel:instances_cache")
+    assert llamada_cache.args[1] == {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}}
 
 
 def test_generate_no_falla_si_la_persistencia_del_cache_falla(monkeypatch):
@@ -1051,3 +1051,147 @@ def test_generate_mezcla_instancias_archivadas_con_las_vivas(monkeypatch):
         snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
     assert archivada in snapshot["instances"]
+
+
+# --- Revisión diaria de calidad -------------------------------------------------
+#
+# ClickUp no bombea date_updated cuando se edita solo un ítem de checklist de una
+# tarea ya cerrada, así que el cache incremental sirve el dato viejo para siempre
+# (medido el 05/09/2026: 1957 de 2585 instancias cerradas tienen date_updated ==
+# date_closed, o sea que toda corrección posterior les es invisible). --forzar
+# arregla el caso puntual pero hay que saber cuál forzar. Esto lo hace solo.
+
+AHORA_CALIDAD = datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc)
+
+
+def _inst_calidad(**over):
+    base = {"status_type": "closed", "resultado": "SIN ANOMALÍAS", "criterios": [],
+            "due_date": "2026-09-01T23:59:59+00:00"}
+    base.update(over)
+    return base
+
+
+def _tildado(evidencia=7):
+    return {"criterio": "Incumplimiento", "resuelto": True, "evidencia": evidencia}
+
+
+def test_necesita_revision_declara_sin_anomalias_con_criterio_tildado():
+    inst = _inst_calidad(resultado="SIN ANOMALÍAS", criterios=[_tildado()])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_no_marca_la_cerrada_coherente():
+    inst = _inst_calidad(resultado="SIN ANOMALÍAS",
+                         criterios=[{"criterio": "X", "resuelto": False, "evidencia": 0}])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
+
+
+def test_necesita_revision_declara_con_anomalias_sin_ningun_criterio_tildado():
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[
+        {"criterio": "X", "resuelto": False, "evidencia": None}])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_no_marca_la_anomalia_bien_cargada():
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[_tildado(evidencia=42)])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
+
+
+def test_necesita_revision_anomalia_con_criterio_tildado_y_evidencia_en_cero():
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[_tildado(evidencia=0)])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_anomalia_con_criterio_tildado_y_evidencia_ausente():
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[_tildado(evidencia=None)])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_cerrada_sin_resultado_cargado():
+    assert generar_snapshot_panel.necesita_revision_de_calidad(_inst_calidad(resultado="")) is True
+
+
+def test_necesita_revision_ignora_las_que_no_estan_cerradas():
+    """Una NO EJECUTADO (type done) no tiene RESULTADO por definición y una abierta
+    todavía no tiene por qué tenerlo -- misma regla que inconsistenciasDeCarga en
+    metrics.js, que solo mira status_type "closed"."""
+    for tipo in ("open", "done", "custom"):
+        inst = _inst_calidad(status_type=tipo, resultado="", criterios=[_tildado()])
+        assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
+
+
+def test_ids_a_revisar_toma_del_cache_las_candidatas_recientes():
+    cache = {
+        "t_mala": {"date_updated": "1", "instance": _inst_calidad(criterios=[_tildado()])},
+        "t_buena": {"date_updated": "1", "instance": _inst_calidad()},
+    }
+    ids = generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD)
+    assert ids == {"t_mala"}
+
+
+def test_ids_a_revisar_deja_afuera_lo_vencido_hace_mucho():
+    """La ventana existe para que el barrido no crezca con el año entero: nadie
+    corrige a mano una tarea de hace tres meses."""
+    cache = {"t_vieja": {"date_updated": "1", "instance": _inst_calidad(
+        due_date="2026-04-01T23:59:59+00:00", criterios=[_tildado()])}}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
+
+
+def test_ids_a_revisar_ignora_la_entrada_sin_due_date():
+    cache = {"t_sin_fecha": {"date_updated": "1", "instance": _inst_calidad(
+        due_date=None, criterios=[_tildado()])}}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
+
+
+def test_ids_a_revisar_con_cache_vacio():
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad({}, ahora=AHORA_CALIDAD) == set()
+
+
+def _generate_con_cache_de_calidad(monkeypatch, marca_previa):
+    _generate_env(monkeypatch)
+    excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE",
+                    "area": "TESORERÍA", "frecuencia": "Diario"}]
+    mock_client = MagicMock()
+    mock_client.get_space_by_name.return_value = "space_1"
+    mock_client.get_folders.return_value = []
+    hoy = datetime.now(generar_snapshot_panel.PARAGUAY_TZ).date().isoformat()
+    ayer = "2020-01-01"
+    cache_previo = {
+        "schema": generar_snapshot_panel.CACHE_SCHEMA,
+        "entries": {"t_mala": {"date_updated": "1", "instance": _inst_calidad(
+            due_date=datetime.now(timezone.utc).isoformat(), criterios=[_tildado()])}},
+    }
+
+    def fake_upstash_get(key, url, token):
+        if key == "panel:instances_cache":
+            return json.dumps(cache_previo)
+        if key == generar_snapshot_panel.REVISION_CALIDAD_KEY:
+            # _upstash_set serializa con json.dumps, asi que la marca vuelve entrecomillada.
+            return json.dumps(hoy) if marca_previa == "hoy" else json.dumps(ayer)
+        return None
+
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
+         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
+         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
+         patch("generar_snapshot_panel._upstash_set") as mock_set, \
+         patch("generar_snapshot_panel.fetch_instances", return_value=[]) as mock_fetch, \
+         patch("generar_snapshot_panel.publish_snapshot"):
+        generar_snapshot_panel.generate("dummy.xlsx", año=2026)
+    return mock_fetch, mock_set, hoy
+
+
+def test_generate_refresca_las_candidatas_de_calidad_una_vez_por_dia(monkeypatch):
+    mock_fetch, mock_set, hoy = _generate_con_cache_de_calidad(monkeypatch, marca_previa="vieja")
+    assert mock_fetch.call_args.kwargs["forzar_ids"] == {"t_mala"}
+    claves = [c.args[0] for c in mock_set.call_args_list]
+    assert generar_snapshot_panel.REVISION_CALIDAD_KEY in claves
+    marca = next(c.args[1] for c in mock_set.call_args_list
+                 if c.args[0] == generar_snapshot_panel.REVISION_CALIDAD_KEY)
+    assert marca == hoy
+
+
+def test_generate_no_repite_el_barrido_en_los_slots_siguientes_del_mismo_dia(monkeypatch):
+    """Son 6 corridas por día: sin la marca, el barrido costaría 6 veces su precio."""
+    mock_fetch, mock_set, _ = _generate_con_cache_de_calidad(monkeypatch, marca_previa="hoy")
+    assert mock_fetch.call_args.kwargs["forzar_ids"] == set()
+    assert generar_snapshot_panel.REVISION_CALIDAD_KEY not in [c.args[0] for c in mock_set.call_args_list]

@@ -14,7 +14,7 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 from dotenv import load_dotenv
@@ -23,7 +23,7 @@ from clickup_api import ClickUpClient
 from excel_parser import parse_excel
 from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
-    build_excel_lookup, resolve_excel_def, responsables_str,
+    build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
 from renovar_tareas import CLICKUP_SPACE_NAME
 
@@ -49,6 +49,8 @@ CACHE_SCHEMA = 1
 # entre ambos scripts via import (no un literal repetido) para que un typo
 # en uno de los dos no divida en silencio quien escribe de quien lee.
 INSTANCIAS_ARCHIVADAS_KEY = "panel:instancias_archivadas"
+REVISION_CALIDAD_KEY = "panel:ultima_revision_calidad"
+DIAS_REVISION_CALIDAD = 45
 
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
@@ -83,6 +85,65 @@ def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str
     raw = _upstash_get(INSTANCIAS_ARCHIVADAS_KEY, upstash_url, upstash_token)
     archivadas = json.loads(raw) if raw else []
     return [a for a in archivadas if _año_de_instancia(a) == año]
+
+
+def necesita_revision_de_calidad(inst: dict) -> bool:
+    """True si la instancia es de las que alguien va a corregir a mano en ClickUp
+    despues de cerrada: las que el panel marca en la pestaña Calidad.
+
+    Existe porque ClickUp no bombea date_updated al editar solo un item de
+    checklist de una tarea ya cerrada, y el cache incremental invalida
+    exclusivamente por ese campo -- una correccion hecha en ClickUp queda
+    invisible para el panel PARA SIEMPRE, no hasta el proximo cron (medido el
+    05/09/2026: 1957 de 2585 instancias cerradas tienen date_updated ==
+    date_closed). Antes solo se podia arreglar sabiendo que tarea pasar a
+    --forzar; esto detecta la poblacion sola.
+
+    Es a proposito un SUPERCONJUNTO de los 4 detectores de calidad que aplican a
+    tareas cerradas en inconsistenciasDeCarga (panel/js/metrics.js), no una copia
+    exacta: esta funcion no reporta nada, solo elige a quien refetchear. Si se
+    queda de mas, cuesta un get_task_detail de sobra; si se quedara corta, vuelve
+    el agujero. Por eso un resultado desconocido cae en la rama CON ANOMALIAS
+    (la mas exigente) en vez de descartarse.
+
+    Queda afuera sin_responsable, el quinto detector: no se corrige tocando el
+    checklist sino con reasignar_auditor.py, que hace un PUT sobre la tarea y por
+    lo tanto SI mueve date_updated -- el cache lo detecta solo."""
+    if inst.get("status_type") != "closed":
+        return False
+    declarado = str(inst.get("resultado") or "").strip().upper()
+    if not declarado:
+        return True
+    tildados = [c for c in (inst.get("criterios") or []) if c.get("resuelto")]
+    if declarado.startswith("SIN"):
+        return bool(tildados)
+    return not tildados or any(not c.get("evidencia") for c in tildados)
+
+
+def ids_a_revisar_por_calidad(cache: dict, dias: int = DIAS_REVISION_CALIDAD,
+                               ahora: datetime = None) -> set:
+    """task_id del cache que hay que refetchear si o si en esta corrida: los
+    candidatos de calidad vencidos dentro de la ventana. El cache es la fuente y
+    no el snapshot porque el snapshot no guarda el task_id de ClickUp.
+
+    La ventana acota el costo: sin ella el barrido crece con el año entero, y
+    nadie corrige a mano una tarea de hace tres meses. Medido el 05/09/2026: 908
+    candidatas en total contra 749 dentro de los 45 dias."""
+    ahora = ahora or datetime.now(timezone.utc)
+    corte = ahora - timedelta(days=dias)
+    ids = set()
+    for task_id, entry in (cache or {}).items():
+        inst = (entry or {}).get("instance") or {}
+        due = inst.get("due_date")
+        if not due:
+            continue
+        try:
+            vencimiento = datetime.fromisoformat(due)
+        except (TypeError, ValueError):
+            continue
+        if vencimiento >= corte and necesita_revision_de_calidad(inst):
+            ids.add(task_id)
+    return ids
 
 
 def merge_instancias(vivas: list, archivadas: list) -> list:
@@ -365,6 +426,20 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
         cache = {}
 
     forzar_ids = {_extraer_task_id(f) for f in (forzar or [])}
+
+    # Barrido diario de calidad: una vez por dia calendario (hora Paraguay) se
+    # refetchean si o si las candidatas de la pestaña Calidad, que el cache no
+    # puede invalidar solo (ver necesita_revision_de_calidad). La marca en
+    # Upstash y no el horario del slot: si la primera corrida del dia falla, lo
+    # hace la siguiente, y si el dia ya se cubrio los otros 5 slots no lo repiten.
+    hoy_py = datetime.now(PARAGUAY_TZ).date().isoformat()
+    marca_raw = _upstash_get(REVISION_CALIDAD_KEY, upstash_url, upstash_token)
+    revisar_calidad = (json.loads(marca_raw) if marca_raw else None) != hoy_py
+    if revisar_calidad:
+        ids_calidad = ids_a_revisar_por_calidad(cache)
+        forzar_ids |= ids_calidad
+        print(f"  Revision diaria de calidad: {len(ids_calidad)} instancia(s) a refetchear.")
+
     instances_vivas = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache, forzar_ids=forzar_ids)
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
@@ -385,6 +460,13 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
         # cuesta un refetch completo en la proxima corrida, nunca un dato
         # incorrecto. No vale la pena fallar el job entero por esto.
         print(f"[WARN] No se pudo persistir el cache de instancias: {e}")
+    if revisar_calidad:
+        try:
+            _upstash_set(REVISION_CALIDAD_KEY, hoy_py, upstash_url, upstash_token)
+        except Exception as e:
+            # Sin la marca, el proximo slot repite el barrido: cuesta requests
+            # de mas, nunca un dato incorrecto. No justifica fallar el job.
+            print(f"[WARN] No se pudo persistir la marca de revision de calidad: {e}")
     print(f"Snapshot publicado: {len(instances)} instancias.")
     return snapshot
 
