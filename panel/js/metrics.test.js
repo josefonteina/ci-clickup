@@ -1174,6 +1174,16 @@ test("bajaFrecuenciaVencida: excluye lo que ya esta listado en el bloque del per
   assert.equal(bajaFrecuenciaVencida([inst], { excluir }, AHORA_BAJA).length, 0);
 });
 
+// Regresion medida el 05/09/2026 en la primera purga masiva (lado Python: merge_instancias).
+// En NEOMARKET la contenedora es el SECTOR, asi que un mismo cod corre en varios sectores de la
+// misma sucursal en el mismo periodo -- sin el sector, la clave junta dos instancias distintas y
+// el `excluir` de bajaFrecuenciaVencida esconde la del sector B porque ya listo la del sector A.
+test("claveNatural: distingue dos sectores de la misma sucursal, tarea y periodo", () => {
+  const cocina = instBaja({ sector_lista: "COCINA" });
+  const produccion = instBaja({ sector_lista: "PRODUCCION" });
+  assert.notEqual(claveNatural(cocina), claveNatural(produccion));
+});
+
 test("claveNatural: distingue dos periodos de la misma tarea y sucursal", () => {
   const q1 = instBaja({ periodo: "1er Trimestre 2026" });
   const q2 = instBaja({ periodo: "2do Trimestre 2026" });

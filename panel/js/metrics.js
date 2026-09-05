@@ -317,11 +317,16 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
   return Array.from(porCod.values());
 }
 
-// Clave natural de una instancia: el mismo (empresa, sucursal, cod, periodo) con el que
-// purgar_instancias_antiguas.py deduplica lo que ya persistio en Upstash. El snapshot no trae el
-// task_id de ClickUp, asi que esta es la unica identidad estable que tiene el panel.
+// Clave natural de una instancia: el mismo (empresa, sucursal, cod, periodo, sector_lista) con el
+// que purgar_instancias_antiguas.py deduplica lo que ya persistio en Upstash y con el que
+// merge_instancias combina vivas y archivadas. El snapshot no trae el task_id de ClickUp, asi que
+// esta es la unica identidad estable que tiene el panel.
+//
+// El sector_lista es parte de la clave desde el 05/09/2026: en NEOMARKET la contenedora es el
+// SECTOR, asi que un mismo cod corre en varios sectores de la misma sucursal en el mismo periodo
+// (LJ JACARANDA / cod 76 / Semana 30 2026 corre en 4). Sin el, la clave junta instancias distintas.
 export function claveNatural(inst) {
-  return `${inst.empresa}::${inst.sucursal}::${inst.cod}::${inst.periodo}`;
+  return `${inst.empresa}::${inst.sucursal}::${inst.cod}::${inst.periodo}::${inst.sector_lista}`;
 }
 
 const FRECUENCIAS_BAJA = new Set(["Trimestral", "Cuatrimestral", "Semestral", "Anual"]);

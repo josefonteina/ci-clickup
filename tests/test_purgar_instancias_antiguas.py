@@ -2,9 +2,10 @@ from datetime import datetime, timezone, timedelta
 import pytest
 import requests
 import purgar_instancias_antiguas
+from archivar_no_ejecutadas import primer_dia_mes_actual
 from purgar_instancias_antiguas import (
     cutoff_actual, es_purgable, clave_natural,
-    FRECUENCIAS_PURGABLES, COD_EXCLUIDOS, ESTADOS_PURGABLES, UMBRAL_DIAS, PARAGUAY_TZ,
+    FRECUENCIAS_PURGABLES, COD_EXCLUIDOS, ESTADOS_PURGABLES, PARAGUAY_TZ,
 )
 
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
@@ -26,19 +27,71 @@ def test_estados_purgables_incluye_solo_no_ejecutado():
     assert ESTADOS_PURGABLES == {"no ejecutado"}
 
 
-def test_umbral_dias_es_60():
-    assert UMBRAL_DIAS == 60
+def _due(dt):
+    return str(int(dt.timestamp() * 1000))
 
 
-def test_cutoff_actual_resta_umbral_dias_a_ahora():
-    ahora = datetime(2026, 8, 15, 14, 30, tzinfo=PARAGUAY_TZ)
+def test_cutoff_actual_es_el_primer_dia_del_mes_anterior():
+    ahora = datetime(2026, 9, 5, 8, 43, tzinfo=PARAGUAY_TZ)
     resultado = cutoff_actual(ahora)
-    assert resultado == ahora - timedelta(days=60)
+    assert (resultado.year, resultado.month, resultado.day) == (2026, 8, 1)
+    assert (resultado.hour, resultado.minute, resultado.second, resultado.microsecond) == (0, 0, 0, 0)
+
+
+def test_cutoff_actual_cruza_el_cambio_de_anio():
+    resultado = cutoff_actual(datetime(2027, 1, 5, 8, 43, tzinfo=PARAGUAY_TZ))
+    assert (resultado.year, resultado.month, resultado.day) == (2026, 12, 1)
+
+
+def test_cutoff_actual_toma_el_mes_anterior_aunque_sea_febrero():
+    # Restar 30 dias fijos desde el 1ro de marzo caeria en enero.
+    resultado = cutoff_actual(datetime(2027, 3, 5, 8, 43, tzinfo=PARAGUAY_TZ))
+    assert (resultado.year, resultado.month, resultado.day) == (2027, 2, 1)
+
+
+def test_la_corrida_del_dia_5_purga_el_mes_calendario_completo():
+    # Regresion de la corrida real del 05/09/2026: con el umbral movil de 60
+    # dias el corte cayo el 07/07 y julio quedo a medio purgar (1 sola tarea).
+    # Las due_date que genera renovar_tareas.py son 23:59:59 UTC del ultimo dia
+    # del periodo, asi que el limite de mes tiene que quedar exacto.
+    cutoff = cutoff_actual(datetime(2026, 9, 5, 8, 43, tzinfo=PARAGUAY_TZ))
+    fin_de_julio = _due(datetime(2026, 7, 31, 23, 59, 59, tzinfo=timezone.utc))
+    arranque_de_agosto = _due(datetime(2026, 8, 1, 23, 59, 59, tzinfo=timezone.utc))
+    assert es_purgable(_task(due_date=fin_de_julio), "Diario", cod=61, cutoff=cutoff) is True
+    assert es_purgable(_task(due_date=arranque_de_agosto), "Diario", cod=61, cutoff=cutoff) is False
+
+
+def test_el_corte_de_la_purga_va_un_mes_atras_del_de_archivar():
+    # Invariante entre las dos etapas: nada se borra sin haber pasado un mes
+    # calendario entero como NO EJECUTADO. Si los dos cortes se igualaran, la
+    # purga del dia 5 borraria lo que archivar acaba de marcar ese mismo dia.
+    ahora = datetime(2026, 9, 5, 8, 43, tzinfo=PARAGUAY_TZ)
+    corte_archivar = primer_dia_mes_actual(ahora)
+    corte_purga = cutoff_actual(ahora)
+    assert corte_purga < corte_archivar
+    assert (corte_archivar - corte_purga).days == 31  # agosto entero de gracia
 
 
 def test_cutoff_actual_usa_ahora_real_si_no_se_pasa_argumento():
     resultado = cutoff_actual()
     assert resultado.tzinfo is not None
+
+
+def test_clave_natural_distingue_dos_sectores_de_la_misma_sucursal():
+    """En NEOMARKET la contenedora es el SECTOR: un mismo cod corre en varios
+    sectores de una sucursal en el mismo periodo. Sin el sector en la clave, la
+    dedup de procesar_lista da por archivada la tarea del sector B porque ya
+    archivo la del sector A, y la borra de ClickUp sin persistirla -- perdida
+    irreversible. Caso real: LJ JACARANDA / cod 76 / Semana 30 2026, 4 sectores."""
+    a = clave_natural("N", "LJ JACARANDA", 76, "Semana 30 2026", "COCINA")
+    b = clave_natural("N", "LJ JACARANDA", 76, "Semana 30 2026", "PRODUCCION")
+    assert a != b
+
+
+def test_clave_natural_es_igual_para_la_misma_instancia():
+    a = clave_natural("N", "LJ JACARANDA", 76, "Semana 30 2026", "COCINA")
+    b = clave_natural("N", "LJ JACARANDA", 76, "Semana 30 2026", "COCINA")
+    assert a == b
 
 
 def test_es_purgable_true_para_status_no_ejecutado_frecuencia_purgable_y_vencida():
@@ -83,8 +136,9 @@ def test_es_purgable_false_si_due_date_es_posterior_al_corte():
     assert es_purgable(_task(due_date="1786838400000"), "Diario", cod=61, cutoff=CUTOFF) is False
 
 
-def test_clave_natural_devuelve_tupla_empresa_sucursal_cod_periodo():
-    assert clave_natural("APOLO IMPORT SA", "CDE", 61, "2026-07-15") == ("APOLO IMPORT SA", "CDE", 61, "2026-07-15")
+def test_clave_natural_devuelve_tupla_empresa_sucursal_cod_periodo_sector():
+    assert clave_natural("APOLO IMPORT SA", "CDE", 61, "2026-07-15", "CAJA") == (
+        "APOLO IMPORT SA", "CDE", 61, "2026-07-15", "CAJA")
 
 
 from unittest.mock import MagicMock
@@ -142,7 +196,7 @@ def test_procesar_lista_candidata_ya_archivada_no_llama_get_task_detail():
          "parent": "cont_1", "status": {"status": "no ejecutado", "type": "done"},
          "due_date": "1784084400000"},
     ])
-    clave = ("APOLO IMPORT SA", "CDE", 61, "2026-07-15")
+    clave = ("APOLO IMPORT SA", "CDE", 61, "2026-07-15", "Tarea 61: Verificacion cierres")
     candidatas = procesar_lista(client, "l1", "APOLO IMPORT SA", "CDE", _excel_lookup(), CUTOFF,
                                  claves_archivadas={clave}, dry_run=False)
     assert len(candidatas) == 1
@@ -462,7 +516,8 @@ def test_run_reintenta_borrado_de_candidata_ya_archivada_sin_volver_a_escribir(m
     monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
     monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
     mock_client = _mock_client_dos_empresas()
-    archivo_previo = [{"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 61, "periodo": "2026-07-15"}]
+    archivo_previo = [{"empresa": "APOLO IMPORT SA", "sucursal": "CDE", "cod": 61,
+                       "periodo": "2026-07-15", "sector_lista": "Tarea 61: Verificacion cierres"}]
     with patch("purgar_instancias_antiguas.parse_excel", return_value=[_excel_tasks()[0]]), \
          patch("purgar_instancias_antiguas.ClickUpClient", return_value=mock_client), \
          patch("purgar_instancias_antiguas.cutoff_actual", return_value=CUTOFF), \

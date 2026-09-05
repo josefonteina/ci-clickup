@@ -886,6 +886,34 @@ def test_merge_instancias_prefiere_la_viva_si_hay_conflicto_de_clave():
     assert resultado == [viva]
 
 
+def test_merge_instancias_no_colapsa_dos_sectores_con_el_mismo_cod_y_periodo():
+    """Regresion medida el 05/09/2026, en la primera purga masiva: la clave
+    natural sin sector borro 16 instancias del panel. En NEOMARKET un mismo cod
+    corre en varios sectores de la misma sucursal (la contenedora es el SECTOR),
+    asi que empresa+sucursal+cod+periodo NO identifica una instancia. Caso real:
+    LJ MORA CUE / cod 76 / Semana 30 2026 tenia 3 sectores purgados y 1 vivo --
+    la viva hacia que las 3 archivadas se descartaran por "ya esta viva"."""
+    viva = {"empresa": "N", "sucursal": "LJ MORA CUE", "cod": 76,
+            "periodo": "Semana 30 2026", "sector_lista": "PATIO"}
+    archivadas = [
+        {"empresa": "N", "sucursal": "LJ MORA CUE", "cod": 76,
+         "periodo": "Semana 30 2026", "sector_lista": s}
+        for s in ("COCINA", "PRODUCCION", "ADMINISTRACION")
+    ]
+    resultado = generar_snapshot_panel.merge_instancias([viva], archivadas)
+    assert len(resultado) == 4
+    assert {i["sector_lista"] for i in resultado} == {
+        "PATIO", "COCINA", "PRODUCCION", "ADMINISTRACION"}
+
+
+def test_merge_instancias_sigue_prefiriendo_la_viva_en_el_mismo_sector():
+    viva = {"empresa": "A", "sucursal": "CDE", "cod": 1, "periodo": "2026-07-15",
+            "sector_lista": "CAJA", "status": "ejecutado"}
+    archivada = {"empresa": "A", "sucursal": "CDE", "cod": 1, "periodo": "2026-07-15",
+                 "sector_lista": "CAJA", "status": "obsoleto"}
+    assert generar_snapshot_panel.merge_instancias([viva], [archivada]) == [viva]
+
+
 def test_merge_instancias_con_listas_vacias():
     assert generar_snapshot_panel.merge_instancias([], []) == []
 

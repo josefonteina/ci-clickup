@@ -88,15 +88,21 @@ def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str
 def merge_instancias(vivas: list, archivadas: list) -> list:
     """Combina instancias vivas (siguen en ClickUp) con archivadas (ya
     borradas de ClickUp, solo en Upstash), deduplicando por clave natural
-    (empresa, sucursal, cod, periodo). La viva gana en caso de conflicto --
-    no deberia pasar en la practica (una vez borrada de ClickUp una tarea no
-    puede reaparecer en fetch_instances), pero es una guarda barata contra
-    cualquier inconsistencia de timing entre corridas."""
-    vistas = {(i["empresa"], i["sucursal"], i["cod"], i["periodo"]) for i in vivas}
-    return vivas + [
-        a for a in archivadas
-        if (a["empresa"], a["sucursal"], a["cod"], a["periodo"]) not in vistas
-    ]
+    (empresa, sucursal, cod, periodo, sector_lista). La viva gana en caso de
+    conflicto -- no deberia pasar en la practica (una vez borrada de ClickUp una
+    tarea no puede reaparecer en fetch_instances), pero es una guarda barata
+    contra cualquier inconsistencia de timing entre corridas.
+
+    El sector_lista NO es opcional en la clave: en NEOMARKET la contenedora es
+    el SECTOR, asi que un mismo cod corre en varios sectores de la misma
+    sucursal en el mismo periodo. Sin el, una instancia viva de un sector hacia
+    desaparecer del panel a todas las archivadas de los otros sectores --
+    medido el 05/09/2026 en la primera purga masiva: 16 instancias de julio se
+    perdieron de la vista aunque estaban intactas en Upstash."""
+    def clave(i):
+        return (i["empresa"], i["sucursal"], i["cod"], i["periodo"], i.get("sector_lista"))
+    vistas = {clave(i) for i in vivas}
+    return vivas + [a for a in archivadas if clave(a) not in vistas]
 
 
 def _evidencia_a_numero(evidencia: str | None):

@@ -17,7 +17,8 @@ on:
   # tests/test_qstash_disparos.py falla si alguien vuelve a agregar `schedule:`
   # aca sin sacar el disparo de QStash.
   #
-  # Cadencia actual: dia 5 de cada mes, 06:43 Paraguay.
+  # Cadencia actual: dia 5 de cada mes, 08:43 Paraguay (2h30m despues de
+  # archivar_no_ejecutadas.yml, que ya tarda ~47 min y sigue creciendo).
   workflow_dispatch:
 
 jobs:

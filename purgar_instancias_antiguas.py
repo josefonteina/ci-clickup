@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Purga de ClickUp las tareas NO EJECUTADO con mas de 60 dias desde su periodo,
+Purga de ClickUp las tareas NO EJECUTADO vencidas antes del mes pasado,
 guardando antes el detalle completo en Upstash (panel:instancias_archivadas)
 para que el Panel de Control siga mostrando los mismos datos sin depender de
 que la tarea siga en ClickUp. EJECUTADO queda fuera a proposito: instance_to_dict
@@ -39,19 +39,33 @@ FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
 # antiguedad. Agregar aca cualquier otro cod que necesite la misma excepcion.
 COD_EXCLUIDOS = {2, 10, 29, 159, 69}
 ESTADOS_PURGABLES = {"no ejecutado"}
-UMBRAL_DIAS = 60
 UPSTASH_TIMEOUT = 30
 
 
 def cutoff_actual(ahora: datetime = None) -> datetime:
+    """Primer dia del mes ANTERIOR, medianoche hora Paraguay: la corrida del
+    dia 5 borra el mes calendario entero que archivar_no_ejecutadas.py marco
+    NO EJECUTADO un mes atras (el 05/09 borra todo julio, el 05/10 todo agosto,
+    y asi). Antes eran 60 dias corridos, una ventana movil que partia el mes al
+    medio -- la corrida real del 05/09/2026 corto el 07/07 y dejo 494 tareas de
+    julio sin purgar. El corte va siempre un mes atras del de archivar
+    (primer_dia_mes_actual), asi nada se borra sin haber pasado un mes entero
+    como NO EJECUTADO.
+
+    Las due_date que genera renovar_tareas.py son 23:59:59 UTC del ultimo dia
+    del periodo, asi que las 3 horas entre este corte (medianoche Paraguay =
+    03:00 UTC) y el cambio de mes en UTC caen en una franja donde no vence
+    nada: el limite de mes queda exacto."""
     ahora = ahora or datetime.now(PARAGUAY_TZ)
-    return ahora - timedelta(days=UMBRAL_DIAS)
+    primero_del_mes = ahora.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return (primero_del_mes - timedelta(days=1)).replace(day=1)
 
 
 def es_purgable(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool:
     """True si la tarea debe purgarse: frecuencia purgable, cod no
     exceptuado, status NO EJECUTADO (EJECUTADO se excluye a proposito, ver
-    docstring del modulo), y su due_date es anterior al corte (60 dias atras)."""
+    docstring del modulo), y su due_date es anterior al corte (primer dia del
+    mes anterior)."""
     if frecuencia not in FRECUENCIAS_PURGABLES:
         return False
     if cod in COD_EXCLUIDOS:
@@ -66,8 +80,14 @@ def es_purgable(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool
     return due < cutoff
 
 
-def clave_natural(empresa: str, sucursal: str, cod: int, periodo: str) -> tuple:
-    return (empresa, sucursal, cod, periodo)
+def clave_natural(empresa: str, sucursal: str, cod: int, periodo: str, sector: str) -> tuple:
+    """Identidad de una instancia para la dedup de lo ya persistido en Upstash.
+    El sector es parte de la clave porque en NEOMARKET la contenedora es el
+    SECTOR: un mismo cod corre en varios sectores de la misma sucursal en el
+    mismo periodo (caso real: LJ JACARANDA / cod 76 / Semana 30 2026 en 4
+    sectores). Sin el, la tarea del sector B se daba por archivada porque ya se
+    habia archivado la del sector A, y se borraba de ClickUp sin persistirse."""
+    return (empresa, sucursal, cod, periodo, sector)
 
 
 def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_lookup: dict,
@@ -100,7 +120,7 @@ def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_look
             candidatas.append({"task_id": task_ref["id"], "registro": None})
             continue
 
-        clave = clave_natural(empresa, sucursal, cod, periodo)
+        clave = clave_natural(empresa, sucursal, cod, periodo, container_name)
         if clave in claves_archivadas:
             candidatas.append({"task_id": task_ref["id"], "registro": None})
             continue
@@ -160,7 +180,7 @@ def _escribir_archivo(archivo: list) -> None:
 
 def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) -> None:
     """Recorre todas las empresas/sucursales del Space Control Interno,
-    purga las instancias NO EJECUTADO vencidas hace 60+ dias (persistiendo su
+    purga las instancias NO EJECUTADO vencidas antes del mes pasado (persistiendo su
     detalle completo en Upstash antes de borrarlas de ClickUp) y termina con
     sys.exit(1) si alguna sucursal falló, tras procesar todo lo que pudo."""
     api_key = os.environ["CLICKUP_API_KEY"]
@@ -181,7 +201,8 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     archivo = [] if dry_run else _leer_archivo()
-    claves_archivadas = {clave_natural(r["empresa"], r["sucursal"], r["cod"], r["periodo"]) for r in archivo}
+    claves_archivadas = {clave_natural(r["empresa"], r["sucursal"], r["cod"], r["periodo"],
+                                       r.get("sector_lista", "")) for r in archivo}
 
     total_purgadas = 0
     sucursales_fallidas = []
@@ -223,7 +244,8 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
                 archivo = archivo_actualizado
                 for c in nuevos:
                     r = c["registro"]
-                    claves_archivadas.add(clave_natural(r["empresa"], r["sucursal"], r["cod"], r["periodo"]))
+                    claves_archivadas.add(clave_natural(r["empresa"], r["sucursal"], r["cod"],
+                                                        r["periodo"], r.get("sector_lista", "")))
 
             for c in candidatas:
                 try:

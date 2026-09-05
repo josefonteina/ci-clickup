@@ -175,8 +175,14 @@ DISPAROS = [
     Disparo(
         schedule_id="ci-clickup-purgar-mensual",
         workflow="purgar_instancias_antiguas.yml",
-        cron="43 9 5 * *",
-        descripcion="Purgar instancias antiguas -- dia 5, 06:43 Paraguay",
+        # 2h30m despues de archivar, no 30 minutos: archivar ya tarda ~47 min
+        # (1714 tareas el 05/09/2026) y sigue creciendo. Si la purga arranca
+        # mientras archivar sigue corriendo, las tareas que este todavia no
+        # marco NO EJECUTADO quedan invisibles para esa corrida y esperan un
+        # mes mas. Con la purga cortando por mes calendario esto solo muerde
+        # en backfills o si archivar se saltea un mes, pero es gratis evitarlo.
+        cron="43 11 5 * *",
+        descripcion="Purgar instancias antiguas -- dia 5, 08:43 Paraguay",
     ),
 ]
 
