@@ -93,12 +93,18 @@ export function filtrarInstanciasPorDia(instances, fecha) {
   return instances.filter((inst) => inst.due_date && isoDate(new Date(inst.due_date)) === fecha);
 }
 
-// Filtra por un rango de dias inclusive [desde, hasta] (YYYY-MM-DD), tambien por due_date --
-// usado por "semana"/"quincena", que son un rango de dias, no un dia puntual ni un mes/anio.
+// Filtra por un rango de dias inclusive [desde, hasta] (YYYY-MM-DD) segun el due_date. Lo usan
+// TODAS las ventanas del panel via rangoDeVentana.
+//
+// Cae de vuelta al start_date cuando la instancia no tiene due_date, que es el caso de las
+// S/necesidad (no tienen periodo fijo, renovar_tareas.py las crea solo con start_date). Sin ese
+// fallback desaparecerian de cualquier ventana, y sus anomalias son lo unico que el panel muestra
+// de esa frecuencia (ver el bug del 2026-07-20 en CLAUDE.md).
 export function filtrarInstanciasPorRango(instances, desde, hasta) {
   return instances.filter((inst) => {
-    if (!inst.due_date) return false;
-    const fecha = isoDate(new Date(inst.due_date));
+    const referencia = inst.due_date ?? inst.start_date;
+    if (!referencia) return false;
+    const fecha = isoDate(new Date(referencia));
     return fecha >= desde && fecha <= hasta;
   });
 }
@@ -143,26 +149,28 @@ export function rangoTrimestre(fecha) {
   };
 }
 
-// Rango de dias de una ventana, o null si la ventana se filtra por start_date.
+// Rango de dias [desde, hasta] del periodo de calendario de una ventana, o null sin fecha ancla.
 //
-// mes y anio devuelven null a proposito: conservan su filtro historico por start_date para que
-// ningun numero ya publicado cambie con este cambio. Las ventanas nuevas filtran por due_date,
-// igual que lo que ya hacia el chat via filtrarInstanciasPorDia/PorRango.
+// Las SEIS ventanas devuelven rango, y por lo tanto las seis filtran por due_date (2026-09-07).
+// Antes mes y anio devolvian null y se filtraban por start_date, para no mover ningun numero ya
+// publicado cuando se agregaron las ventanas dia/semana/quincena/trimestre. El costo de ese
+// filtro mixto: una instancia cuyo periodo cruza el fin de mes caia en un mes por su arranque y
+// en la quincena del otro por su vencimiento, asi que la quincena NO era un subconjunto de su
+// mes -- la 1ra quincena de septiembre 2026 mostraba 169 vencidas sin cerrar contra 106 del mes
+// entero, por las 118 instancias de la Semana 36 (31/08 al 06/09). Con due_date cada instancia
+// pertenece a la ventana donde vence, igual criterio que isResuelta/diasAtraso, y las ventanas
+// anidan por construccion.
+//
+// Excepcion aceptada a la regla de "el periodo completo cabe en la ventana" (ver
+// VENTANA_FRECUENCIAS): una Semanal a caballo entre dos meses entra al % del mes en que vence
+// aunque uno de sus dias sea del mes anterior. Tiene que caer en alguno de los dos, y el mes del
+// vencimiento es donde su atraso se vuelve real.
 export function rangoDeVentana(ventana, fecha) {
   if (!fecha) return null;
   if (ventana === "dia") return { desde: fecha, hasta: fecha };
   if (ventana === "semana") return rangoSemana(fecha);
   if (ventana === "quincena") return rangoQuincena(fecha);
   if (ventana === "trimestre") return rangoTrimestre(fecha);
-  return null;
-}
-
-// Rango de dias del periodo de calendario de CUALQUIER ventana, incluidas mes y anio.
-//
-// Distinto de rangoDeVentana, que devuelve null para mes/anio porque esas dos se filtran por
-// start_date y no por rango. Esto es solo para razonar sobre periodos (ver anclaAlCambiarVentana);
-// no se usa para filtrar instancias.
-export function rangoCalendario(ventana, fecha) {
   const d = new Date(`${fecha}T00:00:00Z`);
   const anio = d.getUTCFullYear();
   if (ventana === "mes") {
@@ -175,6 +183,14 @@ export function rangoCalendario(ventana, fecha) {
   if (ventana === "anio") {
     return { desde: isoDate(new Date(Date.UTC(anio, 0, 1))), hasta: isoDate(new Date(Date.UTC(anio, 11, 31))) };
   }
+  return null;
+}
+
+// Alias historico de rangoDeVentana: existia porque rangoDeVentana devolvia null para mes/anio y
+// hacia falta una funcion que cubriera las seis ventanas para razonar sobre periodos
+// (anclaAlCambiarVentana, rangoPeriodoTexto en render.js). Desde que las seis filtran por rango
+// son la misma cosa; se conserva el nombre para no tocar a sus llamadores.
+export function rangoCalendario(ventana, fecha) {
   return rangoDeVentana(ventana, fecha);
 }
 
@@ -225,11 +241,24 @@ export function desplazarAncla(fecha, ventana, direccion) {
   return isoDate(new Date(Date.UTC(d.getUTCFullYear() + paso, 0, 1)));
 }
 
-// Punto de entrada unico para el filtro de periodo del panel. Reemplaza las llamadas directas a
-// filtrarInstanciasParaVentana en render.js -- esas dos siguen existiendo sin cambios porque son
-// el camino de mes/anio y las usa el chat.
+// Punto de entrada unico para el filtro de periodo del panel: rango de dias por due_date, mas el
+// filtro de frecuencia de la ventana. La rama sin rango solo se alcanza sin fecha ancla (el
+// estado del panel siempre la tiene); filtrarInstanciasParaVentana/PorFecha quedan como ese
+// respaldo por anio/mes, ya sin ser el camino de mes/anio.
+// Que fecha ancla usar para calcular el rango. En el panel es siempre `fecha` (la unica fuente de
+// verdad del periodo, ver state.js), del que anio/mes ya se derivan. El chat es el unico que puede
+// pedir un mes/anio que NO coincida con su fecha ancla -- get_cumplimiento(ventana='mes',
+// anio=2026, mes=7, fecha=<hoy>) -- y ahi el mes/anio explicito manda: se sintetiza el ancla en el
+// dia 1 de ese periodo, que da exactamente el rango pedido.
+function anclaDeVentana(ventana, { anio, mes, fecha }) {
+  if (ventana !== "mes" && ventana !== "anio") return fecha;
+  if (anio == null) return fecha;
+  if (ventana === "mes" && mes == null) return fecha;
+  return `${anio}-${String(ventana === "mes" ? mes : 1).padStart(2, "0")}-01`;
+}
+
 export function filtrarPorVentana(instances, { ventana, anio, mes, fecha }) {
-  const rango = rangoDeVentana(ventana, fecha);
+  const rango = rangoDeVentana(ventana, anclaDeVentana(ventana, { anio, mes, fecha }));
   if (!rango) return filtrarInstanciasParaVentana(instances, { ventana, anio, mes });
   const frecuencias = new Set(frecuenciasParaVentana(ventana));
   return filtrarInstanciasPorRango(instances, rango.desde, rango.hasta)
@@ -240,7 +269,7 @@ export function filtrarPorVentana(instances, { ventana, anio, mes, fecha }) {
 // donde una anomalia de una tarea S/necesidad tambien tiene que verse (bug corregido el
 // 2026-07-20; ver CLAUDE.md).
 export function filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha }) {
-  const rango = rangoDeVentana(ventana, fecha);
+  const rango = rangoDeVentana(ventana, anclaDeVentana(ventana, { anio, mes, fecha }));
   if (!rango) return filtrarInstanciasPorFecha(instances, { ventana, anio, mes });
   return filtrarInstanciasPorRango(instances, rango.desde, rango.hasta);
 }
@@ -478,8 +507,13 @@ export function tendenciaMensual(instances, now = new Date()) {
   // completo en cada rerender(), que dispara con cualquier tecla en cualquier buscador del panel.
   const porMes = Array.from({ length: 12 }, () => []);
   for (const inst of instances) {
-    if (!inst.start_date) continue;
-    const mes = new Date(inst.start_date).getUTCMonth();
+    // Por due_date, igual que rangoDeVentana/filtrarInstanciasPorRango (con el mismo fallback a
+    // start_date para las S/necesidad). Si esta columna bucketeara por start_date, la columna de
+    // septiembre de Evolucion no daria el mismo % que la ventana "Mes = septiembre" del resto del
+    // panel: una Semanal a caballo entre dos meses caeria en columnas distintas segun la pestaña.
+    const referencia = inst.due_date ?? inst.start_date;
+    if (!referencia) continue;
+    const mes = new Date(referencia).getUTCMonth();
     porMes[mes].push(inst);
   }
   return porMes.map((delMes, idx) => ({ mes: idx + 1, ...calcularCumplimiento(delMes, now) }));

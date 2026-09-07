@@ -26,9 +26,11 @@ const INSTANCES = [
   {
     empresa: "NEOMARKET SA", sucursal: "CDE", cod: 55, nombre: "Tarea 55", area: "Sala Venta",
     frecuencia: "Mensual", periodo: "Julio 2026", start_date: "2026-07-05T00:00:00Z",
-    due_date: "2020-01-01T00:00:00Z", date_closed: null, // vencida hace mucho, sin cerrar --
-    // fecha bien en el pasado a propósito, para que isResuelta() de true sin importar la fecha
-    // real de la maquina donde corra el test (calcularCumplimiento usa `now = new Date()` real)
+    // Vencida sin cerrar. El due_date tiene que ser el del periodo (julio 2026) y no una fecha
+    // cualquiera del pasado: desde el 2026-09-07 la ventana del panel filtra por due_date, asi
+    // que un due de 2020 saca la instancia de "Julio 2026". Julio 2026 ya paso, y solo se aleja
+    // mas con el tiempo, asi que isResuelta() sigue dando true sin depender del reloj.
+    due_date: "2026-07-31T23:59:00Z", date_closed: null,
     status: "pendiente", status_type: "open", responsable: "Jose Fonteina",
     criterios: [],
   },
@@ -202,11 +204,12 @@ test("ejecutarTool: sucursal con nombre compartido por varias empresas sin espec
 });
 
 test("ejecutarTool: sucursal compartida SI se resuelve si se especifica tambien la empresa", () => {
-  // due_date/date_closed en el pasado a proposito (mismo criterio que el resto del archivo)
-  // para que isResuelta() de true sin depender de la fecha real de la maquina.
+  // due_date del propio periodo (agosto 2026), no una fecha cualquiera del pasado: la ventana
+  // filtra por due_date, asi que un due de 2020 sacaria las dos instancias de agosto 2026.
+  // Agosto 2026 ya paso, asi que isResuelta() da true sin depender del reloj.
   const instances = [
-    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", date_closed: "2020-08-05T00:00:00Z", status_type: "closed" },
-    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
+    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", date_closed: "2026-08-05T00:00:00Z", status_type: "closed" },
+    { empresa: "BETANZOS SA", sucursal: "MATRIZ", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", status_type: "open" },
   ];
   const resultado = ejecutarTool(instances, "get_cumplimiento", { anio: 2026, mes: 8, ventana: "mes", sucursal: "MATRIZ", empresa: "APOLO IMPORT SA" });
   assert.deepEqual(resultado, {
@@ -745,8 +748,8 @@ test("aplicarVista: sin vista devuelve los args tal cual", () => {
 
 test("aplicarVista + ejecutarTool: el % que responde el chat es el de la vista activa, no el de todas las empresas", () => {
   const instances = [
-    { empresa: "NEOMARKET SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", status_type: "open" },
-    { empresa: "APOLO IMPORT SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2020-08-31T23:59:00Z", date_closed: "2020-08-02T00:00:00Z", status_type: "closed" },
+    { empresa: "NEOMARKET SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", status_type: "open" },
+    { empresa: "APOLO IMPORT SA", frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:00Z", date_closed: "2026-08-02T00:00:00Z", status_type: "closed" },
   ];
   const vista = { ventana: "mes", fecha: "2026-08-21", empresa: "NEOMARKET SA", sucursal: "todas" };
   const conVista = ejecutarTool(instances, "get_cumplimiento", aplicarVista({ anio: 2026 }, vista));

@@ -2,12 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 
-function instanciaBase(over) {
+// El due_date sigue al start_date cuando un test lo mueve para ubicar la instancia en un mes:
+// desde el 2026-09-07 tanto la ventana del panel como las columnas de mes de Evolucion bucketean
+// por due_date (ver rangoDeVentana en metrics.js), asi que un due fijo mandaria la instancia a
+// otro mes y su fila desapareceria de la vista. Un due_date explicito en el override sigue
+// ganando (lo usan las que tienen que quedar en plazo, con fecha futura).
+function instanciaBase(over = {}) {
+  const start_date = over.start_date ?? "2026-07-01";
   return {
     cod: 1, nombre: "Tarea", area: "AREA1", frecuencia: "Mensual",
     sucursal: "A", sector_lista: "S1", responsable: "R1",
-    status_type: "open", due_date: "2020-01-01", date_closed: null,
-    start_date: "2026-07-01", periodo: "Julio 2026", criterios: [],
+    status_type: "open", due_date: start_date, date_closed: null,
+    start_date, periodo: "Julio 2026", criterios: [],
     ...over,
   };
 }
@@ -218,7 +224,7 @@ test("renderEvolucion: modo sucursal sin empresa seleccionada muestra estado vac
 test("renderEvolucion: modo empresa muestra una fila por empresa con 12 celdas de mes mas la de promedio", () => {
   const instances = [
     instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-06" }),
-    instanciaBase({ empresa: "NEOMARKET SA", start_date: "2026-02-05", status_type: "open", date_closed: null, due_date: "2020-01-01" }),
+    instanciaBase({ empresa: "NEOMARKET SA", start_date: "2026-02-05", status_type: "open", date_closed: null }),
   ];
   const container = {};
   renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
@@ -322,11 +328,15 @@ test("renderEvolucion: sin busqueda y sin filas muestra el mensaje generico de s
 });
 
 test("renderEvolucion: una instancia sin ninguna resuelta en el anio muestra celda sin datos (guion) en su mes", () => {
+  // Todo el año en el futuro, no un due_date de 2099 colgado de un start de 2026: la matriz
+  // filtra el año por due_date, asi que la instancia tiene que caer DENTRO del año que se
+  // renderiza y a la vez no haber vencido -- de otro modo el caso "sin nada resuelto" depende
+  // del reloj de la maquina.
   const instances = [
-    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-03-05", status_type: "open", date_closed: null, due_date: "2099-01-01" }),
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2099-03-05", due_date: "2099-03-31", status_type: "open", date_closed: null }),
   ];
   const container = {};
-  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2099, modo: "empresa", busqueda: "" });
   assert.match(container.innerHTML, /celda-sindatos">—</);
 });
 

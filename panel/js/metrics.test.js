@@ -124,6 +124,16 @@ test("filtrarInstanciasPorRango: filtra por due_date dentro de [desde, hasta] in
   assert.deepEqual(resultado.map((i) => i.cod), [2, 3, 4]);
 });
 
+test("filtrarInstanciasPorRango: sin due_date cae de vuelta al start_date (S/necesidad)", () => {
+  const instances = [
+    { cod: 1, due_date: null, start_date: "2026-08-05T00:00:00Z" },
+    { cod: 2, due_date: null, start_date: "2026-08-20T00:00:00Z" },
+    { cod: 3, due_date: null, start_date: null },
+  ];
+  const resultado = filtrarInstanciasPorRango(instances, "2026-08-03", "2026-08-09");
+  assert.deepEqual(resultado.map((i) => i.cod), [1]);
+});
+
 test("rangoSemana: devuelve la semana ISO lunes-domingo que contiene la fecha", () => {
   assert.deepEqual(rangoSemana("2026-08-07"), { desde: "2026-08-03", hasta: "2026-08-09" });
 });
@@ -728,9 +738,10 @@ test("rangoTrimestre: agrupa de tres en tres desde enero", () => {
   assert.deepEqual(rangoTrimestre("2026-12-31"), { desde: "2026-10-01", hasta: "2026-12-31" });
 });
 
-test("rangoDeVentana: mes y anio no tienen rango (se filtran por start_date, comportamiento historico)", () => {
-  assert.equal(rangoDeVentana("mes", "2026-08-20"), null);
-  assert.equal(rangoDeVentana("anio", "2026-08-20"), null);
+test("rangoDeVentana: mes y anio devuelven su rango calendario (todas las ventanas filtran por due_date)", () => {
+  assert.deepEqual(rangoDeVentana("mes", "2026-08-20"), { desde: "2026-08-01", hasta: "2026-08-31" });
+  assert.deepEqual(rangoDeVentana("anio", "2026-08-20"), { desde: "2026-01-01", hasta: "2026-12-31" });
+  assert.deepEqual(rangoDeVentana("mes", "2026-02-10"), { desde: "2026-02-01", hasta: "2026-02-28" });
 });
 
 test("rangoDeVentana: dia devuelve el mismo dia como desde y hasta", () => {
@@ -757,15 +768,42 @@ test("frecuenciasParaVentana: una frecuencia entra solo si su periodo cabe en la
   assert.ok(!frecuenciasParaVentana("anio").includes("S/necesidad"), "S/necesidad nunca entra al %");
 });
 
-test("filtrarPorVentana: ventana mes conserva exactamente el comportamiento anterior (filtro por start_date)", () => {
+// La semana ISO que cruza el fin de mes pertenece al mes en que VENCE, no al que arranca: la
+// Semana 36 2026 (31/08 al 06/09) es de septiembre. Con el filtro por start_date que esto
+// reemplaza, sus 118 instancias caian en agosto y la 1ra quincena de septiembre mostraba mas
+// vencidas sin cerrar (169) que el mes entero que la contiene (106) -- medido sobre produccion.
+test("filtrarPorVentana: ventana mes filtra por due_date, no por start_date", () => {
+  const semana36 = { frecuencia: "Semanal", start_date: "2026-08-31T00:00:00Z", due_date: "2026-09-06T23:59:59Z" };
   const instances = [
-    { frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T00:00:00Z" },
-    { frecuencia: "Mensual", start_date: "2026-07-01T00:00:00Z", due_date: "2026-07-31T00:00:00Z" },
+    semana36,
+    { frecuencia: "Mensual", start_date: "2026-09-01T00:00:00Z", due_date: "2026-09-30T23:59:59Z" },
+    { frecuencia: "Mensual", start_date: "2026-08-01T00:00:00Z", due_date: "2026-08-31T23:59:59Z" },
   ];
-  const nuevo = filtrarPorVentana(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
-  const viejo = filtrarInstanciasParaVentana(instances, { ventana: "mes", anio: 2026, mes: 8 });
-  assert.deepEqual(nuevo, viejo);
-  assert.equal(nuevo.length, 1);
+  const septiembre = filtrarPorVentana(instances, { ventana: "mes", anio: 2026, mes: 9, fecha: "2026-09-07" });
+  assert.equal(septiembre.length, 2);
+  assert.ok(septiembre.includes(semana36), "la Semana 36 vence en septiembre");
+  const agosto = filtrarPorVentana(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
+  assert.deepEqual(agosto.map((i) => i.due_date), ["2026-08-31T23:59:59Z"]);
+});
+
+// La propiedad que el filtro mixto rompia: cada ventana tiene que ser un subconjunto de la
+// ventana mas grande que la contiene. Con mes/anio por start_date y el resto por due_date no
+// habia forma de garantizarlo, y el panel mostraba mas vencidas en la quincena que en el mes.
+test("filtrarPorVentana: la quincena es un subconjunto del mes que la contiene", () => {
+  const instances = [
+    { frecuencia: "Semanal", start_date: "2026-08-31T00:00:00Z", due_date: "2026-09-06T23:59:59Z" },
+    { frecuencia: "Diario", start_date: "2026-09-03T00:00:00Z", due_date: "2026-09-03T23:59:59Z" },
+    { frecuencia: "Diario", start_date: "2026-09-20T00:00:00Z", due_date: "2026-09-20T23:59:59Z" },
+    { frecuencia: "Quincenal", start_date: "2026-09-01T00:00:00Z", due_date: "2026-09-15T23:59:59Z" },
+    { frecuencia: "Mensual", start_date: "2026-09-01T00:00:00Z", due_date: "2026-09-30T23:59:59Z" },
+  ];
+  const opciones = { anio: 2026, mes: 9, fecha: "2026-09-07" };
+  const mes = filtrarPorVentana(instances, { ...opciones, ventana: "mes" });
+  const quincena = filtrarPorVentana(instances, { ...opciones, ventana: "quincena" });
+  assert.equal(quincena.length, 3);
+  for (const inst of quincena) {
+    assert.ok(mes.includes(inst), `una ${inst.frecuencia} de la quincena falta en el mes`);
+  }
 });
 
 test("filtrarPorVentana: ventana dia filtra por due_date del dia exacto y solo frecuencia Diario", () => {
@@ -809,11 +847,16 @@ test("filtrarPorVentanaSinFrecuencia: incluye S/necesidad (para que sus anomalia
   assert.equal(r.length, 2);
 });
 
-test("filtrarPorVentanaSinFrecuencia: ventana mes conserva el comportamiento anterior", () => {
+// Las S/necesidad no tienen due_date: sin el fallback a start_date desaparecerian de toda
+// ventana que filtre por vencimiento, y sus anomalias son justo lo unico que el panel muestra
+// de esa frecuencia (ver el bug del 2026-07-20 en CLAUDE.md).
+test("filtrarPorVentanaSinFrecuencia: una S/necesidad sin due_date cae en la ventana por su start_date", () => {
   const instances = [{ frecuencia: "S/necesidad", start_date: "2026-08-10T00:00:00Z", due_date: null }];
-  const nuevo = filtrarPorVentanaSinFrecuencia(instances, { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" });
-  const viejo = filtrarInstanciasPorFecha(instances, { ventana: "mes", anio: 2026, mes: 8 });
-  assert.deepEqual(nuevo, viejo);
+  const en = (o) => filtrarPorVentanaSinFrecuencia(instances, o).length;
+  assert.equal(en({ ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-20" }), 1);
+  assert.equal(en({ ventana: "mes", anio: 2026, mes: 9, fecha: "2026-09-07" }), 0);
+  assert.equal(en({ ventana: "quincena", fecha: "2026-08-12" }), 1);
+  assert.equal(en({ ventana: "quincena", fecha: "2026-08-20" }), 0);
 });
 
 test("desplazarAncla: dia se mueve un dia, cruzando el fin de mes", () => {
