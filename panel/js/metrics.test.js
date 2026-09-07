@@ -1523,3 +1523,18 @@ test("histogramaCierre: los bordes -8, -7, -1, +1, +7, +8, +30, +31 caen donde d
   assert.equal(en(30), 4);
   assert.equal(en(31), 5);
 });
+
+// Mismo criterio que diasAtraso (ceil): el tile "Cumplidas con atraso" del Ejecutivo y este
+// histograma tienen que contar lo mismo. Con Math.round, un cierre de menos de 12h despues del
+// vencimiento caia en el bin "El dia del vencimiento" -- 15 de las 28 cumplidas tarde de
+// septiembre 2026 estaban ahi, medido contra el snapshot real.
+test("histogramaCierre: un cierre tarde de menos de 12h ya cuenta como 1 d tarde", () => {
+  const horas = (h) => histogramaCierre([cierre(h / 24)]).findIndex((b) => b.cantidad === 1);
+  assert.equal(horas(8), 3);
+  assert.equal(horas(0.5), 3);
+  assert.equal(horas(23), 3);
+  // El lado "antes" no cambia: sigue redondeando, un cierre horas antes del vencimiento no es
+  // "1 d antes" ni deja de ser del dia del vencimiento por unos minutos.
+  assert.equal(horas(-8), 2);
+  assert.equal(horas(0), 2);
+});

@@ -837,7 +837,14 @@ export function histogramaCierre(instancias) {
   const bins = BINS_CIERRE.map((b) => ({ ...b, cantidad: 0 }));
   for (const i of instancias) {
     if (i.status_type !== "closed" || !i.date_closed || !i.due_date) continue;
-    const dias = Math.round((new Date(i.date_closed) - new Date(i.due_date)) / 86400000);
+    const ms = new Date(i.date_closed) - new Date(i.due_date);
+    // El lado tarde redondea para ARRIBA, igual que diasAtraso: cualquier milisegundo despues del
+    // vencimiento ya es 1 dia de atraso. Con Math.round tambien para las tarde, un cierre de menos
+    // de 12h despues del vencimiento caia en "El dia del vencimiento" y este histograma contaba
+    // menos cumplidas-tarde que el tile del Ejecutivo, que sale de diasAtraso (15 de 28 en
+    // septiembre 2026). El lado "antes" sigue redondeando: cerrar unas horas antes del vencimiento
+    // es del dia del vencimiento, no "1 d antes".
+    const dias = ms > 0 ? Math.ceil(ms / 86400000) : Math.round(ms / 86400000);
     const bin = bins.find((b) => dias >= b.desde && dias <= b.hasta);
     if (bin) bin.cantidad++;
   }
