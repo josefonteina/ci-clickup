@@ -1137,7 +1137,28 @@ def test_ids_a_revisar_deja_afuera_lo_vencido_hace_mucho():
     assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
 
 
-def test_ids_a_revisar_ignora_la_entrada_sin_due_date():
+def test_ids_a_revisar_toma_la_sin_due_date_por_su_start_date():
+    """Las S/necesidad no tienen due_date (renovar_tareas.py las crea solo con
+    start_date). Saltearlas dejaba a TODA esa frecuencia fuera del barrido: como su
+    date_updated tampoco se mueve al corregir el checklist de una cerrada, una
+    correccion en ClickUp quedaba invisible para siempre. Medido el 07/09/2026 en la
+    Tarea 76 de BOX CAPIATA R1/ADMINISTRACION (corregida el 04/09, el panel seguia
+    mostrando el dato viejo del 01/09) -- 470 de 5029 entradas del cache sin due_date.
+    Mismo fallback que filtrarInstanciasPorRango en metrics.js (due_date ?? start_date)."""
+    cache = {"t_sin_due": {"date_updated": "1", "instance": _inst_calidad(
+        due_date=None, start_date="2026-09-01T00:00:00+00:00", criterios=[_tildado()])}}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(
+        cache, ahora=AHORA_CALIDAD) == {"t_sin_due"}
+
+
+def test_ids_a_revisar_deja_afuera_la_sin_due_date_con_start_date_viejo():
+    """La ventana tiene que acotar tambien a las S/necesidad, no solo a las demas."""
+    cache = {"t_vieja": {"date_updated": "1", "instance": _inst_calidad(
+        due_date=None, start_date="2026-04-01T00:00:00+00:00", criterios=[_tildado()])}}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
+
+
+def test_ids_a_revisar_ignora_la_entrada_sin_ninguna_fecha():
     cache = {"t_sin_fecha": {"date_updated": "1", "instance": _inst_calidad(
         due_date=None, criterios=[_tildado()])}}
     assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()

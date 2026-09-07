@@ -128,17 +128,28 @@ def ids_a_revisar_por_calidad(cache: dict, dias: int = DIAS_REVISION_CALIDAD,
 
     La ventana acota el costo: sin ella el barrido crece con el año entero, y
     nadie corrige a mano una tarea de hace tres meses. Medido el 05/09/2026: 908
-    candidatas en total contra 749 dentro de los 45 dias."""
+    candidatas en total contra 749 dentro de los 45 dias.
+
+    La fecha de referencia cae de vuelta al start_date cuando no hay due_date --
+    mismo fallback que filtrarInstanciasPorRango (panel/js/metrics.js) y por la
+    misma razon: las S/necesidad no tienen due_date (renovar_tareas.py las crea
+    solo con start_date). Saltearlas dejaba a esa frecuencia entera fuera del
+    barrido, y como su date_updated tampoco se mueve al corregir el checklist de
+    una tarea ya cerrada, la correccion quedaba invisible PARA SIEMPRE -- que es
+    justo el agujero que esta funcion existe para tapar. Medido el 07/09/2026 en
+    la Tarea 76 de BOX CAPIATA R1/ADMINISTRACION (corregida en ClickUp el 04/09,
+    el panel seguia mostrando el dato del 01/09): 470 de 5029 entradas del cache
+    no tienen due_date."""
     ahora = ahora or datetime.now(timezone.utc)
     corte = ahora - timedelta(days=dias)
     ids = set()
     for task_id, entry in (cache or {}).items():
         inst = (entry or {}).get("instance") or {}
-        due = inst.get("due_date")
-        if not due:
+        referencia = inst.get("due_date") or inst.get("start_date")
+        if not referencia:
             continue
         try:
-            vencimiento = datetime.fromisoformat(due)
+            vencimiento = datetime.fromisoformat(referencia)
         except (TypeError, ValueError):
             continue
         if vencimiento >= corte and necesita_revision_de_calidad(inst):
