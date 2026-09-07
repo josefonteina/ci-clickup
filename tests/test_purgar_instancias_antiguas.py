@@ -19,8 +19,16 @@ def test_frecuencias_purgables_no_incluye_baja_frecuencia_ni_bajo_demanda():
     assert FRECUENCIAS_PURGABLES == {"Diario", "Semanal", "Quincenal", "Mensual"}
 
 
-def test_cod_excluidos_incluye_los_cinco_codigos():
-    assert COD_EXCLUIDOS == {2, 10, 29, 159, 69}
+def test_cod_excluidos_incluye_los_siete_codigos():
+    assert COD_EXCLUIDOS == {2, 10, 26, 29, 69, 158, 159}
+
+
+def test_cod_excluidos_es_superset_del_de_archivar():
+    """Un cod excluido de archivar nunca llega a NO EJECUTADO y por lo tanto
+    nunca es purgable, pero si se saca de archivar sin sacarlo de aca queda
+    archivandose y acumulandose para siempre. Los dos sets se mueven juntos."""
+    from archivar_no_ejecutadas import COD_EXCLUIDOS as COD_EXCLUIDOS_ARCHIVAR
+    assert COD_EXCLUIDOS_ARCHIVAR <= COD_EXCLUIDOS
 
 
 def test_estados_purgables_incluye_solo_no_ejecutado():

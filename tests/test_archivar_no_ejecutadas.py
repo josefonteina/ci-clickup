@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import archivar_no_ejecutadas
 from archivar_no_ejecutadas import es_candidata, primer_dia_mes_actual, FRECUENCIAS_ARCHIVABLES, COD_EXCLUIDOS
 from archivar_no_ejecutadas import procesar_lista, run, _guardar_historico
+from archivar_no_ejecutadas import es_revertible, revertir_lista, _purgar_historico
 
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
@@ -45,8 +46,35 @@ def test_frecuencias_archivables_no_incluye_baja_frecuencia_ni_bajo_demanda():
     assert FRECUENCIAS_ARCHIVABLES == {"Diario", "Semanal", "Quincenal", "Mensual"}
 
 
-def test_cod_excluidos_incluye_tarea_2():
-    assert 2 in COD_EXCLUIDOS
+def test_cod_excluidos_son_los_siete_codigos():
+    assert COD_EXCLUIDOS == {2, 10, 26, 29, 69, 158, 159}
+
+
+def test_es_candidata_false_para_cada_cod_excluido():
+    for cod in COD_EXCLUIDOS:
+        assert es_candidata(_task(), "Diario", cod=cod, cutoff=CUTOFF) is False
+
+
+def test_es_revertible_true_para_cod_excluido_en_no_ejecutado():
+    task = {"status": {"status": "NO EJECUTADO", "type": "done"}}
+    assert es_revertible(task, cod=10) is True
+
+
+def test_es_revertible_false_para_cod_no_excluido():
+    task = {"status": {"status": "NO EJECUTADO", "type": "done"}}
+    assert es_revertible(task, cod=61) is False
+
+
+def test_es_revertible_false_si_no_esta_en_no_ejecutado():
+    for estado in ("PENDIENTE", "EN EJECUCIÓN", "EJECUTADO"):
+        assert es_revertible({"status": {"status": estado}}, cod=10) is False
+
+
+def test_es_revertible_ignora_frecuencia_y_fecha():
+    """Una vez que el cod entra en la excepcion, ninguna instancia suya debe
+    quedar archivada -- no importa de que periodo sea ni cuando vencio."""
+    task = {"status": {"status": "no ejecutado"}, "due_date": None}
+    assert es_revertible(task, cod=159) is True
 
 
 def test_primer_dia_mes_actual_devuelve_primer_dia_a_medianoche():
@@ -380,3 +408,97 @@ def test_run_guardar_historico_falla_no_crashea_imprime_recuperacion_y_sale_con_
     # Los registros perdidos quedan impresos como JSON, recuperables del log.
     registros_impresos = json.loads(salida.split("[RECUPERACION]")[1].strip().split("\n")[1])
     assert registros_impresos[0]["empresa"] == "APOLO IMPORT SA"
+
+
+def _mock_client_para_revertir(tareas):
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "SALA VENTA", "parent": None},
+        *tareas,
+    ]
+    return client
+
+
+def test_revertir_lista_devuelve_a_pendiente_los_cods_excluidos():
+    client = _mock_client_para_revertir([
+        {"id": "sub_1", "name": "Tarea 10: Arqueo caja - 2026-07-15",
+         "parent": "cont_1", "status": {"status": "NO EJECUTADO", "type": "done"}},
+    ])
+    revertidos = revertir_lista(client, "l1", "NEOMARKET SA", "MATRIZ", dry_run=False)
+    client.update_task_status.assert_called_once_with("sub_1", "PENDIENTE")
+    assert revertidos == [{
+        "empresa": "NEOMARKET SA", "sucursal": "MATRIZ", "sector_lista": "SALA VENTA",
+        "cod": 10, "periodo": "2026-07-15",
+    }]
+
+
+def test_revertir_lista_no_toca_cods_no_excluidos_ni_otros_estados():
+    client = _mock_client_para_revertir([
+        {"id": "sub_1", "name": "Tarea 61: Verificacion cierres - 2026-07-15",
+         "parent": "cont_1", "status": {"status": "NO EJECUTADO", "type": "done"}},
+        {"id": "sub_2", "name": "Tarea 10: Arqueo caja - 2026-07-16",
+         "parent": "cont_1", "status": {"status": "PENDIENTE", "type": "open"}},
+        {"id": "sub_3", "name": "Tarea 26: Control stock - Junio 2026",
+         "parent": "cont_1", "status": {"status": "EJECUTADO", "type": "closed"}},
+    ])
+    revertidos = revertir_lista(client, "l1", "NEOMARKET SA", "MATRIZ", dry_run=False)
+    client.update_task_status.assert_not_called()
+    assert revertidos == []
+
+
+def test_revertir_lista_dry_run_no_escribe(capsys):
+    client = _mock_client_para_revertir([
+        {"id": "sub_1", "name": "Tarea 158: Control gastos - Junio 2026",
+         "parent": "cont_1", "status": {"status": "NO EJECUTADO", "type": "done"}},
+    ])
+    revertidos = revertir_lista(client, "l1", "NEOMARKET SA", "MATRIZ", dry_run=True)
+    client.update_task_status.assert_not_called()
+    assert revertidos == []
+    salida = capsys.readouterr().out
+    assert "[DRY-RUN]" in salida
+    assert "158" in salida
+
+
+def test_revertir_lista_omite_nombres_no_conformes():
+    client = _mock_client_para_revertir([
+        {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_1",
+         "status": {"status": "NO EJECUTADO", "type": "done"}},
+    ])
+    assert revertir_lista(client, "l1", "NEOMARKET SA", "MATRIZ", dry_run=False) == []
+
+
+def test_revertir_lista_continua_tras_error_en_una_tarea(capsys):
+    client = _mock_client_para_revertir([
+        {"id": "sub_1", "name": "Tarea 10: Arqueo caja - 2026-07-15",
+         "parent": "cont_1", "status": {"status": "NO EJECUTADO", "type": "done"}},
+        {"id": "sub_2", "name": "Tarea 10: Arqueo caja - 2026-07-16",
+         "parent": "cont_1", "status": {"status": "NO EJECUTADO", "type": "done"}},
+    ])
+    client.update_task_status.side_effect = [Exception("500 boom"), None]
+    revertidos = revertir_lista(client, "l1", "NEOMARKET SA", "MATRIZ", dry_run=False)
+    assert len(revertidos) == 1
+    assert revertidos[0]["periodo"] == "2026-07-16"
+    assert "[ERROR]" in capsys.readouterr().out
+
+
+def test_purgar_historico_saca_solo_los_registros_revertidos():
+    historico = [
+        {"empresa": "NEOMARKET SA", "sucursal": "MATRIZ", "sector_lista": "SALA VENTA",
+         "cod": 10, "periodo": "2026-07-15", "archivado_en": "x"},
+        {"empresa": "NEOMARKET SA", "sucursal": "MATRIZ", "sector_lista": "DEPOSITO",
+         "cod": 10, "periodo": "2026-07-15", "archivado_en": "x"},
+        {"empresa": "NEOMARKET SA", "sucursal": "MATRIZ", "sector_lista": "SALA VENTA",
+         "cod": 61, "periodo": "2026-07-15", "archivado_en": "x"},
+    ]
+    revertidos = [{"empresa": "NEOMARKET SA", "sucursal": "MATRIZ",
+                   "sector_lista": "SALA VENTA", "cod": 10, "periodo": "2026-07-15"}]
+    env = {"UPSTASH_REDIS_REST_URL": "http://up", "UPSTASH_REDIS_REST_TOKEN": "t"}
+    with patch.dict(archivar_no_ejecutadas.os.environ, env), patch.object(
+            archivar_no_ejecutadas.requests, "get") as mock_get, patch.object(
+            archivar_no_ejecutadas.requests, "post") as mock_post:
+        mock_get.return_value.json.return_value = {"result": json.dumps(historico)}
+        _purgar_historico(revertidos)
+    enviado = json.loads(mock_post.call_args.kwargs["data"].decode("utf-8"))
+    # El sector_lista es parte de la clave: la de DEPOSITO no se toca aunque
+    # comparta empresa/sucursal/cod/periodo con la revertida.
+    assert [(h["sector_lista"], h["cod"]) for h in enviado] == [("DEPOSITO", 10), ("SALA VENTA", 61)]

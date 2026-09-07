@@ -34,10 +34,14 @@ load_dotenv()
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 FRECUENCIAS_PURGABLES = {"Diario", "Semanal", "Quincenal", "Mensual"}
-# Mismo motivo que la Tarea 2 en archivar_no_ejecutadas.py: pueden cerrarse
-# legitimamente mucho despues de vencidas, nunca se purgan sin importar la
-# antiguedad. Agregar aca cualquier otro cod que necesite la misma excepcion.
-COD_EXCLUIDOS = {2, 10, 29, 159, 69}
+# Mismo motivo que en archivar_no_ejecutadas.py: pueden cerrarse legitimamente
+# mucho despues de vencidas, nunca se purgan sin importar la antiguedad.
+# Agregar aca cualquier otro cod que necesite la misma excepcion. Hoy es
+# identico al COD_EXCLUIDOS de archivar_no_ejecutadas.py (ninguno de estos
+# cods llega siquiera a marcarse NO EJECUTADO) y conviene moverlos juntos:
+# sacar un cod de alla sin sacarlo de aca lo deja archivandose sin borrarse
+# nunca, acumulandose como NO EJECUTADO para siempre.
+COD_EXCLUIDOS = {2, 10, 26, 29, 69, 158, 159}
 ESTADOS_PURGABLES = {"no ejecutado"}
 UPSTASH_TIMEOUT = 30
 
