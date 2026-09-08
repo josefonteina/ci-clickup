@@ -348,6 +348,14 @@ Las dos operaciones se verificaron primero en una tarea sola: `PUT /task/{id}`
   `purgar_instancias_antiguas.py`, que ahora sí va a persistir su detalle en
   `panel:instancias_archivadas` antes de borrarlas. Antes se acumulaban invisibles para
   siempre.
+- `es_candidata` (`archivar_no_ejecutadas.py`) excluye el status type **`done`** junto con
+  `closed`. Salió de esta misma limpieza: NO EJECUTADO es `done`, así que una tarea ya
+  archivada volvía a salir candidata y **duplicaba su registro** en
+  `panel:historico_no_ejecutadas` en cada corrida. En la operación normal está enmascarado
+  porque `purgar_instancias_antiguas.py` la borra un mes después, antes de que llegue un
+  segundo archivado — solo muerde con una población que sobrevive a la purga, como estas 3
+  de CAMARAS (ya estaban en el histórico desde el 05/08 y el dry-run del 08/09 las volvió a
+  listar). Mismo criterio que `open_subtareas` en `reasignar_auditor.py`.
 - Sigue sin cubrirse: **archivar una subtarea suelta desde la UI la saca del panel sin
   dejar rastro** (el cache la poda por `seen_ids`). El fix resuelve la contenedora, no esto.
 

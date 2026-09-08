@@ -58,12 +58,22 @@ def primer_dia_mes_actual(ahora: datetime = None) -> datetime:
 def es_candidata(task: dict, frecuencia: str, cod: int, cutoff: datetime) -> bool:
     """True si la tarea debe archivarse: frecuencia archivable, cod no
     exceptuado, sigue abierta, y su due_date es anterior al corte (primer
-    dia del mes en curso)."""
+    dia del mes en curso).
+
+    "done" se excluye junto con "closed" porque NO EJECUTADO es type "done":
+    sin eso, una tarea ya archivada volvia a salir candidata y duplicaba su
+    registro en panel:historico_no_ejecutadas en cada corrida. En la operacion
+    normal queda enmascarado -- purgar_instancias_antiguas.py la borra un mes
+    despues, antes de que llegue un segundo archivado -- y solo muerde con una
+    poblacion que sobrevive a la purga (medido el 2026-09-08 sobre las 3
+    instancias de CAMARAS/BOX MARIANO restauradas de un archivado manual en la
+    UI, ya presentes en el historico desde el 05/08). Mismo criterio que
+    open_subtareas en reasignar_auditor.py."""
     if frecuencia not in FRECUENCIAS_ARCHIVABLES:
         return False
     if cod in COD_EXCLUIDOS:
         return False
-    if task.get("status", {}).get("type") == "closed":
+    if task.get("status", {}).get("type") in ("closed", "done"):
         return False
     due_ms = task.get("due_date")
     if not due_ms:

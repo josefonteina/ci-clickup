@@ -502,3 +502,16 @@ def test_purgar_historico_saca_solo_los_registros_revertidos():
     # El sector_lista es parte de la clave: la de DEPOSITO no se toca aunque
     # comparta empresa/sucursal/cod/periodo con la revertida.
     assert [(h["sector_lista"], h["cod"]) for h in enviado] == [("DEPOSITO", 10), ("SALA VENTA", 61)]
+
+
+def test_es_candidata_false_si_ya_esta_en_no_ejecutado():
+    """NO EJECUTADO es status type "done", no "closed", asi que una tarea ya
+    archivada volvia a salir candidata y su registro se duplicaba en
+    panel:historico_no_ejecutadas en cada corrida. En la operacion normal esta
+    enmascarado (purgar_instancias_antiguas.py la borra un mes despues, antes de
+    que llegue un segundo archivado), y solo muerde con una poblacion que
+    sobrevive a la purga -- medido el 2026-09-08 sobre las 3 instancias de
+    CAMARAS/BOX MARIANO restauradas de un archivado manual en la UI, que ya
+    estaban en el historico desde el 05/08. Mismo criterio que open_subtareas en
+    reasignar_auditor.py, que tambien excluye ("closed", "done")."""
+    assert es_candidata(_task(status_type="done"), "Diario", cod=61, cutoff=CUTOFF) is False
