@@ -227,6 +227,25 @@ class ClickUpClient:
             page += 1
         return tasks
 
+    def get_archived_tasks(self, list_id: str, include_subtasks: bool = False) -> list:
+        """Tareas ARCHIVADAS de una lista. get_all_tasks no las devuelve (la API v2
+        asume archived=false), asi que una contenedora archivada desde la UI es
+        invisible para todo el sistema: get_or_create_container crea una duplicada
+        y las subtareas vivas que le cuelgan se quedan sin sector resoluble
+        (bug real 2026-09-02, CAMARAS de BOX MARIANO)."""
+        tasks, page = [], 0
+        subtasks_param = "&subtasks=true" if include_subtasks else ""
+        while True:
+            batch = self._get(f"/list/{list_id}/task?include_closed=true&archived=true{subtasks_param}&page={page}").get("tasks", [])
+            tasks.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        return tasks
+
+    def unarchive_task(self, task_id: str) -> None:
+        self._put(f"/task/{task_id}", {"archived": False})
+
     def get_task_detail(self, task_id: str) -> dict:
         return self._get(f"/task/{task_id}")
 

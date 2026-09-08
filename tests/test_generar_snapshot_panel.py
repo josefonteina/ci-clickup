@@ -1216,3 +1216,62 @@ def test_generate_no_repite_el_barrido_en_los_slots_siguientes_del_mismo_dia(mon
     mock_fetch, mock_set, _ = _generate_con_cache_de_calidad(monkeypatch, marca_previa="hoy")
     assert mock_fetch.call_args.kwargs["forzar_ids"] == set()
     assert generar_snapshot_panel.REVISION_CALIDAD_KEY not in [c.args[0] for c in mock_set.call_args_list]
+
+
+def test_fetch_instances_resuelve_sector_de_contenedora_archivada():
+    """Una subtarea viva cuyo padre fue archivado desde la UI no aparece en
+    get_all_tasks como contenedora, y sin esto su sector queda "" -> el panel la
+    descartaba en silencio (13 instancias de CAMARAS/BOX MARIANO, 2026-09-02)."""
+    client = _mock_client_basico()
+    client.get_all_tasks.return_value = [
+        {"id": "cont_vivo", "name": "Tarea 12: Arqueo de caja", "parent": None},
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_archivado", "start_date": "1784084400000"},
+    ]
+    client.get_archived_tasks.return_value = [
+        {"id": "cont_archivado", "name": "Tarea 12: Arqueo de caja", "parent": None},
+    ]
+
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                             empresas={"APOLO IMPORT SA"}, space_id="s1")
+
+    assert len(result) == 1
+    assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
+
+
+def test_fetch_instances_no_pide_archivadas_sin_subtareas_huerfanas():
+    """El request extra por lista solo se paga cuando hay un padre sin resolver."""
+    client = _mock_client_basico()
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                    empresas={"APOLO IMPORT SA"}, space_id="s1")
+    client.get_archived_tasks.assert_not_called()
+
+
+def test_evidencia_a_numero_ilegible_es_none_y_no_revienta():
+    """Un valor de evidencia que no queda numerico tras _normalizar_evidencia no
+    debe costar la instancia completa. Caso real (2026-09-08, Tarea 128 de BOX
+    LUQUE, Agosto 2026): el auditor cargo dos numeros en el mismo campo,
+    "Faltante — Evidencia:-745.604 - Ajuste:133426", que se normaliza a
+    "745,604-133426" -> float() reventaba -> instance_to_dict propagaba el error
+    -> _fetch_one la descartaba tras 3 reintentos y la instancia desaparecia del
+    panel en TODAS las corridas futuras (el fallo es determinista). Degradar a
+    None la deja visible y, si el criterio esta tildado y la tarea declara CON
+    ANOMALIAS, la pestaña Calidad la marca como anomalia_sin_evidencia."""
+    from generar_snapshot_panel import _evidencia_a_numero
+    assert _evidencia_a_numero("745,604-133426") is None
+    assert _evidencia_a_numero("-") is None
+    assert _evidencia_a_numero("1.2.3") is None
+    # los casos validos siguen igual
+    assert _evidencia_a_numero("27,52") == 27.52
+    assert _evidencia_a_numero("5400") == 5400
+    assert _evidencia_a_numero(None) is None
+
+
+def test_checklist_criterios_no_descarta_la_instancia_por_evidencia_ilegible():
+    task = {"checklists": [{"name": "CRITERIOS", "items": [
+        {"name": "Faltante — Evidencia:-745.604 - Ajuste:133426", "resolved": True},
+        {"name": "Sobrante — Evidencia: 3", "resolved": False},
+    ]}]}
+    result = checklist_criterios(task)
+    assert result[0] == {"criterio": "Faltante", "resuelto": True, "evidencia": None}
+    assert result[1]["evidencia"] == 3

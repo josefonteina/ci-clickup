@@ -160,7 +160,7 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
-from renovar_tareas import CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
 
 load_dotenv()
 
@@ -203,7 +203,7 @@ def export(excel_path: str, output_path: str = None) -> str:
         for lst in client.get_lists(folder["id"]):
             sucursal = lst["name"]
             all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
-            containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+            containers = container_names_for_list(client, lst["id"], all_list_tasks)
             subtasks   = [t for t in all_list_tasks if t.get("parent") is not None]
             print(f"  {empresa} / {sucursal}: {len(subtasks)} tareas")
             for task_ref in subtasks:

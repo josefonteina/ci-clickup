@@ -267,3 +267,123 @@ Los códigos de tarea nuevos (161, 92, 59 en BOX MATRIZ; 92, 59 en LJ MATRIZ) se
 
 Spec completo: `docs/superpowers/specs/2026-08-03-neomarket-box-matriz-lj-matriz-design.md`.
 
+
+## Contenedora archivada desde la UI: duplicado y 13 instancias descartadas en silencio (2026-09-02 al 2026-09-08)
+
+El **2026-09-02 07:59** alguien archivó desde la UI de ClickUp la tarea contenedora
+`CAMARAS` de BOX MARIANO (`86e2dkkmr`, creada el 2026-07-20). ClickUp archivó la
+contenedora y 17 de sus subtareas, pero dejó **13 vivas** colgando de ella.
+
+Todo el daño posterior sale de una sola línea: **`get_all_tasks` no pide `archived=true`**
+(la API v2 asume `false`), así que lo archivado no existe para ningún script.
+
+1. `get_or_create_container` no encontró `CAMARAS` entre las vivas y **creó una segunda**
+   (`86e33r9jw`) el 2026-09-03 00:52.
+2. `existing_names` (`renovar_tareas.py`) está acotado a las subtareas *de esa
+   contenedora*, y la nueva estaba vacía → **recreó 3 instancias que ya existían**:
+   `136 Septiembre`, `137 Septiembre`, `138 Semana 36`.
+3. Las 13 subtareas vivas quedaron con `parent` fuera del mapa `containers` →
+   `container_name=""` → `resolve_excel_def` cae al fallback `sector=""`, que para
+   NEOMARKET no existe → `{}` → descarte. El Excel estaba **bien**: los cods 136/137/138
+   sí están para BOX MARIANO / sector CAMARAS.
+
+El mismo patrón `containers = {t["id"]: t["name"] ... if t.get("parent") is None}` estaba
+repetido en 5 archivos, así que las 13 desaparecían del panel (solo un WARN), y
+`archivar_no_ejecutadas.py`, `purgar_instancias_antiguas.py` y `reasignar_auditor.py` las
+salteaban; `exportar_tareas.py` las exportaba con Sector y Frecuencia en blanco.
+
+### Lo medido
+
+Un barrido del Space entero encontró **una sola** contenedora archivada y exactamente esas
+13 huérfanas — pero destapó algo mayor: **44 subtareas archivadas a mano** (17 bajo la
+contenedora archivada, 25 más en BOX MARIANO con padre vivo, 2 en BOX ARATIRI).
+
+| | ClickUp | Panel (snapshot del 2026-09-08 09:32) |
+|---|---|---|
+| Subtareas de BOX MARIANO | 322 | **267** |
+| Sector CAMARAS, julio + agosto | 30 | **0** |
+
+`panel:instancias_archivadas` tenía **0** registros de BOX MARIANO: la purga tampoco ve
+archivadas, así que nada se había salvado. Casi todas las 25 archivadas con padre vivo eran
+`no ejecutado` de julio — **incumplimientos que salieron del denominador**, inflando el % de
+cumplimiento de julio/agosto de esa sucursal en silencio. Dos de BOX ARATIRI eran
+`pendiente` de Semana 36 (semana en curso), invisibles tanto para el auditor como para el
+panel.
+
+La API **no expone historial de tarea**: `/task/{id}/history`, `/activity` y `/audit`
+devuelven 404 en v2 y v1. El "quién archivó" solo se ve en el feed de Activity de la tarea
+en la UI.
+
+### La corrección de datos (2026-09-08)
+
+Verificado antes de tocar nada: **cero colisiones de nombre** en los tres cruces
+(archivadas vs. contenedora destino, archivadas de CAMARAS vs. las 10 huérfanas únicas que
+se movían al mismo destino).
+
+- Las 17 archivadas bajo `86e2dkkmr`: desarchivadas y re-parenteadas a `86e33r9jw`.
+- Las 10 huérfanas vivas únicas: re-parenteadas a `86e33r9jw`.
+- Las 26 archivadas con padre vivo (BOX MARIANO + BOX ARATIRI): desarchivadas.
+- Las 3 duplicadas: a borrar (0/2 ítems de checklist tildados, sin `5 RESULTADO` ni
+  `6 COMENTARIOS` — no se pierde trabajo; la copia gemela bajo la contenedora viva se
+  conserva).
+- `86e2dkkmr` queda archivada y vacía — inofensiva.
+
+Resultado: 322 subtareas vivas en BOX MARIANO, **0 sin sector resoluble**.
+
+Las dos operaciones se verificaron primero en una tarea sola: `PUT /task/{id}`
+`{"archived": false}` desarchiva, y `PUT /task/{id}` `{"parent": <id>}` mueve la subtarea
+**preservando status, checklist y lista**.
+
+### Lo que dejó como regla
+
+- `ClickUpClient.get_archived_tasks` es el **único** punto que pide `archived=true`.
+- `get_or_create_container`: antes de crear, busca el nombre entre las contenedoras
+  archivadas; si aparece, la **desarchiva y la reusa**. Mientras el Excel siga pidiendo ese
+  sector, archivarla fue un error, así que se auto-cura en la corrida siguiente en vez de
+  duplicar. El request extra solo se paga en el caso raro de "no existe viva".
+- `renovar_tareas.container_names_for_list` reemplaza el dict repetido en los 5 archivos:
+  pide las archivadas **solo si quedó alguna subtarea con el padre sin resolver**, así que
+  en el caso normal no cuesta ningún request extra.
+- Efecto lateral deseado: las `NO EJECUTADO` que estaban archivadas vuelven al alcance de
+  `purgar_instancias_antiguas.py`, que ahora sí va a persistir su detalle en
+  `panel:instancias_archivadas` antes de borrarlas. Antes se acumulaban invisibles para
+  siempre.
+- Sigue sin cubrirse: **archivar una subtarea suelta desde la UI la saca del panel sin
+  dejar rastro** (el cache la poda por `seen_ids`). El fix resuelve la contenedora, no esto.
+
+## Un valor de evidencia ilegible borraba la instancia del panel para siempre (2026-09-08)
+
+Apareció al verificar la corrida posterior al arreglo de la contenedora archivada, en un
+WARN que antes no estaba: `86e2kjtmk: could not convert string to float: '745.604-133426'`.
+
+Un auditor cargó el ítem de checklist de **Tarea 128 "Conteos de Seguridad" – Agosto 2026 –
+BOX LUQUE** con dos números en el mismo campo:
+
+```
+Faltante — Evidencia:-745.604 - Ajuste:133426
+```
+
+`_normalizar_evidencia` (`exportar_tareas.py`) lo reduce a `745,604-133426` — descarta las
+letras, pero no puede saber que hay dos números — y `_evidencia_a_numero`
+(`generar_snapshot_panel.py`) reventaba con `ValueError` al hacer `float()`. La excepción
+subía por `checklist_criterios` → `instance_to_dict` → `_fetch_one`, que reintenta 3 veces y
+devuelve `None`: **la instancia entera quedaba fuera del snapshot**. Confirmado ausente del
+`panel:snapshot` publicado a las 12:17 UTC.
+
+Lo grave no era el dato perdido sino que **el fallo es determinista**: ninguna corrida futura
+la iba a recuperar sola, a diferencia de un error transitorio de API. Y `fetch_instances`
+levanta `RuntimeError` si más del 50% de los refetch fallan, así que si el patrón de carga se
+generalizaba rompía el snapshot completo.
+
+El cache tenía la versión vieja y limpia de esa tarea (`evidencia: 0`, `date_updated` de
+mayo), así que el disparador fue la edición reciente del auditor: `date_updated` cambió →
+refetch → parse → excepción.
+
+**Fix:** `_evidencia_a_numero` devuelve `None` si el string no queda numérico, en vez de
+propagar. Se eligió ese punto y no `_normalizar_evidencia`, que es delicada y está bien
+testeada, y cuyo string crudo el CSV de `exportar_tareas.py` ya escribe tal cual sin
+reventar. `None` es el mismo valor que ya tiene un ítem sin sufijo de evidencia, así que
+`necesita_revision_de_calidad` la agarra sola (`not c.get("evidencia")` matchea `None`,
+línea 120) y la refetchea a diario, y la pestaña Calidad la marca como
+`anomalia_sin_evidencia` si el criterio está tildado y la tarea declara CON ANOMALÍAS — el
+auditor se entera de que hay que corregir la carga, en vez de que el número se adivine.

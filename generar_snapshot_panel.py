@@ -25,7 +25,7 @@ from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
     build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
-from renovar_tareas import CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
 
 
 FAILURE_THRESHOLD = 0.5
@@ -180,10 +180,25 @@ def merge_instancias(vivas: list, archivadas: list) -> list:
 def _evidencia_a_numero(evidencia: str | None):
     """Convierte el string ya normalizado por parse_checklist_item (coma como
     separador decimal, ej. "27,52") a int si es un entero, o float si tiene
-    parte decimal — preserva el decimal en vez de aplastarlo a un entero."""
+    parte decimal — preserva el decimal en vez de aplastarlo a un entero.
+
+    Si el valor no queda numerico ni asi, devuelve None en vez de propagar el
+    ValueError: un auditor puede cargar cualquier cosa en ese campo (caso real
+    2026-09-08, Tarea 128 de BOX LUQUE: "Evidencia:-745.604 - Ajuste:133426",
+    dos numeros en el mismo campo, que se normaliza a "745,604-133426"). Antes
+    la excepcion subia hasta instance_to_dict y _fetch_one descartaba la
+    instancia entera tras 3 reintentos, haciendola desaparecer del panel en
+    TODAS las corridas futuras -- el fallo es determinista, ninguna corrida la
+    iba a recuperar sola. Un valor ilegible no debe costar la instancia: queda
+    como None, igual que un item sin sufijo de evidencia, y si el criterio esta
+    tildado y la tarea declara CON ANOMALIAS la pestaña Calidad lo marca como
+    anomalia_sin_evidencia para que el auditor lo corrija."""
     if not evidencia:
         return None
-    valor = float(evidencia.replace(",", "."))
+    try:
+        valor = float(evidencia.replace(",", "."))
+    except ValueError:
+        return None
     return int(valor) if valor.is_integer() else valor
 
 
@@ -296,7 +311,7 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
         for lst in client.get_lists(folder["id"]):
             sucursal = lst["name"]
             all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
-            containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+            containers = container_names_for_list(client, lst["id"], all_list_tasks)
             subtasks = [
                 t for t in all_list_tasks
                 if t.get("parent") is not None and _is_current_year(t, año)

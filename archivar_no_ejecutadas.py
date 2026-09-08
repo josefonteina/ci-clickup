@@ -28,7 +28,7 @@ from clickup_api import ClickUpClient
 from excel_parser import parse_excel
 from exportar_tareas import build_excel_lookup, resolve_excel_def, parse_task_name
 from generar_snapshot_panel import _epoch_ms_to_iso
-from renovar_tareas import CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
 
 load_dotenv()
 
@@ -89,7 +89,7 @@ def revertir_lista(client: ClickUpClient, list_id: str, empresa: str, sucursal: 
     COD_EXCLUIDOS, y retorna los registros de histórico a dar de baja (mismos
     campos de identidad que escribe procesar_lista)."""
     all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
-    containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+    containers = container_names_for_list(client, list_id, all_list_tasks)
     subtasks = [t for t in all_list_tasks if t.get("parent") is not None]
 
     candidatas = []
@@ -130,7 +130,7 @@ def procesar_lista(client: ClickUpClient, list_id: str, empresa: str, sucursal: 
     status a NO EJECUTADO), y devuelve los registros de histórico de lo
     archivado en esta lista (vacío si no hubo ninguna o es dry_run)."""
     all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
-    containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+    containers = container_names_for_list(client, list_id, all_list_tasks)
     subtasks = [t for t in all_list_tasks if t.get("parent") is not None]
 
     candidatas = []

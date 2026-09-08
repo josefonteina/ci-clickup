@@ -32,7 +32,7 @@ from dotenv import load_dotenv
 
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
-from renovar_tareas import CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
 
 load_dotenv()
 
@@ -136,7 +136,7 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
         return {"reasignadas": 0, "errores": 1}
 
     all_tasks = client.get_all_tasks(list_id, include_subtasks=True)
-    container_names = {t["id"]: t["name"] for t in all_tasks if t.get("parent") is None}
+    container_names = container_names_for_list(client, list_id, all_tasks)
 
     reasignadas = errores = 0
     ids_seen_before = set()

@@ -104,6 +104,16 @@ def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
     for task in tasks:
         if task["name"] == name:
             return task["id"]
+    # Antes de crear: la contenedora puede existir pero estar archivada desde la UI,
+    # invisible para get_all_tasks. Crear una segunda con el mismo nombre deja a las
+    # subtareas vivas de la vieja colgando de un padre que nadie puede resolver, y el
+    # panel las descarta en silencio (CAMARAS de BOX MARIANO, 2026-09-02). Si el Excel
+    # todavia pide ese sector, archivarla fue un error: se desarchiva y se reusa.
+    for task in client.get_archived_tasks(list_id):
+        if task["name"] == name:
+            print(f"  [AVISO] Contenedora '{name}' estaba archivada — se desarchiva y se reusa en vez de duplicarla.")
+            client.unarchive_task(task["id"])
+            return task["id"]
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     return client.create_task(
         list_id=list_id,
@@ -115,6 +125,27 @@ def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
         custom_fields=[],
         description="",
     )
+
+
+def container_names_for_list(client: ClickUpClient, list_id: str, all_list_tasks: list) -> dict:
+    """Mapa {id de contenedora: nombre} para resolver el sector de cada subtarea.
+
+    Las contenedoras archivadas desde la UI no vienen en all_list_tasks, y una
+    subtarea viva que cuelga de una de ellas se quedaba con sector "" -> el panel
+    la descartaba en silencio y archivar/purgar/reasignar la salteaban (CAMARAS de
+    BOX MARIANO, 2026-09-02: 13 instancias). Las archivadas se piden solo si quedo
+    alguna subtarea con el padre sin resolver, asi que en el caso normal no cuesta
+    ningun request extra.
+    """
+    names = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+    huerfanas = {t["parent"] for t in all_list_tasks
+                 if t.get("parent") and t["parent"] not in names}
+    if huerfanas:
+        print(f"  [AVISO] {len(huerfanas)} contenedora(s) archivada(s) con subtareas vivas colgando — se resuelve su sector desde las archivadas.")
+        for task in client.get_archived_tasks(list_id):
+            if task["id"] in huerfanas:
+                names[task["id"]] = task["name"]
+    return names
 
 
 # ---------------------------------------------------------------------------

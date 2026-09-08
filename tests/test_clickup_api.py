@@ -582,3 +582,19 @@ def test_update_list_name_sends_put_with_name(client):
     assert method == "PUT"
     assert url == f"{BASE}/list/list_xyz"
     assert payload == {"name": "BOX MATRIZ"}
+
+
+def test_get_archived_tasks_pide_archived_true(client):
+    """Las contenedoras/subtareas archivadas son invisibles para get_all_tasks
+    (la API v2 asume archived=false) — este es el único punto que las pide."""
+    with patch('requests.Session.request', return_value=mock_response({"tasks": []})) as req:
+        client.get_archived_tasks("list_xyz")
+    url = req.call_args.args[1] if len(req.call_args.args) > 1 else req.call_args.kwargs["url"]
+    assert "archived=true" in url
+    assert "/list/list_xyz/task" in url
+
+
+def test_unarchive_task_manda_archived_false(client):
+    with patch('requests.Session.request', return_value=mock_response({})) as req:
+        client.unarchive_task("task_123")
+    assert req.call_args.kwargs["json"] == {"archived": False}

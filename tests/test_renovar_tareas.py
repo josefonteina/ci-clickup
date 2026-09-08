@@ -641,3 +641,39 @@ def test_main_una_sucursal_que_falla_no_bloquea_las_demas(monkeypatch):
     # MATRIZ se proceso a pesar de que CDE fallo antes en el loop
     mock_client.create_list.assert_any_call("folder_1", "MATRIZ")
     assert mock_run.call_count == 1
+
+
+def test_get_or_create_container_desarchiva_y_reusa_la_archivada():
+    """Si alguien archiva una contenedora desde la UI de ClickUp, get_all_tasks deja
+    de verla y antes se creaba una segunda contenedora con el mismo nombre — dejando
+    a las subtareas vivas de la vieja sin sector resoluble (CAMARAS de BOX MARIANO,
+    2026-09-02). Mientras el Excel siga pidiendo ese sector, archivarla fue un error:
+    se desarchiva y se reusa."""
+    client = MagicMock()
+    client.get_all_tasks.return_value = [{"id": "otra", "name": "LINEA DE CAJA"}]
+    client.get_archived_tasks.return_value = [{"id": "archivada", "name": "CAMARAS"}]
+
+    container_id = get_or_create_container(client, "list_xyz", "CAMARAS")
+
+    assert container_id == "archivada"
+    client.unarchive_task.assert_called_once_with("archivada")
+    client.create_task.assert_not_called()
+
+
+def test_get_or_create_container_no_pide_archivadas_si_la_encuentra_viva():
+    """El request extra solo se paga en el caso raro de 'no existe viva'."""
+    client = MagicMock()
+    client.get_all_tasks.return_value = [{"id": "viva", "name": "CAMARAS"}]
+
+    assert get_or_create_container(client, "list_xyz", "CAMARAS") == "viva"
+    client.get_archived_tasks.assert_not_called()
+
+
+def test_get_or_create_container_crea_si_no_existe_ni_archivada():
+    client = MagicMock()
+    client.get_all_tasks.return_value = []
+    client.get_archived_tasks.return_value = []
+    client.create_task.return_value = "nueva"
+
+    assert get_or_create_container(client, "list_xyz", "CAMARAS") == "nueva"
+    client.unarchive_task.assert_not_called()

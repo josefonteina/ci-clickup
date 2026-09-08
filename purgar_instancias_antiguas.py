@@ -27,7 +27,7 @@ from exportar_tareas import parse_task_name, resolve_excel_def, build_excel_look
 from generar_snapshot_panel import instance_to_dict, CACHE_SCHEMA, INSTANCIAS_ARCHIVADAS_KEY
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
-from renovar_tareas import CLICKUP_SPACE_NAME
+from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
 
 load_dotenv()
 
@@ -102,7 +102,7 @@ def procesar_lista(client, list_id: str, empresa: str, sucursal: str, excel_look
     borrado en ClickUp, no hay que volver a pedir el detalle ni persistir de
     nuevo)."""
     all_list_tasks = client.get_all_tasks(list_id, include_subtasks=True)
-    containers = {t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}
+    containers = container_names_for_list(client, list_id, all_list_tasks)
     subtasks = [t for t in all_list_tasks if t.get("parent") is not None]
 
     candidatas = []
