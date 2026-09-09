@@ -499,6 +499,42 @@ subtareas quedan con `assignees: []` **en silencio** (`renovar_tareas.py:main()`
 List con los responsables): correr después `python reasignar_auditor.py --excel ci_clickup.xlsx`,
 que detecta el assignee vacío contra el Excel. Detalle en `docs/historial-incidentes.md`.
 
+## Mover o eliminar una tarea del Excel: el historial hay que trasladarlo a mano
+
+Sacar una fila de `ci_clickup.xlsx` (o cambiarle `SUCURSAL`/`SECTOR`) **no toca las instancias
+que ya existen en ClickUp**, y desde ese momento el panel las descarta en silencio:
+`resolve_excel_def` no encuentra la clave `(empresa, cod, sucursal, sector)` y
+`generar_snapshot_panel.py` las omite con un `[WARN] Código N no reconocido en el Excel` — ese
+WARN es el único aviso que hay, mirarlo después de cada cambio de Excel. Y una huérfana en
+`NO EJECUTADO` **no la purga nadie nunca**: `purgar_instancias_antiguas.py` resuelve la
+frecuencia contra el Excel y `""` no está en `FRECUENCIAS_PURGABLES`, así que queda como zombi
+en la List para siempre.
+
+Al **mover** una tarea de contenedora o de sucursal, todo en el mismo cambio:
+
+1. Editar el Excel y **commitear + pushear antes del cron de las 00:41** — con el Excel viejo el
+   cron recrea el período en la ubicación vieja (duplicado) y no crea el nuevo.
+2. Mover cada instancia viva con `PUT /task/{id}` y `{"parent": <id contenedora nueva>}`.
+   Preserva status, campos personalizados, checklist, adjuntos, fechas y asignados, y **sirve
+   igual para cambiar de List**: las Lists de un mismo Folder comparten los IDs de campo, así
+   que los valores viajan con la tarea (medido 2026-09-09). Nunca recrear la tarea a mano — se
+   pierden los adjuntos, que `instance_to_dict` no captura.
+3. Reapuntar `sucursal`/`sector_lista` de los registros de esa tarea en
+   `panel:historico_no_ejecutadas` y `panel:instancias_archivadas`: lo ya purgado vive **solo**
+   ahí y ningún `PUT` lo alcanza. Bajar antes las dos claves completas a un backup.
+4. `reasignar_auditor.py --excel ci_clickup.xlsx --empresa "X" --sucursal "Y"` si cambia el
+   responsable (solo toca las abiertas; las cerradas conservan al auditor que las ejecutó), y
+   `generar_snapshot_panel.py --excel ci_clickup.xlsx --forzar <ids>` para que el panel no siga
+   sirviendo la ubicación vieja desde el cache.
+
+Si la tarea se **elimina** en vez de moverse, decidir instancia por instancia: las ejecutadas se
+dejan (son evidencia — el costo es que salen del % de su mes), y las `NO EJECUTADO` sin nada
+cargado conviene borrarlas de ClickUp con `delete_task`, dejando su registro de
+`panel:historico_no_ejecutadas`, que está pensado justamente para sobrevivir al borrado.
+
+Precedentes medidos (116/124/141 de CPA PANADERIA, y los huérfanos 138 y 126) en
+`docs/historial-incidentes.md`.
+
 ## Usuarios pendientes de invitar a ClickUp
 
 Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invitarlos desde **Settings → Members → Invite**, luego re-ejecutar el script (las tareas existentes no se duplican, pero tampoco se actualizan los assignees):

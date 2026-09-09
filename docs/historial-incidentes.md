@@ -12,6 +12,9 @@ cualquiera de estos temas — el raíz conserva solo la regla que sobrevivió, n
 - [Disparo desde QStash (2026-08-31)](#disparo-desde-qstash-2026-08-31--el-schedule-de-actions-quedó-fuera-del-camino)
 - [Incorporación de las 13 empresas nuevas (2026-07-31)](#incorporación-de-las-13-empresas-nuevas-2026-07-31)
 - [Rename de sucursal NEOMARKET SA (2026-08-03)](#rename-de-sucursal-neomarket-sa-matriz--box-matriz-y-alta-de-lj-matriz-2026-08-03)
+- [Contenedora archivada desde la UI (2026-09-02 al 09-08)](#contenedora-archivada-desde-la-ui-duplicado-y-13-instancias-descartadas-en-silencio-2026-09-02-al-2026-09-08)
+- [Evidencia ilegible borraba la instancia del panel (2026-09-08)](#un-valor-de-evidencia-ilegible-borraba-la-instancia-del-panel-para-siempre-2026-09-08)
+- [Traslado de historial al mover una tarea de contenedora (2026-09-09)](#traslado-de-historial-al-mover-una-tarea-de-contenedora-2026-09-09)
 
 ---
 
@@ -395,3 +398,66 @@ reventar. `None` es el mismo valor que ya tiene un ítem sin sufijo de evidencia
 línea 120) y la refetchea a diario, y la pestaña Calidad la marca como
 `anomalia_sin_evidencia` si el criterio está tildado y la tarea declara CON ANOMALÍAS — el
 auditor se entera de que hay que corregir la carga, en vez de que el número se adivine.
+
+## Traslado de historial al mover una tarea de contenedora (2026-09-09)
+
+Tres cambios de ubicación pedidos sobre NEOMARKET SA / CPA (commit del Excel `c73390a`):
+la **124** salió de `CPA PANADERIA/ADMINISTRACION` a `CPA PANADERIA/MATRIZ`, la **116** salió
+de `CPA ATOMATADOS/DEPOSITO` a `CPA PANADERIA/MATRIZ` (cambia de List, no solo de contenedora)
+y la **141** se agregó en `CPA PANADERIA/MATRIZ` sin historial que mover. Las tres pasaron a
+Cesar Caceres (`eduardo.caceres@amiria.com.py`); en MATRIZ conviven con la 16 y la 89, que
+siguen siendo de Marcio — `reasignar_auditor.py` resuelve por `(cod, sector)`, así que no chocan.
+
+**El `PUT /task/{id}` con `{"parent": ...}` alcanza también para cruzar de List.** Se movieron
+5 instancias vivas (124: Julio ejecutado, Agosto no ejecutado, Septiembre pendiente; 116: Agosto
+no ejecutado, Septiembre ejecutado) y se comparó cada una contra un snapshot previo: status,
+los 6 campos personalizados, checklist CRITERIOS, fechas, descripción, asignados y **los 2
+adjuntos de WhatsApp de la 116 Septiembre** quedaron idénticos. El motivo verificado de que los
+campos sobrevivan al cruce de List es que `GET /list/{id}/field` devuelve **los mismos UUIDs**
+en las dos Lists (son heredados del Folder, no creados por Lista como sugiere
+`create_custom_field`). La alternativa de recrear la tarea en el destino y borrar la vieja
+habría perdido los adjuntos, que `instance_to_dict` no captura.
+
+**La ubicación vieja era un error de carga, no un hecho histórico:** los comentarios cargados
+por el propio auditor en la 116 Septiembre ("inventario de insumos local realizado ... CPA
+MATRIZ") y en la 124 Julio ("arqueo de fondo fijo, en la sucursal de CPA - MATRIZ") ya decían
+MATRIZ mientras las tareas vivían en ADMINISTRACION y en ATOMATADOS. Por eso se reapuntó también
+el historial de Upstash y no solo lo vivo: 4 registros de `panel:historico_no_ejecutadas`
+(116 Julio ×2 — duplicado del re-archivado ya conocido —, 116 Agosto, 124 Agosto) y 1 de
+`panel:instancias_archivadas` (**116 Julio 2026, purgada el 05/09: solo existía ahí, ningún
+`PUT` la alcanzaba**). Se cambiaron únicamente `sucursal` y `sector_lista`, con backup previo de
+las dos claves completas; los conteos quedaron iguales (2250 y 517).
+
+**La 141 puede vivir en dos sectores de la misma List:** `run()` arma `existing_names` desde
+`container_tasks` (hijos de esa contenedora), no desde la List entera, así que la Septiembre 2026
+de ADMINISTRACION no bloquea la creación de la de MATRIZ. Y `generate_periods` incluye los
+períodos que **se superponen** con `[desde, until]`, así que con el `--desde <hoy>` del cron el
+Mensual de septiembre se crea igual el 10/09, no hay que esperar a octubre.
+
+### Los dos huérfanos que quedaron a la vista en el mismo barrido
+
+El `[WARN] Código N no reconocido en el Excel` de `generar_snapshot_panel.py` es el único aviso
+de que una fila borrada del Excel dejó instancias que el panel ya no cuenta. Había dos:
+
+- **Tarea 138, Julio 2026, `CPA ATOMATADOS/PRODUCCION` (`86e2dyr32`) — se dejó.** La fila
+  `138/CPA ATOMATADOS/PRODUCCION/Mensual` vivió en el Excel entre el 16/07 (`b1af5be`) y el
+  21/07 (`46e9a6a`); la instancia se creó en esa ventana y **se ejecutó**: SIN ANOMALÍAS, con
+  el comentario "No cuentan con cámara de frío actualmente" — o sea, se verificó que la sucursal
+  no tiene cámara y por eso se sacó el control. Es evidencia de trabajo hecho: borrarla destruye
+  el registro y re-agregar la fila resucitaría el control. Costo aceptado: julio de CPA
+  ATOMATADOS se calcula sobre 11 instancias en vez de 12, y la que falta es una cumplida (el %
+  sale levemente más bajo que la realidad).
+- **Tarea 126, Agosto 2026, `DON JOSE AGROGANADERA SA / MATRIZ / Agroganaderas` (`86e2kk1tr`) —
+  se borró.** La fila se sacó el 08/09 (`c11aa7e`) al pasar el control a GUAZU RENDA y YASYRETA.
+  La instancia estaba en `NO EJECUTADO` (archivada el 05/09, antes del cambio) y **vacía**: sin
+  resultado, sin comentario, sin criterios tildados, sin adjuntos, sin comentarios de ClickUp.
+  Además no se limpiaba sola nunca: `purgar_instancias_antiguas.py` toma la frecuencia de
+  `resolve_excel_def`, que ya devolvía `""`, y `""` no está en `FRECUENCIAS_PURGABLES` — la purga
+  del 5/10 la iba a saltear para siempre. Se borró con `delete_task` conservando su registro de
+  `panel:historico_no_ejecutadas` (que existe justamente para sobrevivir al borrado, así que la
+  pestaña Histórico sigue mostrando que en agosto no se ejecutó) y el % de agosto de DJA MATRIZ
+  no cambia, porque el panel ya la descartaba. Backup del JSON completo de la tarea antes de
+  borrar.
+
+La regla operativa que salió de todo esto vive en `CLAUDE.md`, sección "Mover o eliminar una
+tarea del Excel".
