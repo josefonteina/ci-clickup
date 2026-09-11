@@ -39,7 +39,10 @@ PESTANAS_PANEL = (
     "la empresa elegida) -> 'Por Sector' (sectores de la sucursal elegida) -> "
     "'Por Tarea' (tareas de ese sector, nivel final sin mas drill-down).\n"
     "- Anomalias: listado de criterios del checklist de auditoria marcados con "
-    "evidencia (tildados por el auditor porque encontro una anomalia).\n"
+    "evidencia (tildados por el auditor porque encontro una anomalia). Los cuatro "
+    "rankings (sucursal, area, sector, criterio) se pueden medir en cantidad o en "
+    "% de ejecuciones afectadas: la tasa es sobre las tareas EJECUTADAS del grupo, "
+    "y es la unica medida comparable entre sucursales de distinto volumen.\n"
     "- Historico: tabla de tareas que se archivaron por no haberse ejecutado "
     "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
     "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
@@ -437,7 +440,12 @@ TOOLS = [
                 "description": (
                     "Cuenta las anomalias agrupadas por sucursal, area, sector o criterio (de mayor "
                     "a menor), sobre el TOTAL real -- usar esta tool, no get_anomalias, para "
-                    "cualquier pregunta de conteo/ranking de anomalias."
+                    "cualquier pregunta de conteo/ranking de anomalias. Cada fila trae 'count' "
+                    "(anomalias detectadas), 'ejecuciones' (tareas ejecutadas de ese grupo), "
+                    "'afectadas' y 'tasa' (el % de esas ejecuciones que tuvo la anomalia, que es "
+                    "lo que muestra el panel en modo '% de ejecuciones'). Para comparar sucursales "
+                    "o areas de distinto volumen citar 'tasa', no 'count'; una 'tasa' con pocas "
+                    "'ejecuciones' no es comparable (el panel manda al final las de menos de 10)."
                 ),
                 "parameters": {
                     "type": "object",

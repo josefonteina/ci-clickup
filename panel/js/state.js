@@ -19,13 +19,14 @@ export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 // y para eso empresa -> sucursal alcanza. Los niveles sector/tarea viven en Evolucion.
 export const MODOS_EJECUTIVO = ["empresa", "sucursal"];
 export const MODOS_ANOMALIAS = ["agrupadas", "detalle"];
+export const MODOS_RANKING_ANOMALIAS = ["cantidad", "tasa"];
 const DIRECCIONES = ["asc", "desc"];
 
 export const CAMPOS_VISTA = [
   "empresa", "sucursales", "ventana", "fecha", "tab", "agruparPor",
   "evolucionModo", "evolucionSucursal", "evolucionSector",
   "ejecutivoModo", "ejecutivoEmpresa",
-  "filtro", "anomaliasFiltros", "anomaliasModo",
+  "filtro", "anomaliasFiltros", "anomaliasModo", "anomaliasRankingModo",
   "desgloseBusqueda", "anomaliasBusqueda", "historicoBusqueda", "evolucionBusqueda",
   "desgloseOrden", "anomaliasOrden", "historicoOrden",
   "calidadBusqueda", "calidadOrden", "calidadFiltroProblema",
@@ -35,7 +36,7 @@ export const CAMPOS_VISTA = [
 const CLAVES_SIMPLES = {
   empresa: "empresa", ventana: "v", fecha: "d", tab: "tab",
   agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
-  ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am",
+  ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am", anomaliasRankingModo: "ar",
   desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
   calidadBusqueda: "q_c", calidadFiltroProblema: "f_p",
 };
@@ -66,6 +67,8 @@ export function crearEstadoInicial(now = new Date()) {
     filtro: null,
     anomaliasFiltros: [],
     anomaliasModo: "agrupadas",
+    // El % es la medida util por default; "cantidad" queda a un click para ver el volumen.
+    anomaliasRankingModo: "tasa",
     desgloseBusqueda: "",
     anomaliasBusqueda: "",
     historicoBusqueda: "",
@@ -145,6 +148,7 @@ export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
   estado.ejecutivoModo = unoDe(leer("jm", defaults.ejecutivoModo), MODOS_EJECUTIVO, defaults.ejecutivoModo);
   estado.ejecutivoEmpresa = leer("je", null) || null;
   estado.anomaliasModo = unoDe(leer("am", defaults.anomaliasModo), MODOS_ANOMALIAS, defaults.anomaliasModo);
+  estado.anomaliasRankingModo = unoDe(leer("ar", defaults.anomaliasRankingModo), MODOS_RANKING_ANOMALIAS, defaults.anomaliasRankingModo);
   estado.desgloseBusqueda = leer("q_d", "");
   estado.anomaliasBusqueda = leer("q_a", "");
   estado.historicoBusqueda = leer("q_h", "");

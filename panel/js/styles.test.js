@@ -229,3 +229,11 @@ test("el núcleo del chat ocupa el botón transparente completo", () => {
   assert.match(estilosBoton, /box-shadow:\s*none/);
   assert.match(BOTON, /<svg class="chat-nucleo" width="56" height="56"/);
 });
+
+test(".rankings-encabezado deja la nota y el toggle en la misma linea", () => {
+  const reglas = bloque(".rankings-encabezado");
+  assert.match(reglas, /display:\s*flex/);
+  assert.match(reglas, /justify-content:\s*space-between/);
+  // Sin wrap, el toggle se sale de la pantalla en el ancho de un celular.
+  assert.match(reglas, /flex-wrap:\s*wrap/);
+});

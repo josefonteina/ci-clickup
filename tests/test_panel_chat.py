@@ -336,3 +336,23 @@ def test_describir_vista_no_menciona_ajustes_de_otras_pestanas():
     })
     assert "agrupado por" not in texto
     assert "Evolucion en nivel" not in texto
+
+
+def _tool(nombre):
+    return next(
+        t for grupo in chat.TOOLS for t in grupo["functionDeclarations"] if t["name"] == nombre
+    )
+
+
+def test_ranking_anomalias_documenta_la_tasa_que_muestra_el_panel():
+    # La pestaña Anomalias puede medirse en cantidad o en % de ejecuciones afectadas. Si la
+    # descripcion no nombra 'tasa', el modelo ve un porcentaje en pantalla que ninguna tool le
+    # explica y lo re-deriva a ojo (bug del 2026-08-21).
+    descripcion = _tool("get_ranking_anomalias")["description"].lower()
+    assert "tasa" in descripcion
+    assert "ejecuciones" in descripcion
+
+
+def test_pestanas_panel_explica_las_dos_medidas_de_anomalias():
+    texto = chat.PESTANAS_PANEL.lower()
+    assert "% de ejecuciones" in texto or "porcentaje de ejecuciones" in texto

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
-  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT,
+  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -427,4 +427,67 @@ test("sparklineSVG: con conObjetivo dibuja la linea al 80% de la escala fija", (
 test("sparklineSVG: sin conObjetivo el SVG queda exactamente como antes", () => {
   const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }] });
   assert.doesNotMatch(html, /sparkline-objetivo/);
+});
+
+// --- Modo tasa de los rankings de Anomalias ---------------------------------------------------
+
+test("rankingBarrasHTML: en modo cantidad el largo es relativo al maximo y el texto es el conteo", () => {
+  const ranking = [
+    { sucursal: "S1", count: 40, afectadas: 28, ejecuciones: 204, tasa: 14 },
+    { sucursal: "S2", count: 20, afectadas: 20, ejecuciones: 130, tasa: 15 },
+  ];
+  const html = rankingBarrasHTML(ranking, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
+  assert.match(html, /width: 100%/);
+  assert.match(html, /<span class="barra-valor">40<\/span>/);
+});
+
+test("rankingBarrasHTML: en modo tasa el largo y el texto son el porcentaje", () => {
+  const ranking = [
+    { sucursal: "S1", count: 40, afectadas: 28, ejecuciones: 204, tasa: 14 },
+    { sucursal: "S2", count: 20, afectadas: 20, ejecuciones: 130, tasa: 15 },
+  ];
+  const html = rankingBarrasHTML(ranking, {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk", modo: "tasa" });
+  const barras = html.split('<div class="barra-fila');
+  assert.match(barras[1], /width: 14%/);
+  assert.match(barras[1], /<span class="barra-valor">14%<\/span>/);
+  assert.match(barras[2], /width: 15%/);
+});
+
+// El denominador NO va en la barra (se pidio "solo 30%", no "30% 6/20"): vive en el tooltip y en
+// la columna Tasa de la tabla. Y ninguna barra se dibuja distinto de otra: una atenuacion cuyo
+// motivo (la muestra) ya no se ve en pantalla se lee como arbitraria.
+test("rankingBarrasHTML: una muestra de una sola ejecucion se dibuja como cualquier otra", () => {
+  const ranking = [{ sucursal: "CHICA", count: 1, afectadas: 1, ejecuciones: 1, tasa: 100 }];
+  const html = rankingBarrasHTML(ranking, {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk", modo: "tasa" });
+  assert.doesNotMatch(html, /barra-muestra-corta/);
+  assert.match(html, /<span class="barra-valor">100%<\/span>/);
+  // El tooltip es el unico lugar donde queda el denominador: tiene que leerse bien en singular.
+  assert.match(html, /data-tooltip="1 anomalía en 1 de 1 ejecución"/);
+});
+
+test("rankingBarrasHTML: en modo tasa sin ninguna ejecucion muestra un guion, no NaN", () => {
+  const ranking = [{ sucursal: "S1", count: 2, afectadas: 0, ejecuciones: 0, tasa: null }];
+  const html = rankingBarrasHTML(ranking, {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk", modo: "tasa" });
+  assert.match(html, /<span class="barra-valor">—<\/span>/);
+  assert.doesNotMatch(html, /NaN/);
+});
+
+test("rankingBarrasHTML: en modo cantidad el tooltip trae la tasa, y al reves", () => {
+  const ranking = [{ sucursal: "S1", count: 40, afectadas: 28, ejecuciones: 204, tasa: 14 }];
+  const cantidad = rankingBarrasHTML(ranking, { campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
+  assert.match(cantidad, /data-tooltip="[^"]*14%[^"]*"/);
+  const tasa = rankingBarrasHTML(ranking, {
+    campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk", modo: "tasa" });
+  assert.match(tasa, /data-tooltip="[^"]*40 anomalías[^"]*"/);
+});
+
+test("textoCumplimiento: nombra las dos cifras, sin dejar que 'cumplidas' se lea sobre el total", () => {
+  assert.equal(textoCumplimiento({ cumplidas: 87, esperadas: 95 }), "87 cumplidas de 95 esperadas");
+});
+
+test("textoCumplimiento: singular cuando corresponde", () => {
+  assert.equal(textoCumplimiento({ cumplidas: 1, esperadas: 1 }), "1 cumplida de 1 esperada");
 });

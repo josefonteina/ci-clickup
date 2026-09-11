@@ -424,6 +424,65 @@ export function rankingAnomalias(anomalias, campo, labelField = null) {
     .sort((a, b) => b.count - a.count);
 }
 
+// Denominador de la tasa de anomalias: cuantas EJECUCIONES hay por grupo. "criterio" no es un
+// campo de la instancia -- ahi el grupo son las ejecuciones cuyo checklist incluye ese criterio,
+// tildado o no, que es el unico denominador honesto (un criterio que solo existe en una tarea
+// se leeria siempre como rarisimo contra el total general).
+export function ejecucionesPorGrupo(instancias, campo) {
+  const conteo = new Map();
+  for (const inst of instancias) {
+    if (campo === "criterio") {
+      const vistos = new Set();
+      for (const c of inst.criterios || []) {
+        if (c.criterio === CRITERIO_SIN_ANOMALIAS || vistos.has(c.criterio)) continue;
+        vistos.add(c.criterio);
+        conteo.set(c.criterio, (conteo.get(c.criterio) || 0) + 1);
+      }
+    } else {
+      conteo.set(inst[campo], (conteo.get(inst[campo]) || 0) + 1);
+    }
+  }
+  return conteo;
+}
+
+// Igual que rankingAnomalias (que sigue existiendo tal cual para el chat), mas el denominador:
+// cuantas de las ejecuciones del grupo tuvieron al menos una anomalia.
+//
+// `count` sigue contando CRITERIOS tildados -- es el volumen de siempre -- pero el numerador de
+// la tasa son INSTANCIAS distintas: en el snapshot real hay 571 criterios sobre 444 instancias,
+// asi que con criterios en el numerador la tasa podria pasar de 100%. Por lo mismo, las
+// anomalias cargadas en una instancia todavia abierta suman a `count` pero no a `afectadas`
+// (12 de 571 el 2026-09-11): el denominador son ejecuciones.
+export function rankingAnomaliasConTasa(anomalias, ejecutadas, campo, { orden = "cantidad" } = {}) {
+  const denominadores = ejecucionesPorGrupo(ejecutadas, campo);
+  const conteo = new Map();
+  const afectadas = new Map();
+  for (const a of anomalias) {
+    const key = a[campo];
+    if (!conteo.has(key)) { conteo.set(key, 0); afectadas.set(key, new Set()); }
+    conteo.set(key, conteo.get(key) + 1);
+    if (isCumplida(a)) afectadas.get(key).add(claveNatural(a));
+  }
+  const filas = Array.from(conteo.entries()).map(([key, count]) => {
+    const ejecuciones = denominadores.get(key) ?? 0;
+    const conAnomalia = afectadas.get(key).size;
+    return {
+      [campo]: key,
+      count,
+      afectadas: conAnomalia,
+      ejecuciones,
+      tasa: ejecuciones === 0 ? null : Math.round((conAnomalia / ejecuciones) * 100),
+    };
+  });
+  if (orden !== "tasa") return filas.sort((a, b) => b.count - a.count);
+  // Estrictamente por tasa, sin ninguna regla invisible. Hubo dos intentos de proteger al lector
+  // de las muestras chicas y los dos se leyeron como bugs: relegarlas al final daba "30%, 9%, 7%,
+  // 29%" (ranking roto) y atenuarlas daba filas grises sin motivo visible, porque el denominador
+  // ya no esta en la barra. El aviso vive donde se puede explicar: el tooltip de cada barra, la
+  // nota de la seccion y la columna Tasa de la tabla.
+  return filas.sort((a, b) => (b.tasa ?? -1) - (a.tasa ?? -1) || b.ejecuciones - a.ejecuciones);
+}
+
 export function aplicarFiltros(anomalias, filtros) {
   return filtros.reduce((acc, f) => acc.filter((a) => String(a[f.campo]) === String(f.valor)), anomalias);
 }
@@ -730,7 +789,7 @@ export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
         empresa: a.empresa, sucursal: a.sucursal, sector_lista: a.sector_lista ?? "",
         cod: a.cod, nombre: a.nombre, area: a.area ?? "", frecuencia: a.frecuencia ?? "",
         criterio: a.criterio, responsable: a.responsable ?? "",
-        ocurrencias: 0, primera: null, ultima: null,
+        ocurrencias: 0, ejecuciones: 0, tasa: null, primera: null, ultima: null,
         ultimaEvidencia: null, ultimoComentario: "", tira: [], racha: 0,
       });
     }
@@ -747,6 +806,15 @@ export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
 
   for (const iss of issues.values()) {
     const todas = porTarea.get(`${iss.empresa}|${iss.sucursal}|${iss.cod}`) ?? [];
+    // La tasa pone en numero lo que la tira insinua: "fallo 3 de 3" y "fallo 3 de 40" ocupan el
+    // mismo lugar en la columna Ocurrencias. Mismo denominador que rankingAnomaliasConTasa --
+    // solo ejecuciones, nunca los periodos que nadie hizo.
+    const ejecutadas = todas.filter(isCumplida);
+    const tuvoElCriterio = (i) => (i.criterios || []).some((c) => c.resuelto && c.criterio === iss.criterio);
+    iss.ejecuciones = ejecutadas.length;
+    iss.tasa = ejecutadas.length === 0
+      ? null
+      : Math.round((ejecutadas.filter(tuvoElCriterio).length / ejecutadas.length) * 100);
     const completa = todas.map((i) => ({
       periodo: i.periodo,
       start_date: i.start_date,

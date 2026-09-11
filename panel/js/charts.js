@@ -78,7 +78,7 @@ export function donutSVG({ porcentaje, clasificacion }) {
   </svg>`;
 }
 
-export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false, tooltip, indice, conObjetivo = false }) {
+export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false, tooltip, indice, conObjetivo = false, claseExtra = "" }) {
   const ancho = anchoBarraPct(porcentaje);
   const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
   const clickable = filtroCampo != null;
@@ -92,27 +92,50 @@ export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, 
   const attrsClickable = clickable
     ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${escapedFiltroValor}"${atributoTab}`
     : "";
-  return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}" id="${escapedId}"${attrsClickable}${atributoTooltip}${atributoIndice} aria-label="${escapedLabel}: ${escapedTexto}">
+  return `<div class="barra-fila${activa ? " barra-activa" : ""}${clickable ? " barra-clickeable" : ""}${claseExtra ? ` ${claseExtra}` : ""}" id="${escapedId}"${attrsClickable}${atributoTooltip}${atributoIndice} aria-label="${escapedLabel}: ${escapedTexto}">
     <span class="barra-label">${escapedLabel}</span>
     <div class="barra-track"><div class="barra-relleno barra-${color}" style="width: ${ancho}%"></div>${conObjetivo ? `<span class="barra-objetivo" style="left: ${OBJETIVO_PCT}%" aria-hidden="true"></span>` : ""}</div>
     <span class="barra-valor">${escapedTexto}</span>
   </div>`;
 }
 
-export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo, valorActivo }) {
+// modo "cantidad" (el de siempre): el largo es el conteo de anomalias relativo al mayor.
+// modo "tasa": el largo ES el porcentaje de ejecuciones del grupo que tuvieron la anomalia, que
+// es lo unico comparable entre sucursales de volumen muy distinto (BOX MARIANO tiene el doble de
+// anomalias que BOX AHO AHO y peor tasa igual). El denominador va SIEMPRE en el texto de la
+// barra: el denominador va en el tooltip, igual para todas las filas.
+// "N de M instancias cumplidas" se leia como "M instancias cumplidas" -- M son las ESPERADAS (lo
+// que ya vencio o cerro), no lo cumplido. La ambiguedad hizo chocar el KPI del Ejecutivo con el
+// denominador del tile de anomalias, que cuenta otra cosa (solo lo ejecutado).
+export function textoCumplimiento({ cumplidas, esperadas }) {
+  return `${cumplidas} cumplida${cumplidas === 1 ? "" : "s"} de ${esperadas} esperada${esperadas === 1 ? "" : "s"}`;
+}
+
+export function rankingBarrasHTML(ranking, { campo, labelField, filtroCampo, idPrefijo, valorActivo, modo = "cantidad" }) {
   if (ranking.length === 0) return "";
+  const porTasa = modo === "tasa";
   const max = Math.max(...ranking.map((r) => r.count));
-  return ranking.map((r, idx) => barraHorizontalHTML({
-    id: `${idPrefijo}-${idx}`,
-    label: labelField ? r[labelField] : String(r[campo]),
-    porcentaje: (r.count / max) * 100,
-    color: "accent",
-    valorTexto: String(r.count),
-    filtroCampo,
-    filtroValor: r[campo],
-    activa: valorActivo != null && String(r[campo]) === String(valorActivo),
-    indice: idx,
-  })).join("");
+  return ranking.map((r, idx) => {
+    const conDenominador = r.ejecuciones != null;
+    const tasaTexto = r.tasa == null ? "—" : `${r.tasa}%`;
+    const ejecucionesTexto = `${r.ejecuciones} ejecuci${r.ejecuciones === 1 ? "ón" : "ones"}`;
+    return barraHorizontalHTML({
+      id: `${idPrefijo}-${idx}`,
+      label: labelField ? r[labelField] : String(r[campo]),
+      porcentaje: porTasa ? (r.tasa ?? 0) : (r.count / max) * 100,
+      color: "accent",
+      // Solo el porcentaje: el denominador satura la barra y ya vive en el tooltip y en la
+      // columna Tasa de "Problemas recurrentes".
+      valorTexto: porTasa ? tasaTexto : String(r.count),
+      tooltip: !conDenominador ? undefined : (porTasa
+        ? `${r.count} anomalía${r.count === 1 ? "" : "s"} en ${r.afectadas} de ${ejecucionesTexto}`
+        : `${r.afectadas} de ${ejecucionesTexto} con anomalía (${tasaTexto})`),
+      filtroCampo,
+      filtroValor: r[campo],
+      activa: valorActivo != null && String(r[campo]) === String(valorActivo),
+      indice: idx,
+    });
+  }).join("");
 }
 
 export function celdaMatrizHTML({ porcentaje, color, tooltip }) {

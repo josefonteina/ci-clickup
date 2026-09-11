@@ -7,11 +7,13 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
   requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe,
+  isCumplida,
   resumenInconsistencias,
   bajaFrecuenciaVencida, claveNatural, clasificar, histogramaCierre,
 } from "./metrics.js";
 import {
   donutSVG, sparklineSVG, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
+  textoCumplimiento,
   histogramaHTML,
 } from "./charts.js";
 
@@ -36,7 +38,7 @@ function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
       porcentaje: fila.porcentaje,
       color: clasificar(fila.porcentaje),
       ...(drillEmpresa ? {} : { filtroCampo: "sucursal", filtroValor: fila.sucursal, filtroTab: "desglose" }),
-      tooltip: fila.porcentaje === null ? "Sin datos aún" : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
+      tooltip: fila.porcentaje === null ? "Sin datos aún" : textoCumplimiento(fila),
       indice,
       conObjetivo: true,
     })}
@@ -85,11 +87,14 @@ const ETIQUETAS_ESTADO = {
   vencida_abierta: "Vencidas sin cerrar",
 };
 
-function tileHTML({ valor, etiqueta, detalle, clase, filtroCampo, filtroValor, filtroTab }) {
+function tileHTML({ valor, etiqueta, detalle, titulo, clase, filtroCampo, filtroValor, filtroTab }) {
   const clickable = filtroCampo
     ? ` role="button" tabindex="0" data-filtro-campo="${filtroCampo}" data-filtro-valor="${escapeHtml(filtroValor)}" data-filtro-tab="${filtroTab}"`
     : "";
-  return `<div class="card tile tile-${clase}${filtroCampo ? " tile-clickeable" : ""}"${clickable}>
+  // `title` y no un data-tooltip propio: es texto largo, de lectura ocasional, y el tooltip a
+  // medida del panel esta pensado para las barras (una linea corta).
+  const atributoTitulo = titulo ? ` title="${escapeHtml(titulo)}"` : "";
+  return `<div class="card tile tile-${clase}${filtroCampo ? " tile-clickeable" : ""}"${clickable}${atributoTitulo}>
     <span class="tile-valor">${valor}</span>
     <span class="tile-etiqueta">${escapeHtml(etiqueta)}</span>
     ${detalle ? `<span class="tile-detalle">${escapeHtml(detalle)}</span>` : ""}
@@ -136,6 +141,32 @@ export function renderEjecutivo(container, instances, {
   // ventana -- acotarlas por frecuencia esconderia justo lo accionable.
   const delPeriodoSinFrecuencia = filtrarPorVentanaSinFrecuencia(instances, opcionesVentana);
   const anomalias = anomaliasDe(delPeriodoSinFrecuencia);
+  // El numero grande sigue siendo la cantidad de anomalias (criterios tildados); el detalle la
+  // vuelve comparable, que es lo que un conteo solo no responde: 40 anomalias sobre 204
+  // ejecuciones es mejor desempeño que 22 sobre 130. Numerador por INSTANCIA, no por criterio
+  // (dos criterios tildados en la misma ejecucion son 2 anomalias, pero una sola ejecucion
+  // afectada), y denominador solo de lo ejecutado -- lo que nadie hizo no tiene anomalias.
+  const ejecucionesDelPeriodo = delPeriodoSinFrecuencia.filter(isCumplida);
+  const ejecucionesConAnomalia = new Set(anomalias.filter(isCumplida).map(claveNatural)).size;
+  //
+  // El detalle muestra el NUMERADOR, no solo el porcentaje: el numero grande son criterios
+  // tildados (20) y el % son ejecuciones afectadas (14 de 93 = 15%), asi que sin el "14 de 93" el
+  // 15% parece no salir de ningun lado -- preguntado al revisar el panel el 2026-09-11.
+  const detalleAnomalias = ejecucionesDelPeriodo.length === 0
+    ? "Sin ejecuciones en el período"
+    : `${ejecucionesConAnomalia} de ${ejecucionesDelPeriodo.length} ejecutada${
+      ejecucionesDelPeriodo.length === 1 ? "" : "s"} · ${
+      Math.round((ejecucionesConAnomalia / ejecucionesDelPeriodo.length) * 100)}%`;
+  // Por que este total no coincide con el del KPI, en el title (hover) en vez de en la tarjeta:
+  // el donut excluye de su denominador las frecuencias que no entran al % de la ventana, y eso
+  // son 85 S/necesidad de las 612 ejecuciones de septiembre 2026 en produccion. Alinearlos no es
+  // opcion: las anomalias de esas S/necesidad SI estan en el numerador (7 de 111 ese mes), y
+  // esconderlas fue justo el bug del 2026-07-20 en la pestaña Anomalias.
+  const tituloAnomalias = ejecucionesDelPeriodo.length === 0 ? null
+    : `${anomalias.length} anomalía${anomalias.length === 1 ? "" : "s"} (criterios tildados) en ${
+      ejecucionesConAnomalia} de las ${ejecucionesDelPeriodo.length} tareas ejecutadas del período. `
+      + "Cuenta todas las frecuencias, también S/necesidad, por eso el total no coincide con el del KPI de arriba, "
+      + "que excluye las que no entran al % de cumplimiento de esta ventana.";
   // Del MISMO subconjunto que las anomalias de arriba, y calculado aca adentro en vez de recibirlo
   // por parametro: los dos tiles estan uno al lado del otro, y recibirlo ya listo era como venian
   // las cuentas del año entero mientras el resto de la pestaña hablaba del periodo en pantalla.
@@ -172,7 +203,7 @@ export function renderEjecutivo(container, instances, {
       <div class="ejec-hero-kpi">
         ${donutSVG({ porcentaje: actual.porcentaje, clasificacion: clasificar(actual.porcentaje) })}
         <div class="ejec-hero-texto">
-          <p class="kpi-detalle">${actual.porcentaje === null ? "Sin datos aún" : `${actual.cumplidas} de ${actual.esperadas} instancias cumplidas`}</p>
+          <p class="kpi-detalle">${actual.porcentaje === null ? "Sin datos aún" : textoCumplimiento(actual)}</p>
           ${indicadorDeltaHTML({ deltaPuntos })}
         </div>
       </div>
@@ -193,6 +224,7 @@ export function renderEjecutivo(container, instances, {
       })}
       ${tileHTML({
         valor: anomalias.length, etiqueta: "Anomalías del período", clase: "destaque",
+        detalle: detalleAnomalias, titulo: tituloAnomalias,
         filtroCampo: "periodoActual", filtroValor: "todas", filtroTab: "anomalias",
       })}
       ${tileHTML({

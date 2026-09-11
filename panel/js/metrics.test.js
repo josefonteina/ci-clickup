@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1580,4 +1580,141 @@ test("histogramaCierre: un cierre tarde de menos de 12h ya cuenta como 1 d tarde
   // "1 d antes" ni deja de ser del dia del vencimiento por unos minutos.
   assert.equal(horas(-8), 2);
   assert.equal(horas(0), 2);
+});
+
+// --- Tasa de anomalias (% de ejecuciones afectadas) -------------------------------------------
+// El conteo crudo de anomalias favorece a las sucursales chicas: BOX MARIANO es 5a por cantidad
+// (40) pero 13,7% de sus 204 ejecuciones, debajo de BOX AHO AHO (22 anomalias, 16,9% de 130).
+
+test("ejecucionesPorGrupo: cuenta instancias por campo de la instancia", () => {
+  const conteo = ejecucionesPorGrupo([
+    instConCriterios({ sucursal: "S1" }),
+    instConCriterios({ sucursal: "S1" }),
+    instConCriterios({ sucursal: "S2" }),
+  ], "sucursal");
+  assert.equal(conteo.get("S1"), 2);
+  assert.equal(conteo.get("S2"), 1);
+});
+
+// "criterio" no es un campo de la instancia: el denominador honesto de un criterio son las
+// ejecuciones cuyo checklist LO INCLUYE, tildado o no. Con el total general, un criterio que
+// existe en una sola tarea se lee siempre como raro.
+test("ejecucionesPorGrupo: por criterio cuenta el checklist, tildado o no", () => {
+  const conteo = ejecucionesPorGrupo([
+    instConCriterios({ criterios: [
+      { criterio: "Faltante", resuelto: true }, { criterio: "Sobrante", resuelto: false }] }),
+    instConCriterios({ criterios: [{ criterio: "Faltante", resuelto: false }] }),
+  ], "criterio");
+  assert.equal(conteo.get("Faltante"), 2);
+  assert.equal(conteo.get("Sobrante"), 1);
+});
+
+test("ejecucionesPorGrupo: 'Sin anomalias' no es un criterio del denominador", () => {
+  const conteo = ejecucionesPorGrupo([
+    instConCriterios({ criterios: [{ criterio: "Sin anomalías", resuelto: false }] }),
+  ], "criterio");
+  assert.equal(conteo.has("Sin anomalías"), false);
+});
+
+test("rankingAnomaliasConTasa: count sigue siendo criterios tildados; la tasa es sobre instancias", () => {
+  // Una sola ejecucion con DOS criterios tildados: 2 anomalias, pero 1 de 1 instancia = 100%,
+  // nunca 200%.
+  const inst = instConCriterios({ criterios: [
+    { criterio: "Faltante", resuelto: true }, { criterio: "Sobrante", resuelto: true }] });
+  const ejecutadas = [inst, instConCriterios({ periodo: "S2", criterios: [] })];
+  const [fila] = rankingAnomaliasConTasa(anomaliasDe(ejecutadas), ejecutadas, "sucursal");
+  assert.equal(fila.count, 2);
+  assert.equal(fila.afectadas, 1);
+  assert.equal(fila.ejecuciones, 2);
+  assert.equal(fila.tasa, 50);
+});
+
+// Una anomalia cargada en una tarea todavia abierta cuenta como anomalia, pero no puede entrar a
+// una tasa cuyo denominador son ejecuciones: sin esto la tasa podria pasar de 100%.
+test("rankingAnomaliasConTasa: una anomalia de una instancia no ejecutada no entra a la tasa", () => {
+  const abierta = instConCriterios({
+    periodo: "S2", status_type: "open", status: "pendiente", date_closed: null,
+    criterios: [{ criterio: "Faltante", resuelto: true }],
+  });
+  const ejecutada = instConCriterios({ criterios: [{ criterio: "Faltante", resuelto: true }] });
+  const todas = [ejecutada, abierta];
+  const [fila] = rankingAnomaliasConTasa(anomaliasDe(todas), todas.filter(isCumplida), "sucursal");
+  assert.equal(fila.count, 2);
+  assert.equal(fila.afectadas, 1);
+  assert.equal(fila.ejecuciones, 1);
+  assert.equal(fila.tasa, 100);
+});
+
+test("rankingAnomaliasConTasa: sin ninguna ejecucion la tasa es null, no 0 ni NaN", () => {
+  const abierta = instConCriterios({
+    status_type: "open", status: "pendiente", date_closed: null,
+    criterios: [{ criterio: "Faltante", resuelto: true }],
+  });
+  const [fila] = rankingAnomaliasConTasa(anomaliasDe([abierta]), [], "sucursal");
+  assert.equal(fila.ejecuciones, 0);
+  assert.equal(fila.tasa, null);
+});
+
+test("rankingAnomaliasConTasa: orden por defecto es por cantidad, como el ranking de siempre", () => {
+  const ejecutadas = [
+    ...Array.from({ length: 3 }, (_, n) => instConCriterios({
+      sucursal: "GRANDE", periodo: `S${n}`, criterios: [{ criterio: "Faltante", resuelto: true }] })),
+    instConCriterios({ sucursal: "CHICA", criterios: [{ criterio: "Faltante", resuelto: true }] }),
+  ];
+  const filas = rankingAnomaliasConTasa(anomaliasDe(ejecutadas), ejecutadas, "sucursal");
+  assert.deepEqual(filas.map((f) => f.sucursal), ["GRANDE", "CHICA"]);
+});
+
+// El orden es ESTRICTAMENTE por tasa, sin ninguna regla invisible: primero se relegaba la muestra
+// chica (se leia como un ranking roto: 30%, 9%, 7%, 29%) y despues se la atenuaba (se leia como
+// atenuado arbitrario, porque el denominador ya no esta en la barra). Las dos correcciones salieron
+// de revisar el panel el 2026-09-11. El aviso de muestra chica vive en el tooltip y en la nota.
+test("rankingAnomaliasConTasa: orden 'tasa' ordena por tasa, sin relegar la muestra chica", () => {
+  const grande = Array.from({ length: 12 }, (_, n) => instConCriterios({
+    sucursal: "GRANDE", periodo: `S${n}`,
+    criterios: [{ criterio: "Faltante", resuelto: n < 6 }],
+  }));
+  const chica = [instConCriterios({
+    sucursal: "CHICA", criterios: [{ criterio: "Faltante", resuelto: true }] })];
+  const ejecutadas = [...grande, ...chica];
+  const filas = rankingAnomaliasConTasa(
+    anomaliasDe(ejecutadas), ejecutadas, "sucursal", { orden: "tasa" });
+  assert.deepEqual(filas.map((f) => f.sucursal), ["CHICA", "GRANDE"]);
+  assert.equal(filas[0].tasa, 100);
+  assert.equal(filas[1].tasa, 50);
+  // Ninguna fila queda marcada para tratarla distinto: el orden es el porcentaje y nada mas.
+  assert.equal("muestraInsuficiente" in filas[0], false);
+});
+
+test("rankingAnomaliasConTasa: entre dos con muestra suficiente gana la tasa mas alta", () => {
+  const mk = (sucursal, total, conAnom) => Array.from({ length: total }, (_, n) => instConCriterios({
+    sucursal, periodo: `S${n}`, criterios: [{ criterio: "Faltante", resuelto: n < conAnom }] }));
+  const ejecutadas = [...mk("VOLUMEN", 40, 8), ...mk("TASA", 10, 4)];
+  const filas = rankingAnomaliasConTasa(
+    anomaliasDe(ejecutadas), ejecutadas, "sucursal", { orden: "tasa" });
+  assert.deepEqual(filas.map((f) => f.sucursal), ["TASA", "VOLUMEN"]);
+  assert.equal(filas[0].tasa, 40);
+  assert.equal(filas[1].tasa, 20);
+});
+
+test("agruparAnomalias: cada issue trae sus ejecuciones y su tasa", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S4", start_date: "2026-01-26T00:00:00Z" }),
+  ]);
+  assert.equal(issues[0].ocurrencias, 1);
+  assert.equal(issues[0].ejecuciones, 4);
+  assert.equal(issues[0].tasa, 25);
+});
+
+test("agruparAnomalias: la tasa del issue ignora los periodos que no se ejecutaron", () => {
+  const issues = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z",
+      status_type: "open", status: "pendiente", date_closed: null }),
+  ]);
+  assert.equal(issues[0].ejecuciones, 1);
+  assert.equal(issues[0].tasa, 100);
 });

@@ -8,7 +8,9 @@ import {
   agruparYCalcular,
   agruparYCalcularAtraso,
   anomaliasDe,
-  rankingAnomalias,
+  rankingAnomaliasConTasa,
+  isCumplida,
+  claveNatural,
   tendenciaMensualComparativa,
   estadoPeriodo,
   diasAtraso,
@@ -329,11 +331,23 @@ const TOOL_DISPATCH = {
       ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario }) =>
         ({ empresa, sucursal, cod, nombre, periodo, criterio, evidencia, responsable, comentario })
     );
-    return { total: anomalias.length, anomalias: resumidas };
+    // El total solo no se puede comparar entre periodos ni entre sucursales: 35 anomalias sobre
+    // 40 ejecuciones y sobre 400 son dos realidades distintas. Mismo denominador que el panel.
+    const ejecutadas = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia).filter(isCumplida);
+    return {
+      total: anomalias.length,
+      ejecuciones: ejecutadas.length,
+      ejecuciones_con_anomalia: new Set(anomalias.filter(isCumplida).map(claveNatural)).size,
+      anomalias: resumidas,
+    };
   },
   get_ranking_anomalias: (instances, args) => {
     const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia));
-    return rankingAnomalias(anomalias, args.campo);
+    // `count` son criterios tildados (el conteo de siempre); `tasa` es el % de las ejecuciones
+    // del grupo que tuvieron la anomalia, que es lo que muestra la pestaña Anomalias. Sin esto
+    // el modelo ve un porcentaje en pantalla que ninguna tool le da y lo re-deriva a ojo.
+    const ejecutadas = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia).filter(isCumplida);
+    return rankingAnomaliasConTasa(anomalias, ejecutadas, args.campo);
   },
   get_evolucion: (instances, args) => {
     // campo="sucursal" agrupa por nombre de sucursal crudo -- sin acotar antes a una empresa,

@@ -421,7 +421,7 @@ function renderizarTab(tab) {
     renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
       ...opcionesVentana,
       filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
-      modo: state.anomaliasModo,
+      modo: state.anomaliasModo, rankingModo: state.anomaliasRankingModo,
     });
   } else if (tab === "historico") {
     renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
@@ -913,6 +913,15 @@ function wireFiltros() {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
     if (comentarioEl) {
       comentarioEl.classList.toggle("comentario-expandido");
+      return;
+    }
+
+    // Cantidad vs. % de ejecuciones en los cuatro rankings. Es una medida distinta del mismo
+    // conjunto de datos, no un filtro: no toca anomaliasFiltros ni la tabla de abajo.
+    const rankingAnomaliasEl = e.target.closest("[data-anomalias-ranking]");
+    if (rankingAnomaliasEl) {
+      state.anomaliasRankingModo = rankingAnomaliasEl.dataset.anomaliasRanking;
+      rerender();
       return;
     }
 

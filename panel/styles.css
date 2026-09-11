@@ -479,6 +479,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   background: var(--color-bg); color: var(--color-texto); margin: 8px 0; width: 100%; max-width: 320px;
 }
 
+.rankings-encabezado {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 8px;
+}
+.rankings-encabezado .ejec-nota { margin: 0; max-width: 70ch; }
 .rankings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
 
 @media (max-width: 1100px) {

@@ -1,10 +1,11 @@
 import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
-  clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomalias, aplicarFiltros,
+  clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomaliasConTasa, aplicarFiltros,
+  isCumplida,
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieDePeriodos,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -137,7 +138,7 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
   container.innerHTML = `
     <div class="card kpi-hero">
       ${donutSVG({ porcentaje: general.porcentaje, clasificacion: clasificacionGeneral })}
-      <p class="kpi-detalle">${general.porcentaje === null ? "Sin datos aún" : `${general.cumplidas} de ${general.esperadas} instancias cumplidas`}</p>
+      <p class="kpi-detalle">${general.porcentaje === null ? "Sin datos aún" : textoCumplimiento(general)}</p>
     </div>
     <div class="chips">
       <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.alto}</span><span class="chip-etiqueta">Alto</span></button>
@@ -158,7 +159,7 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
           filtroCampo: "sucursal",
           filtroValor: s.sucursal,
           filtroTab: "desglose",
-          tooltip: s.porcentaje === null ? "Sin datos aún" : `${s.cumplidas} de ${s.esperadas} instancias cumplidas`,
+          tooltip: s.porcentaje === null ? "Sin datos aún" : textoCumplimiento(s),
           indice: idx,
           conObjetivo: true,
         })).join("")}
@@ -344,7 +345,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
           filtroCampo: agruparPor,
           filtroValor: g[agruparPor],
           activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
-          tooltip: g.porcentaje === null ? "Sin datos aún" : `${g.cumplidas} de ${g.esperadas} instancias cumplidas`,
+          tooltip: g.porcentaje === null ? "Sin datos aún" : textoCumplimiento(g),
           indice: idx,
           conObjetivo: true,
         })).join("")}
@@ -374,6 +375,16 @@ const ETIQUETA_CAMPO_ANOMALIA = {
   criterio: "Criterio",
 };
 
+// Cantidad vs. tasa: el conteo crudo premia a la sucursal que mas tareas ejecuta. El toggle NO
+// cambia el conjunto de datos, solo como se mide cada barra (largo, texto y orden).
+function toggleRankingModoHTML(modo) {
+  const btn = (valor, texto) =>
+    `<button type="button" class="toggle-btn${modo === valor ? " toggle-activo" : ""}" data-anomalias-ranking="${valor}">${texto}</button>`;
+  return `<div class="toggle" id="toggle-anomalias-ranking" role="group" aria-label="Medida de los rankings">
+    ${btn("cantidad", "Cantidad")}${btn("tasa", "% de ejecuciones")}
+  </div>`;
+}
+
 function toggleAnomaliasModoHTML(modo) {
   const btn = (valor, texto) =>
     `<button type="button" class="toggle-btn${modo === valor ? " toggle-activo" : ""}" data-anomalias-modo="${valor}">${texto}</button>`;
@@ -395,6 +406,7 @@ function filaIssueHTML(iss) {
     <td>${escapeHtml(iss.criterio)}</td>
     <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
     <td><strong>${iss.ocurrencias}</strong> ${racha}</td>
+    <td title="${iss.ocurrencias} de ${iss.ejecuciones} ejecuciones">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
     <td>${formatFechaVencimiento(iss.primera)}</td>
     <td>${formatFechaVencimiento(iss.ultima)}</td>
     <td>${formatEvidencia(iss.ultimaEvidencia)}</td>
@@ -403,12 +415,16 @@ function filaIssueHTML(iss) {
   </tr>`;
 }
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas" }) {
+export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas", rankingModo = "cantidad" }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
   const filtradas = filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha });
   const anomaliasBase = anomaliasDe(filtradas);
+  // Denominador de la tasa: solo lo EJECUTADO. Una tarea que nadie hizo no tiene anomalia ni
+  // ausencia de anomalia -- meterla al denominador mezclaria incumplimiento (que el panel ya
+  // mide aparte) con deteccion.
+  const ejecutadas = filtradas.filter(isCumplida);
 
   const seccionRanking = (titulo, ranking, opts) => `
     <div>
@@ -416,12 +432,20 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       ${rankingBarrasHTML(ranking, opts) || `<p class="estado-vacio">No hay anomalías para esta selección.</p>`}
     </div>`;
 
+  // Los chips cruzados tienen que recortar tambien el denominador, o la tasa de un grafico
+  // filtrado quedaria sobre todas las ejecuciones. "criterio" no es un campo de la instancia:
+  // filtrar por el es quedarse con las ejecuciones cuyo checklist lo incluye.
+  const ejecutadasSegun = (filtrosAplicables) => filtrosAplicables.reduce((acc, f) => acc.filter((i) =>
+    f.campo === "criterio"
+      ? (i.criterios || []).some((c) => c.criterio === f.valor)
+      : String(i[f.campo]) === String(f.valor)), ejecutadas);
+
   const graficoCruzado = (campo, titulo, idPrefijo) => {
     const otrosFiltros = filtrosReales.filter((f) => f.campo !== campo);
     const subset = aplicarFiltros(anomaliasBase, otrosFiltros);
-    const ranking = rankingAnomalias(subset, campo);
+    const ranking = rankingAnomaliasConTasa(subset, ejecutadasSegun(otrosFiltros), campo, { orden: rankingModo });
     const activo = filtrosReales.find((f) => f.campo === campo)?.valor ?? null;
-    return seccionRanking(titulo, ranking, { campo, filtroCampo: campo, idPrefijo, valorActivo: activo });
+    return seccionRanking(titulo, ranking, { campo, filtroCampo: campo, idPrefijo, valorActivo: activo, modo: rankingModo });
   };
 
   // "periodoActual" es un pseudo-filtro que solo sirve para navegar hasta aca desde la vista
@@ -456,6 +480,12 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     ${toggleAnomaliasModoHTML(modo)}
     ${filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
       <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
+    <div class="rankings-encabezado">
+      <p class="ejec-nota">${rankingModo === "tasa"
+        ? "Porcentaje de las ejecuciones de cada grupo que tuvo la anomalía, de mayor a menor. Pasá el mouse por una barra para ver sobre cuántas ejecuciones está calculada: un 100% puede ser 1 de 1."
+        : "Cantidad de anomalías detectadas. Pasá a «% de ejecuciones» para comparar grupos de distinto volumen."}</p>
+      ${toggleRankingModoHTML(rankingModo)}
+    </div>
     <div class="rankings">
       ${graficoCruzado("sucursal", "Por Sucursal", "rk-sucursal")}
       ${graficoCruzado("area", "Por Área de Control", "rk-area")}
@@ -473,6 +503,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
           ${encabezadoOrdenable("criterio", "Criterio", orden)}
           <th scope="col">Últimas ejecuciones</th>
           ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden)}
+          ${encabezadoOrdenable("tasa", "Tasa", orden)}
           ${encabezadoOrdenable("primera", "Primera", orden)}
           ${encabezadoOrdenable("ultima", "Última", orden)}
           ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden)}
@@ -550,12 +581,12 @@ function filaMatrizHTML(fila, { nombreVisible, drillValor, drillNivel }) {
   const celdasMes = fila.meses.map((m) => celdaMatrizHTML({
     porcentaje: m.porcentaje,
     color: clasificar(m.porcentaje),
-    tooltip: m.porcentaje === null ? null : `${m.cumplidas} de ${m.esperadas} instancias cumplidas`,
+    tooltip: m.porcentaje === null ? null : textoCumplimiento(m),
   })).join("");
   const celdaPromedio = celdaMatrizHTML({
     porcentaje: fila.porcentaje,
     color: clasificar(fila.porcentaje),
-    tooltip: fila.porcentaje === null ? null : `${fila.cumplidas} de ${fila.esperadas} instancias cumplidas`,
+    tooltip: fila.porcentaje === null ? null : textoCumplimiento(fila),
   });
   return `<tr>${encabezado}${celdasMes}${celdaPromedio}</tr>`;
 }

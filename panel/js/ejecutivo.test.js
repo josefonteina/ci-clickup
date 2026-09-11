@@ -24,7 +24,10 @@ test("renderEjecutivo: el KPI muestra el porcentaje del periodo y el detalle de 
   renderEjecutivo(container, [cerrada({ cod: 1 }), instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
   assert.match(container.innerHTML, /class="donut"/);
   assert.match(container.innerHTML, /50%/);
-  assert.match(container.innerHTML, /1 de 2 instancias cumplidas/);
+  // "1 de 2 instancias cumplidas" se leia como "2 instancias cumplidas": el 2 son las ESPERADAS
+  // (lo que vencio o cerro), y esa ambiguedad hizo chocar el KPI con el denominador del tile de
+  // anomalias, que cuenta otra cosa (solo lo ejecutado).
+  assert.match(container.innerHTML, /1 cumplida de 2 esperadas/);
 });
 
 test("renderEjecutivo: sin instancias muestra 'Sin datos aún' y no rompe", () => {
@@ -317,4 +320,36 @@ test("renderEjecutivo: dibuja el histograma de cierre", () => {
   renderEjecutivo(container, [cerrada({})], { ...OPCIONES, todasLasInstancias: [] });
   assert.match(container.innerHTML, /class="histo"/);
   assert.match(container.innerHTML, /Cuándo se cierra/);
+});
+
+// --- Tasa de anomalias en el tile ------------------------------------------------------------
+// El numero grande sigue siendo la cantidad de anomalias; el detalle la vuelve comparable entre
+// periodos y entre sucursales de distinto volumen, que es lo que el conteo solo no responde.
+// El "(todas las frecuencias)" no es adorno: el KPI del donut excluye S/necesidad (85 de las 612
+// ejecuciones de septiembre 2026 en produccion), asi que sin esa aclaracion los dos numeros de la
+// misma pantalla se leen como contradictorios.
+
+test("renderEjecutivo: el tile de anomalias dice en que % de las ejecuciones aparecieron", () => {
+  const container = {};
+  const conAnomalia = cerrada({ cod: 1, criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 2 }] });
+  const limpias = [2, 3, 4].map((cod) => cerrada({ cod, criterios: [{ criterio: "Faltante", resuelto: false }] }));
+  renderEjecutivo(container, [conAnomalia, ...limpias], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /<span class="tile-valor">1<\/span>[\s\S]*?Anomalías del período[\s\S]*?1 de 4 ejecutadas · 25%/);
+});
+
+test("renderEjecutivo: sin ninguna ejecucion el tile de anomalias no muestra NaN ni 0%", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /Anomalías del período[\s\S]*?Sin ejecuciones en el período/);
+  assert.doesNotMatch(container.innerHTML, /NaN/);
+});
+
+test("renderEjecutivo: dos criterios tildados en una misma ejecucion son 2 anomalias pero 100%", () => {
+  const container = {};
+  const doble = cerrada({ cod: 1, criterios: [
+    { criterio: "Faltante", resuelto: true, evidencia: 1 },
+    { criterio: "Sobrante", resuelto: true, evidencia: 2 },
+  ] });
+  renderEjecutivo(container, [doble], { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /<span class="tile-valor">2<\/span>[\s\S]*?Anomalías del período[\s\S]*?1 de 1 ejecutada · 100%/);
 });

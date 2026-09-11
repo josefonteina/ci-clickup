@@ -184,3 +184,20 @@ test("el estado de Calidad hace round-trip por el hash", () => {
   assert.equal(vuelta.calidadFiltroProblema, "sin_resultado");
   assert.deepEqual(vuelta.calidadOrden, { campo: "cod", dir: "asc" });
 });
+
+// El % es la medida util por default: el conteo crudo premia a la sucursal que menos ejecuta, y
+// esa comparacion injusta es la que motivo todo el cambio.
+test("crearEstadoInicial arranca los rankings de Anomalias por porcentaje", () => {
+  assert.equal(crearEstadoInicial(new Date("2026-09-11T00:00:00Z")).anomaliasRankingModo, "tasa");
+});
+
+test("el modo de ranking de Anomalias hace round-trip por el hash", () => {
+  const base = crearEstadoInicial(new Date("2026-09-11T00:00:00Z"));
+  const estado = { ...base, tab: "anomalias", anomaliasRankingModo: "cantidad" };
+  assert.equal(deserializarEstado(serializarEstado(estado, base), base).anomaliasRankingModo, "cantidad");
+});
+
+test("un modo de ranking desconocido en el hash cae al default, no rompe la vista", () => {
+  const base = crearEstadoInicial(new Date("2026-09-11T00:00:00Z"));
+  assert.equal(deserializarEstado("ar=inventado", base).anomaliasRankingModo, "tasa");
+});

@@ -550,3 +550,76 @@ test("renderAnomalias: el toggle marca el modo activo", () => {
     filtros: [], orden: null, busqueda: "", modo: "detalle" });
   assert.match(container.innerHTML, /data-anomalias-modo="detalle"[^>]*class="[^"]*toggle-activo|toggle-activo[^"]*"[^>]*data-anomalias-modo="detalle"/);
 });
+
+// --- Tasa de anomalias en la pestaña Anomalias ------------------------------------------------
+
+// Helper: `conAnom` ejecuciones con el criterio tildado sobre `total` ejecuciones de la sucursal.
+const ejecuciones = (sucursal, total, conAnom, criterio = "Faltante") =>
+  Array.from({ length: total }, (_, n) => ({
+    empresa: "E1", sucursal, sector_lista: "SEC", cod: 55, nombre: "Arqueo",
+    area: "TESORERIA", frecuencia: "Semanal", periodo: `P${n}`, responsable: "R1",
+    start_date: `2026-08-${String(n + 1).padStart(2, "0")}T00:00:00Z`,
+    due_date: `2026-08-${String(n + 1).padStart(2, "0")}T00:00:00Z`,
+    date_closed: `2026-08-${String(n + 1).padStart(2, "0")}T00:00:00Z`,
+    status_type: "closed", status: "ejecutado", comentario: "",
+    resultado: n < conAnom ? "CON ANOMALÍAS" : "SIN ANOMALÍAS",
+    criterios: [{ criterio, resuelto: n < conAnom, evidencia: n < conAnom ? 1 : null }],
+  }));
+
+const opcionesAnomalias = (over = {}) => ({
+  ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
+  filtros: [], orden: null, busqueda: "", modo: "agrupadas", ...over,
+});
+
+test("renderAnomalias: el toggle del ranking marca el modo activo", () => {
+  const container = {};
+  renderAnomalias(container, ejecuciones("S1", 4, 2), opcionesAnomalias({ rankingModo: "tasa" }));
+  assert.match(container.innerHTML, /data-anomalias-ranking="tasa"[^>]*toggle-activo|toggle-activo[^"]*"[^>]*data-anomalias-ranking="tasa"/);
+});
+
+test("renderAnomalias: en modo tasa la barra muestra el % sobre las ejecuciones de esa sucursal", () => {
+  const container = {};
+  renderAnomalias(container, ejecuciones("S1", 20, 5), opcionesAnomalias({ rankingModo: "tasa" }));
+  assert.match(container.innerHTML, /barra-valor">25%</);
+});
+
+// Lo que motivo todo el cambio: la sucursal con mas anomalias en bruto puede tener mejor tasa.
+test("renderAnomalias: en modo tasa la sucursal de mas volumen puede quedar segunda", () => {
+  const container = {};
+  const instancias = [...ejecuciones("VOLUMEN", 40, 8), ...ejecuciones("TASA", 10, 4)];
+  const primeraBarra = (rankingModo) => {
+    renderAnomalias(container, instancias, opcionesAnomalias({ rankingModo }));
+    const seccion = container.innerHTML.slice(container.innerHTML.indexOf("Por Sucursal"));
+    return seccion.indexOf("VOLUMEN") < seccion.indexOf("TASA") ? "VOLUMEN" : "TASA";
+  };
+  assert.equal(primeraBarra("cantidad"), "VOLUMEN");
+  assert.equal(primeraBarra("tasa"), "TASA");
+});
+
+test("renderAnomalias: el denominador por criterio son las ejecuciones que tienen ese criterio", () => {
+  const container = {};
+  // 10 ejecuciones con "Faltante" (2 tildadas) y 4 con "Rotura" (2 tildadas): en bruto empatan
+  // en 2, pero la tasa las separa 20% vs 50%.
+  const instancias = [...ejecuciones("S1", 10, 2, "Faltante"), ...ejecuciones("S2", 4, 2, "Rotura")];
+  renderAnomalias(container, instancias, opcionesAnomalias({ rankingModo: "tasa" }));
+  const seccion = container.innerHTML.slice(container.innerHTML.indexOf("Por Criterio"));
+  assert.match(seccion, /barra-valor">20%</);
+  assert.match(seccion, /barra-valor">50%</);
+  // El denominador sigue estando, en el tooltip.
+  assert.match(seccion, /data-tooltip="[^"]*2 de 10 ejecuciones[^"]*"/);
+});
+
+test("renderAnomalias: la tabla agrupada trae la tasa del issue, ordenable", () => {
+  const container = {};
+  renderAnomalias(container, ejecuciones("S1", 20, 5), opcionesAnomalias());
+  const tabla = container.innerHTML.slice(container.innerHTML.indexOf("Problemas recurrentes"));
+  assert.match(tabla, /data-orden="tasa"/);
+  assert.match(tabla, /25%/);
+});
+
+test("renderAnomalias: sin ejecuciones cerradas la tabla agrupada no muestra NaN", () => {
+  const container = {};
+  const abierta = { ...ejecuciones("S1", 1, 1)[0], status_type: "open", status: "pendiente", date_closed: null };
+  renderAnomalias(container, [abierta], opcionesAnomalias());
+  assert.doesNotMatch(container.innerHTML, /NaN/);
+});

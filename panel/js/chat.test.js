@@ -1009,3 +1009,38 @@ test("aplicarVista: las ventanas de rango siguen recibiendo el ancla del panel",
     assert.equal(aplicarVista({ ventana, anio: 2026 }, VISTA_ANIO).fecha, "2026-09-02", `ventana ${ventana}`);
   }
 });
+
+// --- Tasa de anomalias en las tools -----------------------------------------------------------
+// El panel muestra el % de ejecuciones afectadas; si el chat no lo recibe de una tool lo
+// re-deriva a ojo, que es exactamente el bug del 2026-08-21 (acomodo las cifras para que
+// cuadraran con el numero que el usuario menciono en la pregunta).
+
+test("ejecutarTool: get_ranking_anomalias trae la tasa sobre las ejecuciones de cada grupo", () => {
+  const ejecucion = (sucursal, periodo, conAnomalia) => ({
+    empresa: "NEOMARKET SA", sucursal, cod: 55, nombre: "Arqueo", area: "TESORERIA",
+    sector_lista: "SEC", frecuencia: "Semanal", periodo,
+    start_date: "2026-07-05T00:00:00Z", due_date: "2026-07-11T00:00:00Z",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-07-10T00:00:00Z",
+    criterios: [{ criterio: "Faltante", resuelto: conAnomalia, evidencia: conAnomalia ? 1 : null }],
+  });
+  const instances = [
+    ...Array.from({ length: 8 }, (_, n) => ejecucion("VOLUMEN", `P${n}`, n < 4)),
+    ...Array.from({ length: 2 }, (_, n) => ejecucion("CHICA", `P${n}`, n < 2)),
+  ];
+  const ranking = ejecutarTool(instances, "get_ranking_anomalias", { campo: "sucursal", anio: 2026, mes: 7 });
+  const volumen = ranking.find((r) => r.sucursal === "VOLUMEN");
+  assert.equal(volumen.count, 4);
+  assert.equal(volumen.ejecuciones, 8);
+  assert.equal(volumen.tasa, 50);
+  const chica = ranking.find((r) => r.sucursal === "CHICA");
+  assert.equal(chica.tasa, 100);
+  // El orden que devuelve la tool sigue siendo por cantidad: el modelo lee la tasa, no la ordena.
+  assert.equal(ranking[0].sucursal, "VOLUMEN");
+});
+
+test("ejecutarTool: get_anomalias informa sobre cuantas ejecuciones se detectaron", () => {
+  const resultado = ejecutarTool(INSTANCES, "get_anomalias", { anio: 2026, mes: 7 });
+  assert.equal(typeof resultado.ejecuciones, "number");
+  assert.equal(typeof resultado.ejecuciones_con_anomalia, "number");
+  assert.ok(resultado.ejecuciones_con_anomalia <= resultado.ejecuciones);
+});
