@@ -1718,3 +1718,50 @@ test("agruparAnomalias: la tasa del issue ignora los periodos que no se ejecutar
   assert.equal(issues[0].ejecuciones, 1);
   assert.equal(issues[0].tasa, 100);
 });
+
+// El numerador de la tasa del issue NO es `ocurrencias`: ocurrencias cuenta todas las veces que
+// se tildo el criterio, incluidas las instancias que nunca se ejecutaron, y el denominador son
+// solo ejecuciones. En produccion (ventana año) son 11 de 365 issues: BOX SAN JOSE T52
+// "Sobrante" tiene ocurrencias=8 sobre 16 ejecuciones y una tasa de 44% (7/16), no 50%.
+test("agruparAnomalias: expone el numerador real de la tasa, distinto de ocurrencias", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z",
+      status_type: "open", status: "pendiente", date_closed: null }),
+    limpia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z" }),
+  ]);
+  assert.equal(iss.ocurrencias, 2);
+  assert.equal(iss.ejecuciones, 2);
+  assert.equal(iss.ejecucionesConAnomalia, 1);
+  assert.equal(iss.tasa, 50);
+});
+
+// La columna se llama "Últimas ejecuciones" y la tira pintaba de gris (= ejecucion limpia) los
+// periodos que NADIE ejecuto. Medido en produccion (septiembre 2026, Tarea 115): BOX AHO AHO
+// dibujaba 10 celdas para 3 ejecuciones -- 7 pendientes leidas como "salio bien". Ademas dejaba
+// la tira con un largo distinto del denominador de la tasa que tiene al lado (10 vs 7 en BOX SAN
+// JOSE), que fue como se descubrio.
+test("agruparAnomalias: la tira dibuja solo ejecuciones, no los periodos sin ejecutar", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z",
+      status_type: "open", status: "pendiente", date_closed: null }),
+  ]);
+  assert.deepEqual(iss.tira.map((c) => c.periodo), ["S1", "S2"]);
+  assert.equal(iss.tira.length, iss.ejecuciones);
+});
+
+// La racha son ejecuciones fallidas consecutivas. Una tarea que todavia no se ejecuto no es una
+// ejecucion limpia: cortaba la racha y borraba el badge "N seguidas" -- en produccion, BOX SAN
+// JOSE llevaba 7 ejecuciones seguidas con anomalia en la Tarea 115 y mostraba racha 0, porque el
+// periodo del dia seguia pendiente.
+test("agruparAnomalias: un periodo pendiente no corta la racha", () => {
+  const [iss] = agruparAnomalias([
+    conAnomalia("Faltante", { periodo: "S1", start_date: "2026-01-05T00:00:00Z" }),
+    conAnomalia("Faltante", { periodo: "S2", start_date: "2026-01-12T00:00:00Z" }),
+    limpia("Faltante", { periodo: "S3", start_date: "2026-01-19T00:00:00Z",
+      status_type: "open", status: "pendiente", date_closed: null }),
+  ]);
+  assert.equal(iss.racha, 2);
+});

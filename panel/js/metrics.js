@@ -769,8 +769,9 @@ export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new
 //
 // NO modifica anomaliasDe: sigue siendo la fuente de las filas y del conteo publicado.
 export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
-  // Todas las instancias por tarea+sucursal, ordenadas: la tira necesita las ejecuciones
-  // LIMPIAS tambien, porque sin ellas no se distingue "fallo 3 de 3" de "fallo 3 de 40".
+  // Todas las instancias por tarea+sucursal, ordenadas: la tira necesita las ejecuciones LIMPIAS
+  // tambien, porque sin ellas no se distingue "fallo 3 de 3" de "fallo 3 de 40". Limpias, no sin
+  // ejecutar -- ver el filtro por isCumplida mas abajo.
   const porTarea = new Map();
   for (const i of instancias) {
     const clave = `${i.empresa}|${i.sucursal}|${i.cod}`;
@@ -789,7 +790,7 @@ export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
         empresa: a.empresa, sucursal: a.sucursal, sector_lista: a.sector_lista ?? "",
         cod: a.cod, nombre: a.nombre, area: a.area ?? "", frecuencia: a.frecuencia ?? "",
         criterio: a.criterio, responsable: a.responsable ?? "",
-        ocurrencias: 0, ejecuciones: 0, tasa: null, primera: null, ultima: null,
+        ocurrencias: 0, ejecuciones: 0, ejecucionesConAnomalia: 0, tasa: null, primera: null, ultima: null,
         ultimaEvidencia: null, ultimoComentario: "", tira: [], racha: 0,
       });
     }
@@ -812,10 +813,20 @@ export function agruparAnomalias(instancias, { topeTira = 24 } = {}) {
     const ejecutadas = todas.filter(isCumplida);
     const tuvoElCriterio = (i) => (i.criterios || []).some((c) => c.resuelto && c.criterio === iss.criterio);
     iss.ejecuciones = ejecutadas.length;
+    // El numerador NO es `ocurrencias`: esa cuenta tambien las veces que se tildo el criterio en
+    // una instancia que nunca se ejecuto, y el denominador son solo ejecuciones. Son 11 de 365
+    // issues en produccion (ventana año) -- se expone aparte para que la celda no muestre un
+    // "8 de 16" que no da el 44% que tiene al lado.
+    iss.ejecucionesConAnomalia = ejecutadas.filter(tuvoElCriterio).length;
     iss.tasa = ejecutadas.length === 0
       ? null
-      : Math.round((ejecutadas.filter(tuvoElCriterio).length / ejecutadas.length) * 100);
-    const completa = todas.map((i) => ({
+      : Math.round((iss.ejecucionesConAnomalia / ejecutadas.length) * 100);
+    // Solo ejecuciones: la columna se llama "Últimas ejecuciones" y un periodo que nadie ejecuto
+    // no es una ejecucion limpia. Pintarlo gris decia "salio bien" de algo que no se hizo (BOX
+    // AHO AHO, Tarea 115, septiembre 2026: 10 celdas para 3 ejecuciones) y cortaba la racha con
+    // el periodo del dia todavia pendiente. Ademas asi la tira mide siempre lo mismo que el
+    // denominador de `tasa`, que esta en la celda de al lado.
+    const completa = ejecutadas.map((i) => ({
       periodo: i.periodo,
       start_date: i.start_date,
       tuvo: (i.criterios || []).some((c) => c.resuelto && c.criterio === iss.criterio),
