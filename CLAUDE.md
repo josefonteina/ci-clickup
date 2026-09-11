@@ -193,6 +193,22 @@ Helpers en `renovar_tareas.py`: `_group_by_list`, `folder_name_for`, `container_
 
 **El sector se resuelve siempre con `renovar_tareas.container_names_for_list`, nunca con un dict armado a mano.** Ese dict (`{t["id"]: t["name"] for t in all_list_tasks if t.get("parent") is None}`) estaba repetido en 5 archivos y ninguno veía las contenedoras **archivadas** desde la UI: una subtarea viva colgando de una archivada quedaba con `sector=""`, el panel la descartaba en silencio y archivar/purgar/reasignar la salteaban (2026-09-02, `CAMARAS` de BOX MARIANO: 13 instancias, más 42 subtareas archivadas a mano que se habían ido del % de cumplimiento sin dejar rastro — detalle en `docs/historial-incidentes.md`). El helper pide las archivadas **solo si quedó algún padre sin resolver**, así que en el caso normal no cuesta ningún request extra. Del mismo incidente: `get_or_create_container` ahora **desarchiva y reusa** una contenedora archivada con el nombre pedido en vez de crear una duplicada — mientras el Excel siga pidiendo ese sector, archivarla fue un error.
 
+**La contenedora vuelve sola a PENDIENTE.** `get_or_create_container` corrige el status de
+toda contenedora que el Excel pide y encuentra fuera de PENDIENTE (`_asegurar_contenedora_pendiente`),
+tanto la viva como la que acaba de desarchivar — así que el cron diario revisa todas una vez por
+día, con 0 requests de lectura extra (el dict ya viene en las tareas que el caller pide una sola
+vez por lista) y un PUT solo cuando hay desviación. Falla blando: si el PUT falla imprime `[WARN]`
+y sigue. Una contenedora cerrada no rompe ningún número — el panel nunca lee su status, solo su
+nombre (`container_names_for_list` → `sector_lista`) — pero una vista de ClickUp con "ocultar
+cerradas" la esconde y se lleva con ella sus subtareas pendientes, y el auditor deja de ver su
+trabajo (`TESORERIA` de LJ LAGUNA GRANDE, 2026-09-11). Cambiar el status del padre **no** toca a
+las subtareas (verificado contra ClickUp real). **Alcance deliberado:** solo las contenedoras que
+el Excel pide — una tarea top-level suelta en una lista CI (huérfana de un sector removido, o
+creada a mano) no se toca, cerrarla puede ser legítimo. ClickUp no ofrece nada nativo para esto:
+no hay lock por tarea ni permisos de status, y una Automation no sirve — habría que crear una por
+Folder (el folder `GERENCIA` tiene tareas top-level manuales que sí se cierran), vive fuera de git,
+y su acción puede re-disparar su propio trigger y agotar la cuota mensual de acciones del workspace.
+
 ## Permisos de auditores guest: acceso por List, no por Folder
 
 Los auditores están dados de alta en el workspace de ClickUp como **Guests**. El acceso compartido debe darse siempre a nivel de **List** (una sucursal), nunca a nivel de **Folder** (una empresa) — el acceso a Folder se hereda automáticamente a todas las Lists de adentro, exponiendo las tareas de todas las sucursales (y sus auditores) a cualquier guest que tenga ese acceso. El flag `"private": True` con el que se crean las tareas no evita esto: solo protege frente a alguien sin ningún acceso al contenedor, no frente a un guest que ya tiene acceso al Folder.

@@ -62,6 +62,10 @@ RESULTADO_OPTIONS    = ["SIN ANOMALÍAS", "CON ANOMALÍAS"]
 
 CLICKUP_SPACE_NAME = "Control Interno"
 
+# Status en el que vive siempre una tarea contenedora: es organizativa, nunca se
+# ejecuta ni se cierra (ver _asegurar_contenedora_pendiente).
+CONTAINER_STATUS = "PENDIENTE"
+
 
 def _es_sin_anomalias(criterio: str) -> bool:
     return " ".join(criterio.strip().lower().split()) == "sin anomalías"
@@ -93,6 +97,27 @@ def container_name_for(group: list[dict]) -> str:
     return f"Tarea {group[0]['cod']}: {group[0]['nombre']}"
 
 
+def _asegurar_contenedora_pendiente(client: ClickUpClient, task: dict) -> None:
+    """La contenedora es puramente organizativa y nunca se cierra. Si alguien la pasa
+    a EJECUTADO desde la UI, una vista con "ocultar cerradas" la esconde y se lleva
+    con ella sus subtareas pendientes: el auditor deja de ver su trabajo (TESORERIA de
+    LJ LAGUNA GRANDE, 2026-09-11). Cambiar el status del padre no toca a las subtareas
+    (verificado contra ClickUp real), así que corregirlo es seguro.
+    Cuesta 0 requests de lectura — el dict ya viene en las tareas que el caller pidió
+    una sola vez por lista — y un PUT solo cuando hay desviación. Falla blando: el
+    guard es cosmético y la renovación diaria no se puede caer por él."""
+    status = (task.get("status") or {}).get("status")
+    if not status or status.upper() == CONTAINER_STATUS:
+        return
+    try:
+        client.update_task_status(task["id"], CONTAINER_STATUS)
+        print(f"  [AVISO] Contenedora '{task['name']}' estaba en {status.upper()} — "
+              f"se devuelve a {CONTAINER_STATUS}.")
+    except Exception as e:
+        print(f"  [WARN] No se pudo devolver la contenedora '{task['name']}' a "
+              f"{CONTAINER_STATUS}: {e}")
+
+
 def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
                              existing_tasks: list = None) -> str:
     """Busca una tarea contenedora por nombre exacto entre las tareas de nivel-lista
@@ -103,6 +128,7 @@ def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
     tasks = existing_tasks if existing_tasks is not None else client.get_all_tasks(list_id)
     for task in tasks:
         if task["name"] == name:
+            _asegurar_contenedora_pendiente(client, task)
             return task["id"]
     # Antes de crear: la contenedora puede existir pero estar archivada desde la UI,
     # invisible para get_all_tasks. Crear una segunda con el mismo nombre deja a las
@@ -113,6 +139,7 @@ def get_or_create_container(client: ClickUpClient, list_id: str, name: str,
         if task["name"] == name:
             print(f"  [AVISO] Contenedora '{name}' estaba archivada — se desarchiva y se reusa en vez de duplicarla.")
             client.unarchive_task(task["id"])
+            _asegurar_contenedora_pendiente(client, task)
             return task["id"]
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     return client.create_task(

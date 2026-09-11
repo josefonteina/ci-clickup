@@ -677,3 +677,62 @@ def test_get_or_create_container_crea_si_no_existe_ni_archivada():
 
     assert get_or_create_container(client, "list_xyz", "CAMARAS") == "nueva"
     client.unarchive_task.assert_not_called()
+
+
+# --- Guard: la contenedora siempre vuelve a PENDIENTE ---------------------------
+# Una contenedora es puramente organizativa y nunca se cierra: si alguien la pasa a
+# EJECUTADO desde la UI, una vista con "ocultar cerradas" la esconde y se lleva con
+# ella sus subtareas pendientes — el auditor deja de ver su trabajo (caso real:
+# TESORERIA de LJ LAGUNA GRANDE, 2026-09-11).
+
+def test_get_or_create_container_devuelve_a_pendiente_la_que_esta_cerrada():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        {"id": "cont", "name": "TESORERIA", "status": {"status": "ejecutado"}},
+    ]
+
+    assert get_or_create_container(client, "list_xyz", "TESORERIA") == "cont"
+    client.update_task_status.assert_called_once_with("cont", "PENDIENTE")
+
+
+def test_get_or_create_container_no_toca_la_que_ya_esta_pendiente():
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        {"id": "cont", "name": "TESORERIA", "status": {"status": "pendiente"}},
+    ]
+
+    assert get_or_create_container(client, "list_xyz", "TESORERIA") == "cont"
+    client.update_task_status.assert_not_called()
+
+
+def test_get_or_create_container_corrige_el_status_de_la_que_desarchiva():
+    """Las dos patologías pueden venir juntas: archivada Y cerrada."""
+    client = MagicMock()
+    client.get_all_tasks.return_value = []
+    client.get_archived_tasks.return_value = [
+        {"id": "archivada", "name": "CAMARAS", "status": {"status": "ejecutado"}},
+    ]
+
+    assert get_or_create_container(client, "list_xyz", "CAMARAS") == "archivada"
+    client.unarchive_task.assert_called_once_with("archivada")
+    client.update_task_status.assert_called_once_with("archivada", "PENDIENTE")
+
+
+def test_get_or_create_container_tolera_una_tarea_sin_status():
+    """No inventar una corrección a partir de un dict incompleto."""
+    client = MagicMock()
+    client.get_all_tasks.return_value = [{"id": "cont", "name": "TESORERIA"}]
+
+    assert get_or_create_container(client, "list_xyz", "TESORERIA") == "cont"
+    client.update_task_status.assert_not_called()
+
+
+def test_get_or_create_container_sigue_si_falla_la_correccion_de_status():
+    """El guard es cosmético: la renovación diaria no se puede caer por él."""
+    client = MagicMock()
+    client.get_all_tasks.return_value = [
+        {"id": "cont", "name": "TESORERIA", "status": {"status": "ejecutado"}},
+    ]
+    client.update_task_status.side_effect = RuntimeError("400 Bad Request")
+
+    assert get_or_create_container(client, "list_xyz", "TESORERIA") == "cont"
