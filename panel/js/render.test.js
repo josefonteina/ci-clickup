@@ -623,3 +623,15 @@ test("renderAnomalias: sin ejecuciones cerradas la tabla agrupada no muestra NaN
   renderAnomalias(container, [abierta], opcionesAnomalias());
   assert.doesNotMatch(container.innerHTML, /NaN/);
 });
+
+// El nombre de sucursal sale del nombre de la List en ClickUp: cualquiera con acceso al
+// workspace puede renombrarla. Dentro de un atributo sin escapar, una comilla cierra el title y
+// lo que sigue se parsea como atributos (onmouseover=...). Todas las demas celdas de esa misma
+// fila ya escapaban; la celda de Tasa nació sin hacerlo.
+test("renderAnomalias: la celda de tasa escapa el nombre de sucursal dentro del title", () => {
+  const container = {};
+  const hostiles = ejecuciones('S" onmouseover="alert(1)', 4, 2);
+  renderAnomalias(container, hostiles, opcionesAnomalias());
+  assert.doesNotMatch(container.innerHTML, /onmouseover="alert/);
+  assert.match(container.innerHTML, /&quot;/);
+});

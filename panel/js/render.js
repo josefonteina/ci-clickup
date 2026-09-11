@@ -406,7 +406,7 @@ function filaIssueHTML(iss) {
     <td>${escapeHtml(iss.criterio)}</td>
     <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
     <td><strong>${iss.ocurrencias}</strong> ${racha}</td>
-    <td title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${iss.sucursal}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
+    <td title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${escapeHtml(iss.sucursal)}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
     <td>${formatFechaVencimiento(iss.primera)}</td>
     <td>${formatFechaVencimiento(iss.ultima)}</td>
     <td>${formatEvidencia(iss.ultimaEvidencia)}</td>
