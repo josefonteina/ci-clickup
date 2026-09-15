@@ -88,6 +88,10 @@ python reasignar_auditor.py --excel ci_clickup.xlsx --dry-run
 python reasignar_auditor.py --excel ci_clickup.xlsx
 python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
 python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA" --sucursal "BOX ABASTO"
+# --cod acota la reasignacion a esos codigos de tarea, dejando intactas las demas tareas
+# desincronizadas de la misma sucursal (el guest access se sigue calculando sobre la
+# sucursal entera, para no revocarle la List al auditor de las tareas no filtradas)
+python reasignar_auditor.py --excel ci_clickup.xlsx --cod 97
 
 # Archivar tareas Diario/Semanal/Quincenal/Mensual vencidas que nunca se cerraron
 # (status NO EJECUTADO) -- correr siempre --dry-run primero para revisar qué se archivaría

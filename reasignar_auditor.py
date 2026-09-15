@@ -22,6 +22,7 @@ Uso:
   python reasignar_auditor.py --excel ci_clickup.xlsx
   python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA"
   python reasignar_auditor.py --excel ci_clickup.xlsx --empresa "NEOMARKET SA" --sucursal "BOX ABASTO"
+  python reasignar_auditor.py --excel ci_clickup.xlsx --cod 97
 """
 
 import argparse
@@ -105,14 +106,21 @@ def _sector_de_contenedora(container_name: str) -> str:
 
 
 def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
-                   members: dict, space_id: str, dry_run: bool = False) -> dict:
+                   members: dict, space_id: str, dry_run: bool = False,
+                   cods: set = None) -> dict:
     """Reconcilia una sucursal: reasigna cada subtarea abierta al correo
     esperado de SU (código de tarea, sector) (correos_por_tarea, extraído de
     ci_clickup.xlsx) cuando difiere de lo asignado hoy en ClickUp, y
     sincroniza el guest access de la List (a nivel de List, no de tarea) si
     hubo cambios. El código de tarea se obtiene del nombre de la subtarea
     ("Tarea {cod}: ... - {periodo}") y el sector del nombre de su tarea
-    contenedora real en ClickUp."""
+    contenedora real en ClickUp.
+
+    cods: si se pasa, solo se reasignan las subtareas de esos códigos de
+    tarea. El filtro acota qué se reasigna, nunca qué se mira: el guest
+    access de la List se sigue calculando sobre TODAS las tareas de la
+    sucursal -- si no, el auditor de las tareas no filtradas perdería el
+    acceso a la List entera solo porque un código puntual cambió de dueño."""
     todos_los_correos = sorted({c for correos in correos_por_tarea.values() for c in correos})
     print(f"\n{empresa} / {sucursal}: correos esperados (por tarea) = {correos_por_tarea or '(ninguno)'}")
 
@@ -167,6 +175,11 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
         current_ids = [a["id"] for a in assignees]
         ids_seen_before.update(current_ids)
 
+        # Despues de acumular ids_needed/ids_seen_before a proposito (ver
+        # docstring): el guest access se calcula sobre la sucursal entera.
+        if cods is not None and cod not in cods:
+            continue
+
         current_set = set(current_ids)
         desired_set = set(desired_ids)
         if current_set == desired_set:
@@ -220,6 +233,8 @@ def main():
     parser.add_argument("--excel",    required=True)
     parser.add_argument("--empresa",  default=None)
     parser.add_argument("--sucursal", default=None)
+    parser.add_argument("--cod",      type=int, nargs="+", default=None,
+                        help="Acota la reasignación a estos códigos de tarea (ej. --cod 97)")
     parser.add_argument("--dry-run",  action="store_true")
     args = parser.parse_args()
 
@@ -235,7 +250,8 @@ def main():
 
     total_reasignadas = total_errores = 0
     for (empresa, sucursal), correos_por_tarea in grouped.items():
-        result = sync_sucursal(client, empresa, sucursal, correos_por_tarea, members, space_id, dry_run=args.dry_run)
+        result = sync_sucursal(client, empresa, sucursal, correos_por_tarea, members, space_id,
+                               dry_run=args.dry_run, cods=set(args.cod) if args.cod else None)
         total_reasignadas += result["reasignadas"]
         total_errores += result["errores"]
 

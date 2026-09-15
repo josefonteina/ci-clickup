@@ -578,3 +578,91 @@ def test_main_filtra_por_empresa_y_sucursal(monkeypatch):
         reasignar_auditor.main()
 
     mock_client.get_lists.assert_called_once_with("f1")
+
+
+def test_sync_sucursal_filtra_por_cod_solo_reasigna_ese_codigo():
+    """--cod acota la reasignacion a los codigos indicados: el resto de las
+    tareas desincronizadas de esa misma sucursal queda intacto."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [
+        _container("c1", "Tarea 1: Algo"),
+        _container("c2", "Tarea 2: Otra"),
+        _task("Tarea 1: Algo - 2026-08-11", "open", [111], parent="c1"),
+        _task("Tarea 2: Otra - 2026-08-11", "open", [111], parent="c2"),
+    ]
+    client.add_guest_to_list.return_value = True
+
+    correos_por_tarea = {(1, ""): ["222@apolo.com.py"], (2, ""): ["333@apolo.com.py"]}
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", correos_por_tarea,
+                           SYNC_MEMBERS, "space_1", cods={1})
+
+    assert result == {"reasignadas": 1, "errores": 0}
+    client.update_task_assignees.assert_called_once_with(
+        "id_Tarea 1: Algo - 2026-08-11", add=[222], rem=[111])
+
+
+def test_sync_sucursal_filtra_por_cod_no_revoca_guest_del_auditor_de_las_otras_tareas():
+    """El filtro por codigo acota que se reasigna, nunca que se mira: el guest
+    access de la List se calcula sobre TODAS las tareas de la sucursal, asi
+    que el auditor de las tareas no filtradas conserva su acceso."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [
+        _container("c1", "Tarea 1: Algo"),
+        _container("c2", "Tarea 2: Otra"),
+        _task("Tarea 1: Algo - 2026-08-11", "open", [111], parent="c1"),
+        _task("Tarea 2: Otra - 2026-08-11", "open", [111], parent="c2"),
+    ]
+    client.add_guest_to_list.return_value = True
+
+    correos_por_tarea = {(1, ""): ["222@apolo.com.py"], (2, ""): ["111@apolo.com.py"]}
+    sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", correos_por_tarea,
+                  SYNC_MEMBERS, "space_1", cods={1})
+
+    client.remove_guest_from_list.assert_not_called()
+
+
+def test_sync_sucursal_sin_cods_reasigna_todo_como_antes():
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = [
+        _container("c1", "Tarea 1: Algo"),
+        _container("c2", "Tarea 2: Otra"),
+        _task("Tarea 1: Algo - 2026-08-11", "open", [111], parent="c1"),
+        _task("Tarea 2: Otra - 2026-08-11", "open", [111], parent="c2"),
+    ]
+    client.add_guest_to_list.return_value = True
+
+    correos_por_tarea = {(1, ""): ["222@apolo.com.py"], (2, ""): ["333@apolo.com.py"]}
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO", correos_por_tarea,
+                           SYNC_MEMBERS, "space_1", cods=None)
+
+    assert result == {"reasignadas": 2, "errores": 0}
+
+
+def test_main_pasa_cod_a_sync_sucursal(monkeypatch):
+    import sys
+
+    tareas = [_tarea("NEOMARKET SA", "BOX ABASTO", ["222@apolo.com.py"], cod=97)]
+
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", [
+        "reasignar_auditor.py", "--excel", "dummy.xlsx", "--cod", "97",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = SYNC_MEMBERS
+    mock_client.get_space_by_name.return_value = "space_1"
+
+    with patch("reasignar_auditor.parse_excel", return_value=tareas), \
+         patch("reasignar_auditor.ClickUpClient", return_value=mock_client), \
+         patch("reasignar_auditor.sync_sucursal",
+               return_value={"reasignadas": 0, "errores": 0}) as mock_sync:
+        reasignar_auditor.main()
+
+    assert mock_sync.call_args.kwargs["cods"] == {97}
