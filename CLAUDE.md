@@ -71,9 +71,11 @@ python renovar_tareas.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clic
 # ADVERTENCIA: omitir --desde escanea desde 01/01/año y crea todos los períodos faltantes del año
 
 # Eliminar todas las tareas y listas de una empresa (útil para resetear)
-python limpiar_tareas.py --empresa "APOLO IMPORT SA"
-python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE
-python limpiar_tareas.py --empresa "DUCHEFF SA" "TRENTINO SA"
+# Borra solo las listas que el Excel le atribuye a esa empresa, nunca el Folder ni
+# las listas hermanas (ver "empresas agrupadas por área" abajo).
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --excel ci_clickup.xlsx
+python limpiar_tareas.py --empresa "APOLO IMPORT SA" --sucursal CDE --excel ci_clickup.xlsx
+python limpiar_tareas.py --empresa "DUCHEFF SA" "TRENTINO SA" --excel ci_clickup.xlsx
 
 # Exportar a CSV todas las tareas de todas las empresas (reporte gerencial)
 python exportar_tareas.py --excel ci_clickup.xlsx
@@ -154,6 +156,31 @@ Folder = {EMPRESA}            "NEOMARKET SA", "APOLO IMPORT SA" (sin prefijo "PA
           └─ Subtarea = "Tarea {cod}: {nombre} - {periodo}"
                   (asignado, checklist CRITERIOS, campos personalizados, watchers)
 ```
+
+**Excepción: empresas agrupadas por área.** Una empresa cuyas filas del Excel declaran todas
+`ÁREA DE CONTROL = PATRIMONIALES` (hoy BETANZOS SA, CASAGRANDE SA, COTA SA, SANTA MONICA SA y
+TIEAGRI SA) **no** tiene Folder propio: vive como una List llamada como la empresa dentro del
+Folder `PATRIMONIALES`, y su sucursal desaparece del nombre. El layout Folder/List es solo
+presentación de ClickUp — `empresa` y `sucursal` siguen saliendo del Excel en todo el resto del
+sistema (panel, histórico, claves naturales, CSV), así que el panel sigue mostrando
+`BETANZOS SA` / `MATRIZ` y no hubo nada que migrar en Upstash.
+
+La traducción en las dos direcciones vive en un solo lugar, `renovar_tareas.mapa_ubicaciones`
+(`{(empresa, sucursal): (folder, lista)}`), y su inversa `resolver_ubicacion` —
+`folder_name_for`/`list_name_for` **leen** ese mapa, no recalculan la regla. Si se evaluara por
+separado en cada punta, el cron escribiría en un lugar y el snapshot leería de otro, y el síntoma
+sería que las tareas desaparecen del panel sin ningún error. `folders_conocidos(mapa)` permite
+saltear un Folder ajeno (ej. `GERENCIA`) sin pedirle las listas.
+
+⚠️ **Cualquier empresa nueva que declare `ÁREA DE CONTROL = PATRIMONIALES` se agrupa sola**, sin
+tocar código — es la forma de dar de alta la 6ta. Una empresa que mezcle esa área con otras es
+`ValueError`: una empresa vive en un solo Folder y adivinar cuál es peor que fallar.
+
+⚠️ `limpiar_tareas.py` borra solo las Lists que el Excel le atribuye a la empresa pedida, nunca
+todo lo que cuelga del Folder: bajo `PATRIMONIALES` eso se llevaría puestas a las 4 empresas
+hermanas, en cascada y sin vuelta atrás. Por eso ahora lee el Excel (`--excel`, default
+`ci_clickup.xlsx`) y nunca borra Folders — un Folder que quedó vacío se borra aparte con
+`ClickUpClient.delete_folder`.
 
 - Empresas con SECTOR en el Excel (hoy NEOMARKET SA): la contenedora es el sector; varias definiciones de tarea comparten esa misma contenedora (ver "Estructura por sector" abajo).
 - Empresas sin SECTOR (hoy APOLO IMPORT SA): cada definición de tarea es su propia contenedora exclusiva.
