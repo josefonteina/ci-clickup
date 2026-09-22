@@ -87,14 +87,83 @@ def _group_by_list(tareas: list[dict]) -> list[list[dict]]:
     return list(groups.values())
 
 
-def folder_name_for(empresa: str) -> str:
-    return empresa
-
-
 def container_name_for(group: list[dict]) -> str:
     if group[0].get("sector"):
         return group[0]["sector"]
     return f"Tarea {group[0]['cod']}: {group[0]['nombre']}"
+
+
+# Nombre del Folder de ClickUp que agrupa a las empresas cuya ÁREA DE CONTROL es
+# esta. El layout Folder/List es solo presentación: la empresa y la sucursal que
+# ve el panel, el histórico y el CSV siguen saliendo del Excel, no del nombre del
+# Folder (ver docs/superpowers/specs/2026-09-22-folder-patrimoniales-design.md).
+AREA_COMO_FOLDER = "PATRIMONIALES"
+
+
+def _empresa_agrupada(empresa: str, tareas: list[dict]) -> bool:
+    areas = {(t.get("area") or "").strip().upper() for t in tareas}
+    if AREA_COMO_FOLDER not in areas:
+        return False
+    if areas != {AREA_COMO_FOLDER}:
+        raise ValueError(
+            f"La empresa '{empresa}' mezcla '{AREA_COMO_FOLDER}' con otras áreas de "
+            f"control ({sorted(areas)}). Una empresa vive en un solo Folder de "
+            f"ClickUp: corregí ÁREA DE CONTROL en ci_clickup.xlsx."
+        )
+    return True
+
+
+def mapa_ubicaciones(all_tasks: list[dict]) -> dict:
+    """{(empresa, sucursal): (folder_name, list_name)} para todo el Excel.
+
+    Es el ÚNICO lugar donde se evalúa la regla de agrupación. folder_name_for,
+    list_name_for y resolver_ubicacion leen este mapa, no la recalculan: si cada
+    una evaluara la condición por su cuenta terminarían desincronizándose en
+    silencio, el cron escribiría en un lugar y el snapshot leería de otro, y el
+    síntoma sería que las tareas desaparecen del panel sin ningún error."""
+    por_empresa = {}
+    for t in all_tasks:
+        por_empresa.setdefault(t["empresa"], []).append(t)
+
+    mapa = {}
+    for empresa, tareas in por_empresa.items():
+        agrupada = _empresa_agrupada(empresa, tareas)
+        for t in tareas:
+            mapa[(empresa, t["sucursal"])] = (
+                (AREA_COMO_FOLDER, empresa) if agrupada else (empresa, t["sucursal"])
+            )
+    return mapa
+
+
+def folder_name_for(mapa: dict, empresa: str) -> str:
+    """Folder de una empresa. Una empresa que el mapa no conoce cae al layout
+    clásico (Folder = empresa), igual que antes de que existiera el mapa."""
+    for (e, _sucursal), (folder, _lista) in mapa.items():
+        if e == empresa:
+            return folder
+    return empresa
+
+
+def list_name_for(mapa: dict, empresa: str, sucursal: str) -> str:
+    """List de una sucursal. Par desconocido -> layout clásico (List = sucursal)."""
+    return mapa.get((empresa, sucursal), (empresa, sucursal))[1]
+
+
+def resolver_ubicacion(mapa: dict, folder_name: str, lista_name: str):
+    """La inversa del mapa: de (Folder, List) de ClickUp a (empresa, sucursal) del
+    Excel. None si ese par no corresponde a nada del Excel — una lista ajena al
+    sistema de auditoría, o una empresa dada de baja."""
+    for par, ubicacion in mapa.items():
+        if ubicacion == (folder_name, lista_name):
+            return par
+    return None
+
+
+def folders_conocidos(mapa: dict) -> set:
+    """Nombres de Folder que el Excel pide. Permite saltear un Folder entero sin
+    pedir sus listas, que es como se evita que el Folder GERENCIA (tareas manuales,
+    ajenas al sistema) cueste un request y un WARN por lista en cada corrida."""
+    return {folder for folder, _lista in mapa.values()}
 
 
 def _asegurar_contenedora_pendiente(client: ClickUpClient, task: dict) -> None:
@@ -544,18 +613,19 @@ def main():
         watcher_ids = [admin_id]
 
     all_tasks     = parse_excel(args.excel)
+    mapa          = mapa_ubicaciones(all_tasks)
     empresa_tasks = [t for t in all_tasks if t["empresa"] == args.empresa]
     all_sucursales = sorted(set(t["sucursal"] for t in empresa_tasks if t.get("sucursal")))
     target = [args.sucursal] if args.sucursal else all_sucursales
 
     space_id  = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
-    folder_id = client.get_or_create_folder(space_id, folder_name_for(args.empresa))
+    folder_id = client.get_or_create_folder(space_id, folder_name_for(mapa, args.empresa))
 
     sucursales_fallidas = []
     for sucursal in target:
         try:
             suc_tasks = [t for t in empresa_tasks if t["sucursal"] == sucursal]
-            list_id   = client.create_list(folder_id, sucursal)
+            list_id   = client.create_list(folder_id, list_name_for(mapa, args.empresa, sucursal))
 
             field_ids = {}
             for fname, ftype in CUSTOM_FIELDS_DEF:

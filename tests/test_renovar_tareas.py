@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run, AREA_COMO_FOLDER, mapa_ubicaciones, list_name_for, resolver_ubicacion, folders_conocidos
 
 
 def test_es_sin_anomalias_exact_match():
@@ -47,9 +47,84 @@ def test_group_by_list_one_group_per_task_when_no_sector():
     assert sorted(g[0]["cod"] for g in groups) == [2, 29]
 
 
+def _fila(empresa, sucursal, area, cod=1):
+    """Fila mínima de Excel: mapa_ubicaciones solo mira empresa/sucursal/area."""
+    return {"empresa": empresa, "sucursal": sucursal, "area": area, "cod": cod,
+            "nombre": "X", "sector": "", "frecuencia": "Mensual",
+            "correos": [], "criterios": []}
+
+
+EXCEL_MIXTO = [
+    _fila("NEOMARKET SA", "BOX LUQUE", "Finanzas"),
+    _fila("NEOMARKET SA", "BOX ARATIRI", "Inventarios"),
+    _fila("BETANZOS SA", "MATRIZ", "PATRIMONIALES"),
+    _fila("COTA SA", "MATRIZ", "PATRIMONIALES"),
+]
+
+
 def test_folder_name_for_is_empresa_name_directly():
-    assert folder_name_for("NEOMARKET SA") == "NEOMARKET SA"
-    assert folder_name_for("APOLO IMPORT SA") == "APOLO IMPORT SA"
+    mapa = mapa_ubicaciones([_fila("NEOMARKET SA", "BOX LUQUE", "Finanzas"),
+                             _fila("APOLO IMPORT SA", "CDE", "Inventarios")])
+    assert folder_name_for(mapa, "NEOMARKET SA") == "NEOMARKET SA"
+    assert folder_name_for(mapa, "APOLO IMPORT SA") == "APOLO IMPORT SA"
+
+
+def test_mapa_ubicaciones_empresa_normal_conserva_folder_empresa_y_lista_sucursal():
+    mapa = mapa_ubicaciones(EXCEL_MIXTO)
+    assert mapa[("NEOMARKET SA", "BOX LUQUE")] == ("NEOMARKET SA", "BOX LUQUE")
+    assert mapa[("NEOMARKET SA", "BOX ARATIRI")] == ("NEOMARKET SA", "BOX ARATIRI")
+
+
+def test_mapa_ubicaciones_empresa_patrimonial_va_a_folder_unico_con_lista_empresa():
+    mapa = mapa_ubicaciones(EXCEL_MIXTO)
+    assert mapa[("BETANZOS SA", "MATRIZ")] == (AREA_COMO_FOLDER, "BETANZOS SA")
+    assert mapa[("COTA SA", "MATRIZ")] == (AREA_COMO_FOLDER, "COTA SA")
+
+
+def test_mapa_ubicaciones_ignora_mayusculas_y_espacios_del_area():
+    mapa = mapa_ubicaciones([_fila("TIEAGRI SA", "MATRIZ", "  patrimoniales ")])
+    assert mapa[("TIEAGRI SA", "MATRIZ")] == (AREA_COMO_FOLDER, "TIEAGRI SA")
+
+
+def test_mapa_ubicaciones_empresa_con_areas_mezcladas_es_error():
+    # Una empresa vive en un solo Folder: si el Excel no lo dice sin ambigüedad
+    # es un error de carga que hay que ver, no absorber.
+    mezcla = [_fila("COTA SA", "MATRIZ", "PATRIMONIALES"),
+              _fila("COTA SA", "MATRIZ", "Finanzas", cod=2)]
+    with pytest.raises(ValueError, match="COTA SA"):
+        mapa_ubicaciones(mezcla)
+
+
+def test_resolver_ubicacion_invierte_los_dos_layouts():
+    mapa = mapa_ubicaciones(EXCEL_MIXTO)
+    assert resolver_ubicacion(mapa, "NEOMARKET SA", "BOX LUQUE") == ("NEOMARKET SA", "BOX LUQUE")
+    assert resolver_ubicacion(mapa, AREA_COMO_FOLDER, "BETANZOS SA") == ("BETANZOS SA", "MATRIZ")
+
+
+def test_resolver_ubicacion_par_desconocido_es_none():
+    mapa = mapa_ubicaciones(EXCEL_MIXTO)
+    assert resolver_ubicacion(mapa, "GERENCIA", "Pendientes") is None
+    # El folder existe pero esa lista no es de ninguna empresa del Excel.
+    assert resolver_ubicacion(mapa, AREA_COMO_FOLDER, "SINERGIS SA") is None
+
+
+def test_folders_conocidos_son_los_folders_que_el_excel_pide():
+    assert folders_conocidos(mapa_ubicaciones(EXCEL_MIXTO)) == {"NEOMARKET SA", AREA_COMO_FOLDER}
+
+
+def test_folder_y_list_name_for_leen_el_mapa():
+    mapa = mapa_ubicaciones(EXCEL_MIXTO)
+    assert folder_name_for(mapa, "BETANZOS SA") == AREA_COMO_FOLDER
+    assert list_name_for(mapa, "BETANZOS SA", "MATRIZ") == "BETANZOS SA"
+    assert folder_name_for(mapa, "NEOMARKET SA") == "NEOMARKET SA"
+    assert list_name_for(mapa, "NEOMARKET SA", "BOX LUQUE") == "BOX LUQUE"
+
+
+def test_empresa_fuera_del_mapa_cae_al_layout_clasico():
+    # Fallback deliberado: sin este, agregar el mapa rompería cualquier call site
+    # que reciba una empresa que el Excel no declara.
+    assert folder_name_for({}, "APOLO IMPORT SA") == "APOLO IMPORT SA"
+    assert list_name_for({}, "APOLO IMPORT SA", "CDE") == "CDE"
 
 
 def test_container_name_for_with_sector_is_sector_name():
