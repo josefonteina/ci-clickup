@@ -406,7 +406,7 @@ que actualizar los crons de `qstash_disparos.py`, el de `vigilante.yml` y `PARAG
 - Repo: `https://github.com/josefonteina/ci-clickup` (privado)
 - Trigger automático: QStash (`qstash_disparos.py`), más `vigilante.yml` como red de seguridad
 - Trigger manual: Actions → "Renovar tareas CI ClickUp" → Run workflow
-- Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA, SINERGIS SA y GREENPOINT SA (las 13 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — detalle en `docs/historial-incidentes.md`)
+- Empresas cubiertas: APOLO IMPORT SA, NEOMARKET SA, DUCHEFF SA, TRENTINO SA, LOGIPAR SA, DON JOSE AGROGANADERA SA, CASAGRANDE SA, BETANZOS SA, SANTA MONICA SA, TIEAGRI SA, COTA SA, MONTA SA, EMPOWER SA y GREENPOINT SA (las 12 últimas agregadas 2026-07-31 para la carga inicial del 2026-08-01 — detalle en `docs/historial-incidentes.md`). SINERGIS SA se dio de baja el 2026-09-22: salió del Excel y se borró de ClickUp
 - Año y fecha son dinámicos y se calculan **en hora Paraguay, una sola vez por corrida** (step `Fecha de hoy en Paraguay (UTC-3)`, outputs `steps.hoy.outputs.anio`/`.fecha`) — no hardcodear en el workflow ni volver a `$(date +%Y-%m-%d)` inline (ver "Historia del disparo" y `docs/historial-incidentes.md`)
 
 ### Quirks del cron de GitHub Actions

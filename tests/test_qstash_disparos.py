@@ -205,3 +205,29 @@ def test_cantidad_de_disparos_por_workflow(workflow, esperados):
     # La cuota de Actions es de 2000 min/mes y renovar solo se lleva ~1050.
     # Agregar slots de snapshot sin querer es la forma mas facil de agotarla.
     assert len([d for d in DISPAROS if d.workflow == workflow]) == esperados
+
+
+def test_el_workflow_diario_no_corre_empresas_fuera_del_excel():
+    """Un step que corre una empresa que el Excel ya no tiene no crea nada, pero
+    gasta un job por dia y deja una referencia muerta que el proximo que lea el
+    workflow va a tener que ir a buscar."""
+    from excel_parser import parse_excel
+
+    excel = os.path.join(os.path.dirname(__file__), "..", "ci_clickup.xlsx")
+    empresas = {t["empresa"] for t in parse_excel(excel) if t.get("empresa")}
+    yml = _leer_workflow("renovar_diario.yml")
+
+    del_workflow = set(re.findall(r'--empresa "([^"]+)"', yml))
+    assert del_workflow <= empresas, (
+        f"El workflow corre empresas que no estan en ci_clickup.xlsx: "
+        f"{sorted(del_workflow - empresas)}"
+    )
+
+
+def test_el_workflow_diario_no_referencia_steps_inexistentes():
+    """Un id de step borrado evalua a vacio y la condicion sigue siendo YAML
+    valido: la referencia colgada no rompe nada visible."""
+    yml = _leer_workflow("renovar_diario.yml")
+    ids = set(re.findall(r"^\s+id:\s*(\S+)\s*$", yml, re.MULTILINE))
+    referenciados = set(re.findall(r"steps\.(\w+)\.outcome", yml))
+    assert referenciados <= ids, f"ids referenciados que no existen: {sorted(referenciados - ids)}"

@@ -65,7 +65,7 @@ def test_build_doc_content_maps_empresas_de_prueba_carga_a_grupo_apolo():
     empresas_prueba = [
         "DUCHEFF SA", "LOGIPAR SA", "DON JOSE AGROGANADERA SA", "TRENTINO SA",
         "CASAGRANDE SA", "BETANZOS SA", "SANTA MONICA SA", "TIEAGRI SA",
-        "COTA SA", "MONTA SA", "EMPOWER SA", "SINERGIS SA", "GREENPOINT SA",
+        "COTA SA", "MONTA SA", "EMPOWER SA", "GREENPOINT SA",
     ]
     for empresa in empresas_prueba:
         content = build_doc_content(task, empresa)
