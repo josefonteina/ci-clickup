@@ -27,7 +27,10 @@ from exportar_tareas import parse_task_name, resolve_excel_def, build_excel_look
 from generar_snapshot_panel import instance_to_dict, CACHE_SCHEMA, INSTANCIAS_ARCHIVADAS_KEY
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
-from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
+from renovar_tareas import (
+    CLICKUP_SPACE_NAME, container_names_for_list,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+)
 
 load_dotenv()
 
@@ -193,12 +196,16 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
 
     all_tasks = parse_excel(excel_path)
     excel_lookup = build_excel_lookup(all_tasks)
-    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
+    mapa = mapa_ubicaciones(all_tasks)
     if empresas_filtro:
+        empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
         desconocidas = set(empresas_filtro) - empresas
         if desconocidas:
             print(f"[WARN] Empresa(s) no encontrada(s) en el Excel: {', '.join(sorted(desconocidas))}")
-        empresas = empresas & set(empresas_filtro)
+        # Acotar el mapa a las empresas pedidas hace el filtro por si solo: bajo un
+        # folder agrupado, la lista de una empresa no pedida deja de resolver y se
+        # saltea, en vez de procesarse por estar en el mismo folder.
+        mapa = {k: v for k, v in mapa.items() if k[0] in empresas_filtro}
 
     cutoff = cutoff_actual()
     print(f"\nPurgando instancias antiguas (corte: {cutoff.date()})...")
@@ -211,17 +218,19 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
     total_purgadas = 0
     sucursales_fallidas = []
     for folder in client.get_folders(space_id):
-        if folder["name"] not in empresas:
+        if folder["name"] not in folders_conocidos(mapa):
             continue
-        empresa = folder["name"]
         try:
             lists = client.get_lists(folder["id"])
         except Exception as e:
-            print(f"  [ERROR] {empresa}: no se pudieron obtener las listas ({e}), se continúa con las demás empresas")
-            sucursales_fallidas.append(f"{empresa} (todas las sucursales)")
+            print(f"  [ERROR] {folder['name']}: no se pudieron obtener las listas ({e}), se continúa con las demás empresas")
+            sucursales_fallidas.append(f"{folder['name']} (todas las sucursales)")
             continue
         for lst in lists:
-            sucursal = lst["name"]
+            ubicacion = resolver_ubicacion(mapa, folder["name"], lst["name"])
+            if ubicacion is None:
+                continue
+            empresa, sucursal = ubicacion
             try:
                 candidatas = procesar_lista(client, lst["id"], empresa, sucursal, excel_lookup,
                                              cutoff, claves_archivadas, dry_run)

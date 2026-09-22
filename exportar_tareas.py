@@ -160,7 +160,10 @@ from dotenv import load_dotenv
 
 from clickup_api import ClickUpClient
 from excel_parser import parse_excel
-from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
+from renovar_tareas import (
+    CLICKUP_SPACE_NAME, container_names_for_list,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+)
 
 load_dotenv()
 
@@ -189,19 +192,23 @@ def export(excel_path: str, output_path: str = None) -> str:
 
     all_tasks = parse_excel(excel_path)
     excel_lookup = build_excel_lookup(all_tasks)
-    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
+    mapa = mapa_ubicaciones(all_tasks)
 
     print(f"\nExportando Space '{CLICKUP_SPACE_NAME}'...")
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     rows = []
     for folder in client.get_folders(space_id):
-        if folder["name"] not in empresas:
+        if folder["name"] not in folders_conocidos(mapa):
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite del export.")
             continue
-        empresa = folder["name"]
         for lst in client.get_lists(folder["id"]):
-            sucursal = lst["name"]
+            ubicacion = resolver_ubicacion(mapa, folder["name"], lst["name"])
+            if ubicacion is None:
+                print(f"  [WARN] Lista '{lst['name']}' del folder '{folder['name']}' no "
+                      f"corresponde a ninguna empresa del Excel — se omite del export.")
+                continue
+            empresa, sucursal = ubicacion
             all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
             containers = container_names_for_list(client, lst["id"], all_list_tasks)
             subtasks   = [t for t in all_list_tasks if t.get("parent") is not None]

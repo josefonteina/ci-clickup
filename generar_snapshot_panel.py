@@ -25,7 +25,10 @@ from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
     build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
-from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
+from renovar_tareas import (
+    CLICKUP_SPACE_NAME, container_names_for_list,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+)
 
 
 FAILURE_THRESHOLD = 0.5
@@ -261,7 +264,7 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
     }
 
 
-def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_id: str,
+def fetch_instances(client, excel_lookup: dict, año: int, mapa: dict, space_id: str,
                      max_workers: int = 8, cache: dict = None, forzar_ids: set = None) -> list:
     """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
     filtra por año, reintenta en caso de fallos transitorios, y retorna una
@@ -271,7 +274,9 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
         client: ClickUpClient con métodos get_folders, get_lists, get_all_tasks, get_task_detail
         excel_lookup: dict para resolver campos de tarea por (empresa, cod, sucursal, sector)
         año: año para filtrar subtareas (solo se incluyen las con start_date en ese año)
-        empresas: set de nombres de empresa a incluir (filtra carpetas)
+        mapa: {(empresa, sucursal): (folder, lista)} de renovar_tareas.mapa_ubicaciones,
+              usado para filtrar carpetas y para traducir (folder, lista) de ClickUp
+              de vuelta a la (empresa, sucursal) del Excel
         space_id: ID del Space de ClickUp
         max_workers: número de workers para ThreadPoolExecutor
         cache: dict opcional {task_id: {"date_updated": str, "instance": dict}}. Si se
@@ -304,12 +309,16 @@ def fetch_instances(client, excel_lookup: dict, año: int, empresas: set, space_
     seen_ids = set()
 
     for folder in client.get_folders(space_id):
-        if folder["name"] not in empresas:
+        if folder["name"] not in folders_conocidos(mapa):
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite.")
             continue
-        empresa = folder["name"]
         for lst in client.get_lists(folder["id"]):
-            sucursal = lst["name"]
+            ubicacion = resolver_ubicacion(mapa, folder["name"], lst["name"])
+            if ubicacion is None:
+                print(f"  [WARN] Lista '{lst['name']}' del folder '{folder['name']}' no "
+                      f"corresponde a ninguna empresa del Excel — se omite.")
+                continue
+            empresa, sucursal = ubicacion
             all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
             containers = container_names_for_list(client, lst["id"], all_list_tasks)
             subtasks = [
@@ -435,7 +444,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
 
     all_tasks = parse_excel(excel_path)
     excel_lookup = build_excel_lookup(all_tasks)
-    empresas = set(t["empresa"] for t in all_tasks if t.get("empresa"))
+    mapa = mapa_ubicaciones(all_tasks)
 
     print(f"\nGenerando snapshot del Panel de Control (año {año})...")
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
@@ -466,7 +475,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
         forzar_ids |= ids_calidad
         print(f"  Revision diaria de calidad: {len(ids_calidad)} instancia(s) a refetchear.")
 
-    instances_vivas = fetch_instances(client, excel_lookup, año, empresas, space_id, cache=cache, forzar_ids=forzar_ids)
+    instances_vivas = fetch_instances(client, excel_lookup, año, mapa, space_id, cache=cache, forzar_ids=forzar_ids)
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 

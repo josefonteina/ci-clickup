@@ -258,21 +258,21 @@ def test_fetch_instances_skips_folder_not_in_excel(capsys):
         {"id": "f1", "name": "APOLO IMPORT SA"},
         {"id": "f2", "name": "OTRA EMPRESA"},
     ]
-    fetch_instances(client, excel_lookup={}, año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    fetch_instances(client, excel_lookup={}, año=2026, mapa=_mapa_fixture(), space_id="s1")
     client.get_lists.assert_called_once_with("f1")
     assert "OTRA EMPRESA" in capsys.readouterr().out
 
 
 def test_fetch_instances_filters_by_year_before_fetching_detail():
     client = _mock_client_basico()
-    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     # sub_2025 esta fuera del año -> nunca se pide su detalle
     client.get_task_detail.assert_called_once_with("sub_2026")
 
 
 def test_fetch_instances_returns_instance_dicts():
     client = _mock_client_basico()
-    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     assert len(result) == 1
     assert result[0]["cod"] == 12
     assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
@@ -295,7 +295,7 @@ def test_fetch_instances_retries_transient_failure_then_succeeds(monkeypatch):
         }
 
     client.get_task_detail.side_effect = flaky_detail
-    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     assert len(result) == 1
     assert call_count["n"] == 2
 
@@ -305,7 +305,7 @@ def test_fetch_instances_skips_task_after_exhausting_retries(monkeypatch, capsys
     monkeypatch.setattr("generar_snapshot_panel.time.sleep", lambda s: None)
     client = _mock_client_basico()
     client.get_task_detail.side_effect = ConnectionError("timeout")
-    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     assert result == []
     assert client.get_task_detail.call_count == 3  # exactly 3 attempts for 1 task
     assert "[WARN]" in capsys.readouterr().out
@@ -324,7 +324,7 @@ def test_fetch_instances_raises_when_majority_of_tasks_fail(monkeypatch):
     ]
     client.get_task_detail.side_effect = ConnectionError("timeout")
     try:
-        fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+        fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
         assert False, "debía levantar RuntimeError"
     except RuntimeError as e:
         assert "2 de 2" in str(e)
@@ -344,7 +344,7 @@ def test_fetch_instances_excludes_task_with_unrecognized_cod(capsys):
         "date_closed": None, "custom_fields": [], "checklists": [],
     }
     # excel_lookup solo conoce el cod 12 (via _excel_lookup_fixture), no el 99
-    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     assert result == []
     output = capsys.readouterr().out
     assert "[WARN]" in output
@@ -364,7 +364,7 @@ def test_fetch_instances_skips_subtask_with_name_not_matching_period_format(caps
         {"id": "cont_1", "name": "Finanzas", "parent": None},
         {"id": "sub_manual", "name": "RR.HH.", "parent": "cont_1", "start_date": "1784084400000"},
     ]
-    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, empresas={"APOLO IMPORT SA"}, space_id="s1")
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026, mapa=_mapa_fixture(), space_id="s1")
     assert result == []
     output = capsys.readouterr().out
     assert "[WARN]" in output
@@ -381,7 +381,7 @@ def test_fetch_instances_reusa_instancia_cacheada_si_date_updated_no_cambio():
     ]
     cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+                              mapa=_mapa_fixture(), space_id="s1", cache=cache)
     client.get_task_detail.assert_not_called()
     assert result == [{"cod": 12, "marca": "desde_cache"}]
 
@@ -400,7 +400,7 @@ def test_fetch_instances_forzar_ids_ignora_cache_aunque_date_updated_coincida():
     ]
     cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache,
+                              mapa=_mapa_fixture(), space_id="s1", cache=cache,
                               forzar_ids={"sub_2026"})
     client.get_task_detail.assert_called_once_with("sub_2026")
     assert result[0]["cod"] == 12
@@ -418,7 +418,7 @@ def test_fetch_instances_forzar_ids_no_afecta_otras_tareas_del_mismo_run():
     ]
     cache = {"sub_2026": {"date_updated": "1784090000000", "instance": {"cod": 12, "marca": "desde_cache"}}}
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache,
+                              mapa=_mapa_fixture(), space_id="s1", cache=cache,
                               forzar_ids={"otra_tarea_no_relacionada"})
     client.get_task_detail.assert_not_called()
     assert result == [{"cod": 12, "marca": "desde_cache"}]
@@ -433,7 +433,7 @@ def test_fetch_instances_refetchea_si_date_updated_cambio():
     ]
     cache = {"sub_2026": {"date_updated": "OTRO_VALOR_VIEJO", "instance": {"cod": 12, "marca": "desde_cache"}}}
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+                              mapa=_mapa_fixture(), space_id="s1", cache=cache)
     client.get_task_detail.assert_called_once_with("sub_2026")
     assert result[0]["cod"] == 12
     assert "marca" not in result[0]
@@ -449,7 +449,7 @@ def test_fetch_instances_actualiza_cache_tras_fetch_exitoso():
     ]
     cache = {}
     fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                     empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+                     mapa=_mapa_fixture(), space_id="s1", cache=cache)
     assert "sub_2026" in cache
     assert cache["sub_2026"]["date_updated"] == "1784090000000"
     assert cache["sub_2026"]["instance"]["cod"] == 12
@@ -467,7 +467,7 @@ def test_fetch_instances_poda_entradas_de_tareas_que_ya_no_existen():
         "tarea_borrada": {"date_updated": "999", "instance": {"cod": 99}},
     }
     fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                     empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+                     mapa=_mapa_fixture(), space_id="s1", cache=cache)
     assert "tarea_borrada" not in cache
     assert "sub_2026" in cache
 
@@ -483,7 +483,7 @@ def test_fetch_instances_no_cachea_fetch_fallido(monkeypatch):
     client.get_task_detail.side_effect = ConnectionError("timeout")
     cache = {}
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                              empresas={"APOLO IMPORT SA"}, space_id="s1", cache=cache)
+                              mapa=_mapa_fixture(), space_id="s1", cache=cache)
     assert result == []
     assert "sub_2026" not in cache
 
@@ -1233,7 +1233,7 @@ def test_fetch_instances_resuelve_sector_de_contenedora_archivada():
     ]
 
     result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                             empresas={"APOLO IMPORT SA"}, space_id="s1")
+                             mapa=_mapa_fixture(), space_id="s1")
 
     assert len(result) == 1
     assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
@@ -1243,7 +1243,7 @@ def test_fetch_instances_no_pide_archivadas_sin_subtareas_huerfanas():
     """El request extra por lista solo se paga cuando hay un padre sin resolver."""
     client = _mock_client_basico()
     fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                    empresas={"APOLO IMPORT SA"}, space_id="s1")
+                    mapa=_mapa_fixture(), space_id="s1")
     client.get_archived_tasks.assert_not_called()
 
 
@@ -1275,3 +1275,57 @@ def test_checklist_criterios_no_descarta_la_instancia_por_evidencia_ilegible():
     result = checklist_criterios(task)
     assert result[0] == {"criterio": "Faltante", "resuelto": True, "evidencia": None}
     assert result[1]["evidencia"] == 3
+
+
+def _mapa_fixture():
+    """Mapa de ubicaciones equivalente al viejo set {"APOLO IMPORT SA"}: layout
+    clásico, Folder = empresa y List = sucursal."""
+    return {("APOLO IMPORT SA", "CDE"): ("APOLO IMPORT SA", "CDE")}
+
+
+def test_fetch_instances_traduce_el_folder_agrupado_a_empresa_y_sucursal():
+    """Una instancia que vive en PATRIMONIALES/BETANZOS SA tiene que salir del
+    snapshot como empresa=BETANZOS SA, sucursal=MATRIZ: el panel, el histórico y
+    las claves naturales no se enteran de que ClickUp la archiva agrupada."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "fp", "name": "PATRIMONIALES"}]
+    client.get_lists.return_value = [{"id": "lb", "name": "BETANZOS SA"}]
+    client.get_all_tasks.return_value = [
+        {"id": "cont_1", "name": "Finanzas", "parent": None},
+        {"id": "sub_1", "name": "Tarea 2: Conciliación - Agosto 2026",
+         "parent": "cont_1", "start_date": "1784084400000"},
+    ]
+    client.get_task_detail.return_value = {
+        "id": "sub_1", "name": "Tarea 2: Conciliación - Agosto 2026",
+        "status": {"type": "open"}, "start_date": "1784084400000", "due_date": None,
+        "date_closed": None, "custom_fields": [], "checklists": [],
+    }
+    mapa = {("BETANZOS SA", "MATRIZ"): ("PATRIMONIALES", "BETANZOS SA")}
+    excel_lookup = {("BETANZOS SA", 2, "MATRIZ", "Finanzas"):
+                    {"tipo": "Preventivo", "area": "PATRIMONIALES", "frecuencia": "Mensual"}}
+
+    result = fetch_instances(client, excel_lookup=excel_lookup, año=2026,
+                             mapa=mapa, space_id="s1")
+
+    assert len(result) == 1
+    assert result[0]["empresa"] == "BETANZOS SA"
+    assert result[0]["sucursal"] == "MATRIZ"
+    assert result[0]["sector_lista"] == "Finanzas"
+
+
+def test_fetch_instances_saltea_la_lista_hermana_que_no_esta_en_el_mapa(capsys):
+    """Bajo un folder agrupado conviven listas de varias empresas. Una lista que
+    el mapa no reconoce se saltea sola, sin contaminar a las demas del folder."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "fp", "name": "PATRIMONIALES"}]
+    client.get_lists.return_value = [
+        {"id": "lb", "name": "BETANZOS SA"},
+        {"id": "lx", "name": "SINERGIS SA"},
+    ]
+    client.get_all_tasks.return_value = []
+    mapa = {("BETANZOS SA", "MATRIZ"): ("PATRIMONIALES", "BETANZOS SA")}
+
+    fetch_instances(client, excel_lookup={}, año=2026, mapa=mapa, space_id="s1")
+
+    client.get_all_tasks.assert_called_once_with("lb", include_subtasks=True)
+    assert "SINERGIS SA" in capsys.readouterr().out
