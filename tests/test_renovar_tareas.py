@@ -811,3 +811,40 @@ def test_get_or_create_container_sigue_si_falla_la_correccion_de_status():
     client.update_task_status.side_effect = RuntimeError("400 Bad Request")
 
     assert get_or_create_container(client, "list_xyz", "TESORERIA") == "cont"
+
+
+def test_main_crea_la_lista_de_una_empresa_patrimonial_bajo_el_folder_agrupado(monkeypatch):
+    """El cron diario tiene que escribir en PATRIMONIALES/BETANZOS SA, no en
+    BETANZOS SA/MATRIZ: si escribe en el lugar viejo, crea una List paralela
+    vacia al lado de la que tiene todo el historial."""
+    import sys
+    from unittest.mock import patch
+
+    tareas = [
+        {"cod": 2, "nombre": "Conciliación", "empresa": "BETANZOS SA", "sucursal": "MATRIZ",
+         "sector": "Finanzas", "tipo": "", "area": "PATRIMONIALES", "frecuencia": "Mensual",
+         "correos": [], "criterios": [], "metodologia": "", "premisas": "", "evidencia_instruc": ""},
+    ]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setenv("CLICKUP_ADMIN_EMAIL", "admin@apolo.com.py")
+    monkeypatch.setattr(sys, "argv", [
+        "renovar_tareas.py", "--empresa", "BETANZOS SA",
+        "--anio", "2026", "--excel", "dummy.xlsx",
+    ])
+
+    mock_client = MagicMock()
+    mock_client.get_members.return_value = {"admin@apolo.com.py": 1}
+    mock_client.get_or_create_folder.return_value = "folder_pat"
+    mock_client.create_list.return_value = "list_bet"
+    mock_client.get_all_tasks.return_value = [{"id": "c1", "name": "Finanzas"}]
+
+    with patch("renovar_tareas.parse_excel", return_value=tareas), \
+         patch("renovar_tareas.ClickUpClient", return_value=mock_client), \
+         patch("renovar_tareas.run"):
+        import renovar_tareas
+        renovar_tareas.main()
+
+    mock_client.get_or_create_folder.assert_called_once_with(
+        mock_client.get_space_by_name.return_value, "PATRIMONIALES")
+    mock_client.create_list.assert_called_once_with("folder_pat", "BETANZOS SA")

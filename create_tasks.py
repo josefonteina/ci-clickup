@@ -36,7 +36,9 @@ from renovar_tareas import (
     CLICKUP_SPACE_NAME,
     CUSTOM_FIELDS_DEF,
     _group_by_list,
+    mapa_ubicaciones,
     folder_name_for,
+    list_name_for,
     container_name_for,
     get_or_create_container,
     RESULTADO_FIELD_NAME,
@@ -80,6 +82,7 @@ def _share_list_with_responsables(client, list_id: str, sucursal: str,
 def dry_run(empresa: str, año: int, excel_path: str,
             sucursal: str = None, desde: datetime = None):
     tasks = parse_excel(excel_path)
+    mapa = mapa_ubicaciones(tasks)
     empresa_tasks = [t for t in tasks if t["empresa"] == empresa]
     if not empresa_tasks:
         print(f"No hay tareas para '{empresa}' en el Excel.")
@@ -91,13 +94,13 @@ def dry_run(empresa: str, año: int, excel_path: str,
     now = datetime.now(timezone.utc)
     total_periodos = 0
 
-    folder_name = folder_name_for(empresa)
+    folder_name = folder_name_for(mapa, empresa)
     print(f"\n[DRY RUN] Folder: {folder_name}\n")
 
     for s in target:
         s_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
         groups  = _group_by_list(s_tasks)
-        print(f"  Lista: {s} | {len(groups)} tareas contenedoras a crear\n")
+        print(f"  Lista: {list_name_for(mapa, empresa, s)} | {len(groups)} tareas contenedoras a crear\n")
 
         for group in groups:
             container_label = container_name_for(group)
@@ -155,21 +158,24 @@ def run(empresa: str, año: int, excel_path: str,
         watcher_ids = [admin_id]
 
     all_tasks     = parse_excel(excel_path)
+    mapa          = mapa_ubicaciones(all_tasks)
     empresa_tasks = [t for t in all_tasks if t["empresa"] == empresa]
 
     sucursales = _get_sucursales(empresa, excel_path)
     target     = [s for s in sucursales if s == sucursal] if sucursal else sucursales
 
     space_id    = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
-    folder_name = folder_name_for(empresa)
+    folder_name = folder_name_for(mapa, empresa)
     print(f"\nObteniendo/creando folder '{folder_name}'...")
     folder_id = client.get_or_create_folder(space_id, folder_name)
 
     for s in target:
         suc_tasks = [t for t in empresa_tasks if t["sucursal"] == s]
-        print(f"\n  Obteniendo/creando lista '{s}'...")
-        list_id = client.create_list(folder_id, s)
-        _share_list_with_responsables(client, list_id, s, _responsables_for_sucursal(suc_tasks), members)
+        nombre_lista = list_name_for(mapa, empresa, s)
+        print(f"\n  Obteniendo/creando lista '{nombre_lista}'...")
+        list_id = client.create_list(folder_id, nombre_lista)
+        _share_list_with_responsables(client, list_id, nombre_lista,
+                                       _responsables_for_sucursal(suc_tasks), members)
 
         print("  Creando campos personalizados...")
         field_ids = {}
