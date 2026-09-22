@@ -264,6 +264,12 @@ class ClickUpClient:
     def delete_list(self, list_id: str) -> None:
         self._delete(f"/list/{list_id}")
 
+    def delete_folder(self, folder_id: str) -> None:
+        """Elimina un Folder. Solo se usa sobre folders ya vacíos: el borrado en
+        cascada de listas y tareas se hace explícito con delete_list, para que
+        nada se borre sin haber pasado antes por el filtro de empresa/sucursal."""
+        self._delete(f"/folder/{folder_id}")
+
     def delete_task(self, task_id: str) -> None:
         self._delete(f"/task/{task_id}")
 

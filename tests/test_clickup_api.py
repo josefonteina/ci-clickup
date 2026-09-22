@@ -598,3 +598,14 @@ def test_unarchive_task_manda_archived_false(client):
     with patch('requests.Session.request', return_value=mock_response({})) as req:
         client.unarchive_task("task_123")
     assert req.call_args.kwargs["json"] == {"archived": False}
+
+
+def test_delete_folder_usa_el_endpoint_de_folder(client):
+    """Borra el Folder, nunca sus listas: el borrado en cascada se hace explicito
+    con delete_list, despues de filtrar que lista es de que empresa."""
+    success = mock_response({})
+    with patch('requests.Session.request', return_value=success) as mock_req:
+        client.delete_folder("f_123")
+    metodo, url = mock_req.call_args[0][0], mock_req.call_args[0][1]
+    assert metodo == "DELETE"
+    assert url.endswith("/folder/f_123")

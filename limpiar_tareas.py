@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 """
-Elimina todas las listas (y sus tareas/subtareas en cascada) del folder de
-una o mas empresas, dentro del Space compartido `Control Interno`. El Folder
-es literalmente el nombre de la empresa, así que no hace falta leer el Excel
-para saber qué folder le pertenece — es una comparación directa de nombre.
+Elimina las listas (y sus tareas/subtareas en cascada) que el Excel le atribuye
+a una o mas empresas, dentro del Space compartido `Control Interno`.
+
+Borra SOLO las listas de la empresa pedida, nunca todo lo que cuelga del Folder:
+bajo un Folder agrupado (PATRIMONIALES) conviven las listas de varias empresas, y
+borrar el folder entero se llevaria puestas a las hermanas en cascada, sin vuelta
+atras. Por eso hace falta leer el Excel: es lo unico que dice que lista es de quien.
+Tampoco borra Folders — un folder vacio se borra a mano con delete_folder.
 
 Uso:
   python limpiar_tareas.py --empresa "APOLO IMPORT SA"
@@ -16,7 +20,10 @@ import os
 import sys
 from dotenv import load_dotenv
 from clickup_api import ClickUpClient
-from renovar_tareas import CLICKUP_SPACE_NAME
+from excel_parser import parse_excel
+from renovar_tareas import (
+    CLICKUP_SPACE_NAME, mapa_ubicaciones, folder_name_for, list_name_for,
+)
 
 load_dotenv()
 
@@ -25,7 +32,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--empresa",  nargs="+", required=True)
     parser.add_argument("--sucursal", default=None)
+    parser.add_argument("--excel",    default="ci_clickup.xlsx")
     args = parser.parse_args()
+
+    all_tasks = parse_excel(args.excel)
+    mapa      = mapa_ubicaciones(all_tasks)
 
     api_key  = os.environ["CLICKUP_API_KEY"]
     team_id  = os.environ["CLICKUP_TEAM_ID"]
@@ -39,18 +50,28 @@ def main():
 
     for empresa in args.empresa:
         try:
-            target_folders = [f for f in folders if f["name"] == empresa]
+            folder_name    = folder_name_for(mapa, empresa)
+            target_folders = [f for f in folders if f["name"] == folder_name]
 
             if not target_folders:
-                print(f"No se encontraron folders con ese criterio ({empresa}).")
+                print(f"No se encontraron folders con ese criterio ({empresa} -> {folder_name}).")
                 empresas_ok.append(empresa)
                 continue
+
+            # Las listas que el Excel le atribuye a ESTA empresa. Bajo un folder
+            # agrupado el folder tiene listas de otras empresas: sin este filtro
+            # se borrarian tambien, en cascada y sin vuelta atras.
+            sucursales = sorted({t["sucursal"] for t in all_tasks
+                                 if t["empresa"] == empresa and t.get("sucursal")})
+            listas_propias = {list_name_for(mapa, empresa, s) for s in sucursales}
+            if args.sucursal is not None:
+                listas_propias &= {list_name_for(mapa, empresa, args.sucursal)}
 
             for folder in target_folders:
                 print(f"\nFolder: {folder['name']}")
                 lists = client._get(f"/folder/{folder['id']}/list").get("lists", [])
                 for lst in lists:
-                    if args.sucursal is not None and lst["name"] != args.sucursal:
+                    if lst["name"] not in listas_propias:
                         continue
                     print(f"  Eliminando lista '{lst['name']}' ({lst['id']}) ...", end=" ")
                     client.delete_list(lst["id"])
