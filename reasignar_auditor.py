@@ -33,7 +33,10 @@ from dotenv import load_dotenv
 
 from excel_parser import parse_excel
 from clickup_api import ClickUpClient
-from renovar_tareas import CLICKUP_SPACE_NAME, container_names_for_list
+from renovar_tareas import (
+    CLICKUP_SPACE_NAME, container_names_for_list,
+    mapa_ubicaciones, folder_name_for, list_name_for,
+)
 
 load_dotenv()
 
@@ -68,16 +71,16 @@ def expected_correos_by_sucursal(tasks: list, empresa: str = None, sucursal: str
     }
 
 
-def find_folder_id(client, space_id: str, empresa: str) -> str:
+def find_folder_id(client, space_id: str, folder_name: str) -> str:
     for folder in client.get_folders(space_id):
-        if folder["name"] == empresa:
+        if folder["name"] == folder_name:
             return folder["id"]
     return None
 
 
-def find_list_id(client, folder_id: str, sucursal: str) -> str:
+def find_list_id(client, folder_id: str, list_name: str) -> str:
     for lst in client.get_lists(folder_id):
-        if lst["name"] == sucursal:
+        if lst["name"] == list_name:
             return lst["id"]
     return None
 
@@ -107,7 +110,7 @@ def _sector_de_contenedora(container_name: str) -> str:
 
 def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
                    members: dict, space_id: str, dry_run: bool = False,
-                   cods: set = None) -> dict:
+                   cods: set = None, mapa: dict = None) -> dict:
     """Reconcilia una sucursal: reasigna cada subtarea abierta al correo
     esperado de SU (código de tarea, sector) (correos_por_tarea, extraído de
     ci_clickup.xlsx) cuando difiere de lo asignado hoy en ClickUp, y
@@ -133,14 +136,21 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
         print(f"  [ERROR] Correos no encontrados en el workspace: {missing}")
         return {"reasignadas": 0, "errores": 1}
 
-    folder_id = find_folder_id(client, space_id, empresa)
+    # mapa vacío = layout clásico (folder = empresa, lista = sucursal), que es
+    # exactamente lo que devuelven folder_name_for/list_name_for ante un par que
+    # no conocen.
+    mapa = mapa or {}
+    folder_name = folder_name_for(mapa, empresa)
+    lista_name  = list_name_for(mapa, empresa, sucursal)
+
+    folder_id = find_folder_id(client, space_id, folder_name)
     if folder_id is None:
-        print(f"  [ERROR] No existe el folder '{empresa}'")
+        print(f"  [ERROR] No existe el folder '{folder_name}'")
         return {"reasignadas": 0, "errores": 1}
 
-    list_id = find_list_id(client, folder_id, sucursal)
+    list_id = find_list_id(client, folder_id, lista_name)
     if list_id is None:
-        print(f"  [ERROR] No existe la lista '{sucursal}' en el folder '{empresa}'")
+        print(f"  [ERROR] No existe la lista '{lista_name}' en el folder '{folder_name}'")
         return {"reasignadas": 0, "errores": 1}
 
     all_tasks = client.get_all_tasks(list_id, include_subtasks=True)
@@ -246,12 +256,14 @@ def main():
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     tasks   = parse_excel(args.excel)
+    mapa    = mapa_ubicaciones(tasks)
     grouped = expected_correos_by_sucursal(tasks, empresa=args.empresa, sucursal=args.sucursal)
 
     total_reasignadas = total_errores = 0
     for (empresa, sucursal), correos_por_tarea in grouped.items():
         result = sync_sucursal(client, empresa, sucursal, correos_por_tarea, members, space_id,
-                               dry_run=args.dry_run, cods=set(args.cod) if args.cod else None)
+                               dry_run=args.dry_run, cods=set(args.cod) if args.cod else None,
+                               mapa=mapa)
         total_reasignadas += result["reasignadas"]
         total_errores += result["errores"]
 

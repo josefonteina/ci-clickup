@@ -666,3 +666,64 @@ def test_main_pasa_cod_a_sync_sucursal(monkeypatch):
         reasignar_auditor.main()
 
     assert mock_sync.call_args.kwargs["cods"] == {97}
+
+
+def test_sync_sucursal_busca_la_lista_en_el_folder_agrupado():
+    """BETANZOS SA ya no tiene folder propio: su lista vive dentro de
+    PATRIMONIALES y se llama como la empresa, no como la sucursal."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "fp", "name": "PATRIMONIALES"}]
+    client.get_lists.return_value = [{"id": "lb", "name": "BETANZOS SA"}]
+    client.get_all_tasks.return_value = []
+    members = {"campo8@apolo.com.py": 8}
+    mapa = {("BETANZOS SA", "MATRIZ"): ("PATRIMONIALES", "BETANZOS SA")}
+
+    result = sync_sucursal(client, "BETANZOS SA", "MATRIZ",
+                           {(2, "Finanzas"): ["campo8@apolo.com.py"]},
+                           members, "space_1", mapa=mapa)
+
+    assert result["errores"] == 0
+    client.get_folders.assert_called_once_with("space_1")
+    client.get_lists.assert_called_once_with("fp")
+
+
+def test_sync_sucursal_sin_mapa_mantiene_el_layout_clasico():
+    """El default mapa=None es el layout de siempre: folder = empresa,
+    lista = sucursal."""
+    client = MagicMock()
+    client.get_folders.return_value = [{"id": "f1", "name": "NEOMARKET SA"}]
+    client.get_lists.return_value = [{"id": "l1", "name": "BOX ABASTO"}]
+    client.get_all_tasks.return_value = []
+
+    result = sync_sucursal(client, "NEOMARKET SA", "BOX ABASTO",
+                           {(1, ""): ["a@apolo.com.py"]},
+                           {"a@apolo.com.py": 1}, "space_1")
+
+    assert result["errores"] == 0
+    client.get_lists.assert_called_once_with("f1")
+
+
+def test_main_le_pasa_el_mapa_a_sync_sucursal(monkeypatch):
+    """Olvidarse del mapa no rompe nada visible (el default cae al layout
+    clasico), asi que la unica forma de que no se pierda es fijarlo con un test."""
+    import sys
+
+    tareas = [_tarea("NEOMARKET SA", "BOX ABASTO", ["222@apolo.com.py"], cod=1)]
+    monkeypatch.setenv("CLICKUP_API_KEY", "key")
+    monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
+    monkeypatch.setattr(sys, "argv", ["reasignar_auditor.py", "--excel", "dummy.xlsx"])
+
+    llamadas = []
+
+    def _fake_sync(*args, **kwargs):
+        llamadas.append(kwargs)
+        return {"reasignadas": 0, "errores": 0}
+
+    with patch("reasignar_auditor.parse_excel", return_value=tareas), \
+         patch("reasignar_auditor.ClickUpClient", return_value=MagicMock()), \
+         patch("reasignar_auditor.sync_sucursal", side_effect=_fake_sync):
+        reasignar_auditor.main()
+
+    assert llamadas, "sync_sucursal no fue invocada"
+    for kwargs in llamadas:
+        assert kwargs.get("mapa") == {("NEOMARKET SA", "BOX ABASTO"): ("NEOMARKET SA", "BOX ABASTO")}
