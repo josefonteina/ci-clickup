@@ -191,6 +191,14 @@ Vercel (proyecto con Root Directory = panel/)
       tarjeta en `padding-box`, cuyo ángulo de arranque (`--chat-giro`) se anima. Ese ángulo
       **tiene que estar registrado con `@property`**: sin eso no se interpola y salta en vez de
       girar. Con movimiento reducido queda quieto, con el arco fijo.
+    - **Vive en el encabezado, no flotando.** Estuvo fijo en la esquina inferior derecha y tapaba
+      la información que pasaba por debajo (captura del usuario, 2026-09-23). El encabezado es
+      sticky, así que sigue siempre a la vista, y el panel del chat se abre colgado de él
+      (`top: calc(var(--header-height) + 8px)`). Es hijo directo de `.header-fila-titulo` y
+      **no** de `.header-acciones`: en celular pasa con `order` al lado del título, donde entra
+      con el texto completo. Adentro de las acciones no entraba a 390 px y se partía en una
+      línea propia, que en un encabezado sticky le quita alto útil a todo el panel. Declara su
+      propio `color`, porque adentro de `#app-header` heredaría `--color-acento-texto`.
     - **Es el único acceso al chat:** no se oculta en celular (hay un test que lo exige).
     - **Historia:** entre el 2026-09-04 y el 2026-09-23 el botón fue un globo de plasma en SVG
       animado (se rehízo tres veces: átomo → sol → globo). El mismo 23 se le agregó al costado,
@@ -204,7 +212,9 @@ Vercel (proyecto con Root Directory = panel/)
       Trampas del método:** el `data-theme` va en `<html>` y sus valores son `claro`/`oscuro`, no
       `light`/`dark` (con otro valor se termina mirando el tema del sistema dos veces, creyendo
       que son dos temas distintos); headless no achica la ventana por debajo de ~500 px, así que
-      una captura "de celular" a 380 px sale recortada sin que el botón tenga ningún problema; y
+      una captura "de celular" a 380 px sale recortada sin que el botón tenga ningún problema (para
+      anchos de teléfono, cargar el panel en un `<iframe>` del mismo origen con ese ancho, servido
+      por `npm run dev`, que además permite completar el login desde el padre); y
       no diagnosticar sobre celdas chicas reescaladas: el downsampling de la captura esconde
       trazos finos.
   - **Bug corregido (2026-09-04): la tabla "Problemas recurrentes" nació sin ningún encabezado ordenable.** Como el modo `agrupadas` es el default de la pestaña, el efecto para el usuario fue que Anomalías **dejó de poder ordenarse** (reportado por la columna de evidencia, pero aplicaba a las 11 columnas) — el modo `detalle` conservaba sus `encabezadoOrdenable` intactos, así que el orden seguía existiendo pero escondido detrás del toggle. Fix: 9 de las 11 columnas de la tabla agrupada usan ahora `encabezadoOrdenable` (quedan fuera "Últimas ejecuciones", que es un SVG, y "Comentario", igual que en `detalle`), y `renderAnomalias` ordena `issues` con el mismo helper que las demás tablas. El wiring de `app.js` no necesitó nada: el handler de `[data-orden]` ya mapeaba cualquier click dentro de `#tab-anomalias` a `state.anomaliasOrden`.

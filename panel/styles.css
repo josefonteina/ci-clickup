@@ -533,7 +533,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 
 /* El boton del chat es una pildora con texto, no un icono: con el globo solo nadie que no conociera
-   el panel sabia que era un chat. El globo de plasma se quito el 2026-09-23 a pedido.
+   el panel sabia que era un chat. El globo de plasma se quito el 2026-09-23 a pedido. Vive en
+   .header-acciones y no flotando: fijo en la esquina tapaba la informacion que pasaba por debajo.
+   Declara su propio color: dentro de #app-header heredaria --color-acento-texto.
    La luz que gira es el borde: un conic-gradient en border-box, tapado por el fondo de la tarjeta
    en padding-box, y lo que rota es el angulo de arranque. Ese angulo tiene que estar registrado
    con @property: sin eso no se interpola y salta de golpe en vez de girar. */
@@ -543,11 +545,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   initial-value: 0deg;
 }
 .chat-burbuja {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  height: 44px;
-  padding: 0 18px;
+  height: var(--alto-control);
+  padding: 0 14px;
   border-radius: 999px;
   border: 2px solid transparent;
   background:
@@ -572,6 +571,13 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 /* El destello de cuatro puntas es la convencion para "esto es IA"; toma el azul de la luz. */
 .chat-burbuja-icono { fill: var(--chat-plasma); flex-shrink: 0; }
+/* En celular sube al lado del titulo y .header-acciones baja a la linea de abajo: dentro de
+   .header-acciones no entraba en la fila y se partia en una linea propia, que en un encabezado
+   sticky le come alto util a todo el panel. En escritorio queda a la derecha de las acciones. */
+@media (max-width: 640px) {
+  .header-fila-titulo .chat-burbuja { order: 1; margin-left: auto; }
+  .header-fila-titulo .header-acciones { order: 2; }
+}
 .chat-burbuja:hover { box-shadow: 0 0 18px var(--chat-glow), var(--sombra-flotante); }
 .chat-burbuja:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 3px; }
 @keyframes chat-giro { to { --chat-giro: 360deg; } }
@@ -586,10 +592,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 
 .chat-panel {
   position: fixed;
-  right: 24px;
-  bottom: 92px;
+  /* Cuelga del encabezado, alineado a la derecha como el boton que lo abre. */
+  right: 16px;
+  top: calc(var(--header-height, 57px) + 8px);
   width: min(360px, calc(100vw - 48px));
-  height: min(480px, calc(100vh - 140px));
+  height: min(480px, calc(100vh - var(--header-height, 57px) - 24px));
   background: var(--color-bg-card);
   border: 1px solid var(--color-borde);
   border-radius: 12px;
@@ -598,7 +605,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   flex-direction: column;
   z-index: 40;
   opacity: 0;
-  transform: translateY(8px) scale(0.98);
+  transform: translateY(-8px) scale(0.98);
   transition: opacity 180ms ease, transform 180ms ease;
   pointer-events: none;
 }
@@ -667,6 +674,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .chat-form input {
   flex: 1;
+  /* Sin esto el input no baja de su ancho natural y en un celular empuja Enviar fuera del panel. */
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--color-borde);
   border-radius: 8px;
