@@ -553,7 +553,6 @@ export const PREGUNTAS_EJEMPLO = [
 
 function widgetEls() {
   return {
-    etiqueta: document.getElementById("chat-etiqueta"),
     burbuja: document.getElementById("chat-burbuja"),
     panel: document.getElementById("chat-panel"),
     cerrar: document.getElementById("chat-cerrar"),
@@ -679,13 +678,11 @@ export function initChat(obtenerInstances, obtenerHistorico = () => [], obtenerV
   getInstances = obtenerInstances;
   getHistorico = obtenerHistorico;
   getVista = obtenerVista;
-  const { etiqueta, burbuja, panel, cerrar, form, input } = widgetEls();
-  const alternar = () => {
+  const { burbuja, panel, cerrar, form, input } = widgetEls();
+  burbuja.addEventListener("click", () => {
     if (panel.hidden) abrirPanel(panel, burbuja, input);
     else cerrarPanel(panel, burbuja);
-  };
-  burbuja.addEventListener("click", alternar);
-  etiqueta.addEventListener("click", alternar);
+  });
   renderBienvenida();
   cerrar.addEventListener("click", () => cerrarPanel(panel, burbuja));
   form.addEventListener("submit", (e) => {

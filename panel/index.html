@@ -166,67 +166,7 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <!-- Etiqueta visible del globo: sin ella nadie que no conozca el panel sabe que es un chat.
-         Va fuera de #chat-burbuja porque el boton es una caja fija de 56x56. aria-hidden y fuera
-         del tab: para el lector de pantalla el control es uno solo, el globo con su aria-label. -->
-    <button id="chat-etiqueta" class="chat-etiqueta" type="button" tabindex="-1" aria-hidden="true">Asistente IA</button>
-    <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" title="Asistente IA: preguntale sobre los datos del panel" aria-expanded="false">
-      <svg class="chat-nucleo" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
-        <defs>
-          <!-- r="50%" y no mas: en objectBoundingBox el radio es una fraccion de la caja (12
-               unidades), asi que 50% son exactamente los 6 del circulo. Con r="76%" (como estuvo
-               un rato) el stop del offset="1" cae en r=9,12 y NUNCA se alcanza: el borde de la
-               bola se queda a dos tercios del degradado y el disco sale pastel, sin masa oscura.
-               El cuerpo termina oscuro a proposito -- el borde luminoso lo dibuja .chat-nucleo-
-               cascara encima, que es lo que hace leer vidrio. Los stop-color son solo el
-               fallback: los pisa la paleta por tema de styles.css (.chat-nucleo-stop-*). -->
-          <radialGradient id="chat-nucleo-degradado" cx="50%" cy="50%" r="50%">
-            <stop class="chat-nucleo-stop-brillo" offset="0" stop-color="#f2f8ff" />
-            <stop class="chat-nucleo-stop-brillo" offset=".06" stop-color="#f2f8ff" />
-            <stop class="chat-nucleo-stop-1" offset=".24" stop-color="#4f9de8" />
-            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#1e3a5f" />
-          </radialGradient>
-          <radialGradient id="chat-nucleo-aura">
-            <stop class="chat-nucleo-stop-1" offset=".4" stop-color="#4f9de8" stop-opacity=".42" />
-            <stop class="chat-nucleo-stop-2" offset="1" stop-color="#1e3a5f" stop-opacity="0" />
-          </radialGradient>
-          <!-- Los filamentos se recortan contra la esfera: cruzan r=6 a proposito y el clip los
-               corta ahi, asi mueren exactamente en la cascara como en un globo de plasma real.
-               Sin el clip se escapan de la bola y el icono deja de ser un globo. -->
-          <clipPath id="chat-nucleo-recorte"><circle cx="12" cy="12" r="6" /></clipPath>
-        </defs>
-        <circle class="chat-nucleo-aura" cx="12" cy="12" r="8.2" fill="url(#chat-nucleo-aura)" />
-        <!-- AFUERA de la esfera: tres ondas que salen del borde con duraciones DISTINTAS, para
-             que nunca se sincronicen entre si -- una fluctuacion, no un latido de reloj. -->
-        <circle class="chat-nucleo-onda" cx="12" cy="12" r="6.3" />
-        <circle class="chat-nucleo-onda chat-nucleo-onda--2" cx="12" cy="12" r="6.3" />
-        <circle class="chat-nucleo-onda chat-nucleo-onda--3" cx="12" cy="12" r="6.3" />
-        <circle class="chat-nucleo-bola" cx="12" cy="12" r="6" fill="url(#chat-nucleo-degradado)" />
-        <!-- ADENTRO: los filamentos. Su angulo esta horneado en el path (no hay transform propio),
-             asi que la unica transform en juego es el giro del set y no se pisan entre si. Los 8
-             tienen la ramificacion generada con semilla fija, ver el script del scratchpad. -->
-        <g clip-path="url(#chat-nucleo-recorte)">
-          <g class="chat-nucleo-set chat-nucleo-set--1">
-            <path class="chat-nucleo-filamento" d="M11.85 11.27L11.88 10.04L11.59 8.24L11.43 6.87L10.62 5.39M11.59 8.24L13.39 6.91L13.45 5.45" />
-            <path class="chat-nucleo-filamento" d="M12.52 12.48L13.84 13.26L14.71 14.38L15.57 15.79L16.56 16.64" />
-            <path class="chat-nucleo-filamento" d="M12.45 11.93L13.99 11.53L15.50 11.14L17.04 10.49L18.35 9.95M15.50 11.14L15.29 7.92L15.98 6.86" />
-          </g>
-          <g class="chat-nucleo-set chat-nucleo-set--2">
-            <path class="chat-nucleo-filamento" d="M11.91 12.60L11.42 14.06L10.94 15.30L11.02 16.88L9.74 18.19" />
-            <path class="chat-nucleo-filamento" d="M11.40 12.06L9.95 11.93L8.30 11.59L7.06 11.72L5.50 10.63" />
-            <path class="chat-nucleo-filamento" d="M11.64 12.44L10.60 13.65L9.36 14.30L8.09 15.28L6.31 15.59" />
-          </g>
-          <g class="chat-nucleo-set chat-nucleo-set--3">
-            <path class="chat-nucleo-filamento" d="M12.49 11.62L13.48 10.69L14.50 9.60L15.68 8.73L16.85 7.68M14.50 9.60L13.52 7.37L13.71 5.63" />
-            <path class="chat-nucleo-filamento" d="M11.51 11.52L10.47 10.61L9.49 9.47L8.37 8.61L6.47 8.19" />
-          </g>
-        </g>
-        <!-- La cascara: el borde luminoso que cierra la bola y la hace leer como vidrio. -->
-        <circle class="chat-nucleo-cascara" cx="12" cy="12" r="6" fill="none" />
-        <!-- El corazon sobreexpuesto: de aca nacen todos los filamentos. -->
-        <circle class="chat-nucleo-centro" cx="12" cy="12" r="2.4" />
-      </svg>
-    </button>
+    <button id="chat-burbuja" class="chat-burbuja" type="button" aria-expanded="false" aria-controls="chat-panel"><svg class="chat-burbuja-icono" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg>Asistente IA</button>
     <div id="chat-panel" class="chat-panel" hidden>
       <div class="chat-panel-header">
         <span>Asistente IA del panel</span>
