@@ -62,11 +62,6 @@
             </button>
             <button type="button" id="btn-ayuda" class="btn-icono" aria-label="Ver atajos de teclado" title="Atajos de teclado (?)">?</button>
           </div>
-          <!-- En el encabezado y no flotante: flotando en la esquina tapaba la informacion de
-               abajo, y el encabezado es sticky, asi que sigue a la vista siempre. Hijo directo de
-               la fila y no de .header-acciones: en celular sube al lado del titulo (ver
-               .chat-burbuja en styles.css), donde entra con el texto completo. -->
-          <button id="chat-burbuja" class="chat-burbuja" type="button" aria-expanded="false" aria-controls="chat-panel"><svg class="chat-burbuja-icono" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg>Asistente IA</button>
         </div>
 
         <!-- Fila 2: los controles que definen QUE se esta viendo. En mobile colapsan. -->
@@ -171,6 +166,7 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <button id="chat-burbuja" class="chat-burbuja" type="button" aria-expanded="false" aria-controls="chat-panel"><svg class="chat-burbuja-icono" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg>Asistente IA</button>
     <div id="chat-panel" class="chat-panel" hidden>
       <div class="chat-panel-header">
         <span>Asistente IA del panel</span>

@@ -191,14 +191,10 @@ Vercel (proyecto con Root Directory = panel/)
       tarjeta en `padding-box`, cuyo ángulo de arranque (`--chat-giro`) se anima. Ese ángulo
       **tiene que estar registrado con `@property`**: sin eso no se interpola y salta en vez de
       girar. Con movimiento reducido queda quieto, con el arco fijo.
-    - **Vive en el encabezado, no flotando.** Estuvo fijo en la esquina inferior derecha y tapaba
-      la información que pasaba por debajo (captura del usuario, 2026-09-23). El encabezado es
-      sticky, así que sigue siempre a la vista, y el panel del chat se abre colgado de él
-      (`top: calc(var(--header-height) + 8px)`). Es hijo directo de `.header-fila-titulo` y
-      **no** de `.header-acciones`: en celular pasa con `order` al lado del título, donde entra
-      con el texto completo. Adentro de las acciones no entraba a 390 px y se partía en una
-      línea propia, que en un encabezado sticky le quita alto útil a todo el panel. Declara su
-      propio `color`, porque adentro de `#app-header` heredaría `--color-acento-texto`.
+    - **Va flotando abajo a la derecha, y es a propósito.** El 2026-09-23 se lo pasó al encabezado
+      para que no se superpusiera con la información, y el usuario pidió volverlo abajo a la
+      derecha: prefiere el botón flotante aunque pase por encima del contenido. No volver a
+      moverlo al encabezado sin preguntar.
     - **Es el único acceso al chat:** no se oculta en celular (hay un test que lo exige).
     - **Historia:** entre el 2026-09-04 y el 2026-09-23 el botón fue un globo de plasma en SVG
       animado (se rehízo tres veces: átomo → sol → globo). El mismo 23 se le agregó al costado,

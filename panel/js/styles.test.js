@@ -116,21 +116,8 @@ test("la luz del borde del botón del chat gira y se frena con movimiento reduci
   assert.match(bloque(".chat-burbuja"), /conic-gradient\(from var\(--chat-giro\)/);
   assert.match(bloque(".chat-burbuja"), /animation:\s*chat-giro/);
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-burbuja\s*\{\s*animation:\s*none/);
-  // Mismo alto que el resto de los controles del encabezado.
-  assert.match(bloque(".chat-burbuja"), /height:\s*var\(--alto-control\)/);
-});
-
-test("el botón del chat vive en el encabezado, no flotando sobre la información", () => {
-  // Fijo en la esquina tapaba lo que pasaba por debajo (captura del 2026-09-23).
-  const encabezado = HTML.slice(HTML.indexOf('<header id="app-header"'), HTML.indexOf("</header>"));
-  assert.match(encabezado, /id="chat-burbuja"/);
-  // Hijo de la fila del titulo, no de .header-acciones: en celular sube al lado del titulo.
-  const acciones = HTML.slice(HTML.indexOf('class="header-acciones"'), HTML.indexOf('id="chat-burbuja"'));
-  assert.match(acciones, /id="btn-ayuda"[^\n]*\n\s*<\/div>/, ".header-acciones tiene que cerrarse antes del botón");
-  assert.doesNotMatch(bloque(".chat-burbuja"), /position:\s*fixed/);
-  // Adentro de #app-header: sin color propio heredaria --color-acento-texto.
-  assert.match(bloque(".chat-burbuja"), /(^|[;\s])color:/);
-  assert.match(bloque(".chat-panel"), /top:\s*calc\(var\(--header-height/);
+  // Area tactil minima.
+  assert.match(bloque(".chat-burbuja"), /height:\s*44px/);
 });
 
 test("la paleta de la luz vive en los 4 bloques de tema", () => {
