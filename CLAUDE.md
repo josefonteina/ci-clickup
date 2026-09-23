@@ -379,6 +379,18 @@ Las tareas Diario/Semanal/Quincenal/Mensual que nunca se cierran dentro de su pe
 
 `generar_snapshot_panel.py:fetch_instances` cachea en Upstash (clave `panel:instances_cache`) las instancias ya fetcheadas, invalidando por `date_updated` de ClickUp — evita repetir `get_task_detail` (la llamada cara) para instancias que no cambiaron desde la corrida anterior, reduciendo el volumen de requests en estado estable (la mayoría de las tareas del año ya están cerradas y sin cambios). Si el cache se pierde o corrompe, el próximo run simplemente refetchea todo (mismo comportamiento y costo que sin cache, sin riesgo de corrección).
 
+⚠️ **El cache no se entera de los cambios del Excel.** `tipo`, `area` y `frecuencia` de cada
+instancia salen de `ci_clickup.xlsx` (`instance_to_dict` → `resolve_excel_def`), pero la decisión
+de reusar-vs-refetchear mira **solo** el `date_updated` de ClickUp. Editar una de esas tres
+columnas en el Excel no invalida nada: toda instancia ya cacheada sigue sirviendo el valor viejo,
+y como la mayoría son tareas cerradas que ya no se tocan, lo sirve **para siempre** — ninguna
+corrida futura lo detecta sola, igual que el caso del checklist de abajo. Medido el 2026-09-23 al
+pasar las 5 empresas patrimoniales a `ÁREA DE CONTROL = PATRIMONIALES`: el panel siguió mostrando
+`Finanzas` en las 70 instancias. **Después de editar `TIPO DE TAREA`, `ÁREA DE CONTROL` o
+`FRECUENCIA` en el Excel hay que correr `generar_snapshot_panel.py --forzar <id>` con los task_id
+afectados** (repetir el flag por cada uno; el barrido diario de calidad no los cubre, porque solo
+mira las instancias que la pestaña Calidad marcaría).
+
 Spec completo de ambos cambios: `docs/superpowers/specs/2026-07-30-archivado-no-ejecutadas-design.md`.
 
 **Bug real + fix (2026-08-11): corregir un checklist en una tarea ya cerrada no invalida el cache — ClickUp no bombea `date_updated` en ese caso.** Detectado en Tarea 53 de APOLO IMPORT SA/VE (Agosto 2026): el ítem de checklist se había cargado como `"Sobrante Minimo— Evidencia: 42"` (sin espacio antes del guión largo), rompiendo el regex de `parse_checklist_item` (exige exactamente `" — Evidencia:"`) y dejando `evidencia: null` con el texto crudo como criterio. El auditor corrigió el ítem directamente en ClickUp (quedó `"Sobrante — Evidencia: 42"`), pero el panel siguió mostrando el dato viejo — verificado contra ClickUp real que `date_updated` de la tarea **no cambió** con la corrección (sigue siendo idéntico a `date_closed`, de cuando se cerró la tarea). Como `fetch_instances` decide reusar-vs-refetchear exclusivamente comparando `date_updated`, esa tarea iba a quedar servida con el dato incorrecto **para siempre**, no solo hasta el próximo cron — ninguna corrida futura la iba a detectar por sí sola. Corregido el registro puntual a mano en Upstash (`panel:instances_cache` y `panel:snapshot`) tras confirmar el fix con `instance_to_dict` sobre la tarea real.
