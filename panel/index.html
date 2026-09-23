@@ -166,7 +166,11 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" aria-expanded="false">
+    <!-- Etiqueta visible del globo: sin ella nadie que no conozca el panel sabe que es un chat.
+         Va fuera de #chat-burbuja porque el boton es una caja fija de 56x56. aria-hidden y fuera
+         del tab: para el lector de pantalla el control es uno solo, el globo con su aria-label. -->
+    <button id="chat-etiqueta" class="chat-etiqueta" type="button" tabindex="-1" aria-hidden="true">Asistente IA</button>
+    <button id="chat-burbuja" class="chat-burbuja" aria-label="Abrir chat del panel" title="Asistente IA: preguntale sobre los datos del panel" aria-expanded="false">
       <svg class="chat-nucleo" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
         <defs>
           <!-- r="50%" y no mas: en objectBoundingBox el radio es una fraccion de la caja (12
@@ -225,7 +229,7 @@
     </button>
     <div id="chat-panel" class="chat-panel" hidden>
       <div class="chat-panel-header">
-        <span>Asistente del panel</span>
+        <span>Asistente IA del panel</span>
         <button id="chat-cerrar" class="chat-cerrar" aria-label="Cerrar chat">✕</button>
       </div>
       <div id="chat-mensajes" class="chat-mensajes" role="log" aria-live="polite"></div>
@@ -233,6 +237,7 @@
         <input id="chat-input" type="text" placeholder="Preguntá algo sobre los datos…" autocomplete="off">
         <button type="submit">Enviar</button>
       </form>
+      <p class="chat-aviso">Respuestas generadas por IA: verificá los números en las pestañas.</p>
     </div>
   </div>
 

@@ -180,6 +180,14 @@ Vercel (proyecto con Root Directory = panel/)
     - **Se evalúa solo sobre `closed`,** igual que los otros tres problemas de `RESULTADO`: fuera de ahí hay 3 casos en todo el snapshot (2 `NO EJECUTADO`, 1 abierta), y una tarea abierta puede estar a mitad de carga.
     - **Tile en "medio" y no en "bajo":** la anomalía **sí** se ve en el panel, lo que falta es el número. El rojo queda para `declara_con_sin_criterio`, donde la anomalía no se ve en ninguna parte.
     - **`anomaliasDe` sigue sin tocarse** (mismo criterio que el resto de la pestaña): el conteo de anomalías del panel sigue siendo el del checklist tildado, y estos 82 ya estaban ahí adentro — lo que faltaba era decir que su evidencia no sirve.
+  - **El chat se identifica como IA (2026-09-23):** el globo solo no le decía a nadie que era un
+    chat. Ahora tiene al costado la píldora `#chat-etiqueta` ("Asistente IA", que se oculta en
+    celular por debajo de 640px), un `title` en el globo, un mensaje de bienvenida con
+    `PREGUNTAS_EJEMPLO` (`chat.js`, se envían con un clic y el mensaje desaparece con la primera
+    pregunta) y un aviso fijo bajo el input (`.chat-aviso`). La etiqueta va **fuera** del botón,
+    porque `#chat-burbuja` es una caja fija de 56×56 que los tests exigen. Es `aria-hidden` y va
+    fuera del tab, así que para el lector de pantalla sigue habiendo un solo control. Los
+    ejemplos no llevan período ni sucursal a propósito: la vista se inyecta en código.
   - **Ícono del chat: globo de plasma (2026-09-04).** El botón flotante es un SVG inline animado
     con CSS (`panel/index.html` + el bloque `.chat-nucleo-*` de `styles.css`), sin dependencias.
     Filamentos de rayo **adentro** de la esfera, tres ondas fluctuando **afuera**. Se rehízo tres

@@ -552,6 +552,30 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .chat-burbuja:hover { background: transparent; }
 
+/* Etiqueta visible del globo, a su izquierda y centrada en su altura (bottom 24 + (56 - 32) / 2).
+   En celular se esconde: ahi el ancho vale mas y el globo ya lleva su title. */
+.chat-etiqueta {
+  position: fixed;
+  right: 88px;
+  bottom: 36px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--color-bg-card);
+  color: var(--color-texto);
+  border: 1px solid var(--color-borde);
+  box-shadow: var(--sombra-flotante);
+  font-size: var(--txt-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 40;
+}
+.chat-etiqueta:hover { border-color: var(--color-acento-hover); }
+@media (max-width: 640px) {
+  .chat-etiqueta { display: none; }
+}
+
 /* Los stop-color del SVG son solo el fallback; la paleta real por tema entra por aca. Un
    custom property no se puede usar dentro de un atributo de presentacion del HTML, asi que
    los colores del nucleo tienen que declararse en CSS y no en el markup. */
@@ -791,6 +815,36 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   cursor: pointer;
 }
 
+.chat-aviso {
+  margin: 0;
+  padding: 0 16px 10px;
+  font-size: var(--txt-xs);
+  color: var(--color-texto-secundario);
+}
+
+.chat-bienvenida {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--txt-sm);
+  line-height: 1.4;
+  color: var(--color-texto);
+}
+.chat-bienvenida p { margin: 0 0 4px; }
+.chat-bienvenida-titulo { color: var(--color-texto-secundario); font-size: var(--txt-xs); }
+.chat-sugerencia {
+  text-align: left;
+  padding: 8px 12px;
+  min-height: 44px;
+  border: 1px solid var(--color-borde);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-texto);
+  font-size: var(--txt-sm);
+  cursor: pointer;
+}
+.chat-sugerencia:hover { border-color: var(--color-acento-hover); }
+
 .chat-mensaje--tarjeta { padding: 8px 12px; }
 .chat-tarjeta-resumen { display: flex; flex-direction: column; gap: 6px; }
 .chat-tarjeta-fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1016,7 +1070,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 
 @media print {
   /* Chrome de la app: nada de esto sirve en papel. */
-  #app-header, #tabs, .chat-burbuja, .chat-panel, .btn-descarga, .btn-icono,
+  #app-header, #tabs, .chat-burbuja, .chat-etiqueta, .chat-panel, .btn-descarga, .btn-icono,
   #paleta-overlay, #ayuda-overlay, #toast, .periodo-control, .toggle {
     display: none !important;
   }

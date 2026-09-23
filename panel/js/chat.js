@@ -543,8 +543,17 @@ export function tarjetaResumenAHtml(tarjeta) {
   return `<div class="chat-tarjeta-resumen">${filasHtml}</div>`;
 }
 
+// Preguntas de ejemplo del mensaje de bienvenida. Sin periodo ni sucursal a proposito: la vista
+// activa se inyecta en codigo (aplicarVista), asi que cada una responde sobre lo que hay en pantalla.
+export const PREGUNTAS_EJEMPLO = [
+  "¿Qué sucursal tiene el cumplimiento más bajo?",
+  "¿Dónde hubo más anomalías?",
+  "¿Qué tareas están atrasadas?",
+];
+
 function widgetEls() {
   return {
+    etiqueta: document.getElementById("chat-etiqueta"),
     burbuja: document.getElementById("chat-burbuja"),
     panel: document.getElementById("chat-panel"),
     cerrar: document.getElementById("chat-cerrar"),
@@ -577,7 +586,24 @@ function extraerTexto(parts) {
   return parts.filter((p) => p.text).map((p) => p.text).join("\n");
 }
 
+// Estado vacio del chat: que hace, y tres preguntas que se envian con un clic. Se va con la
+// primera pregunta (el aviso de IA no, vive fijo debajo del input).
+function renderBienvenida() {
+  const { mensajes } = widgetEls();
+  const div = document.createElement("div");
+  div.className = "chat-bienvenida";
+  div.innerHTML =
+    `<p>Hola, soy el asistente IA del panel. Respondo preguntas sobre los datos, con los filtros y el período que tengas aplicados.</p>` +
+    `<p class="chat-bienvenida-titulo">Probá con:</p>` +
+    PREGUNTAS_EJEMPLO.map((p) => `<button type="button" class="chat-sugerencia">${escapeHtml(p)}</button>`).join("");
+  div.querySelectorAll(".chat-sugerencia").forEach((btn) => {
+    btn.addEventListener("click", () => enviarPregunta(btn.textContent));
+  });
+  mensajes.appendChild(div);
+}
+
 async function enviarPregunta(textoUsuario) {
+  document.querySelector(".chat-bienvenida")?.remove();
   chatHistory.push({ role: "user", parts: [{ text: textoUsuario }] });
   renderMensaje("usuario", textoUsuario);
   const cargando = renderMensaje("cargando", "Pensando…");
@@ -653,11 +679,14 @@ export function initChat(obtenerInstances, obtenerHistorico = () => [], obtenerV
   getInstances = obtenerInstances;
   getHistorico = obtenerHistorico;
   getVista = obtenerVista;
-  const { burbuja, panel, cerrar, form, input } = widgetEls();
-  burbuja.addEventListener("click", () => {
+  const { etiqueta, burbuja, panel, cerrar, form, input } = widgetEls();
+  const alternar = () => {
     if (panel.hidden) abrirPanel(panel, burbuja, input);
     else cerrarPanel(panel, burbuja);
-  });
+  };
+  burbuja.addEventListener("click", alternar);
+  etiqueta.addEventListener("click", alternar);
+  renderBienvenida();
   cerrar.addEventListener("click", () => cerrarPanel(panel, burbuja));
   form.addEventListener("submit", (e) => {
     e.preventDefault();

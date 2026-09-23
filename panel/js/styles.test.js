@@ -230,6 +230,15 @@ test("el núcleo del chat ocupa el botón transparente completo", () => {
   assert.match(BOTON, /<svg class="chat-nucleo" width="56" height="56"/);
 });
 
+test("el chat se identifica como IA para quien no conoce el panel", () => {
+  // El globo solo, sin texto, no dice que es un chat: la etiqueta visible y el title lo dicen.
+  assert.match(HTML, /id="chat-etiqueta"[^>]*aria-hidden="true"[^>]*>Asistente IA</);
+  assert.match(BOTON, /title="Asistente IA/);
+  assert.match(HTML, /class="chat-aviso">Respuestas generadas por IA/);
+  // Fuera del celular: ahi el ancho vale mas que la etiqueta.
+  assert.match(CSS, /@media \(max-width: 640px\)\s*\{\s*\.chat-etiqueta\s*\{\s*display:\s*none/);
+});
+
 test(".rankings-encabezado deja la nota y el toggle en la misma linea", () => {
   const reglas = bloque(".rankings-encabezado");
   assert.match(reglas, /display:\s*flex/);
