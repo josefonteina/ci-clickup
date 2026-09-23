@@ -181,8 +181,12 @@ Vercel (proyecto con Root Directory = panel/)
     - **Tile en "medio" y no en "bajo":** la anomalía **sí** se ve en el panel, lo que falta es el número. El rojo queda para `declara_con_sin_criterio`, donde la anomalía no se ve en ninguna parte.
     - **`anomaliasDe` sigue sin tocarse** (mismo criterio que el resto de la pestaña): el conteo de anomalías del panel sigue siendo el del checklist tildado, y estos 82 ya estaban ahí adentro — lo que faltaba era decir que su evidencia no sirve.
   - **El chat se identifica como IA (2026-09-23):** el globo solo no le decía a nadie que era un
-    chat. Ahora tiene al costado la píldora `#chat-etiqueta` ("Asistente IA", que se oculta en
-    celular por debajo de 640px), un `title` en el globo, un mensaje de bienvenida con
+    chat. Ahora tiene arriba la píldora `#chat-etiqueta` ("Asistente IA", que se oculta en
+    celular por debajo de 640px y cuando el chat está abierto, porque el panel la taparía). Tiene
+    un arco de luz que gira por su borde: un `conic-gradient` en `border-box` cuyo ángulo de
+    arranque se anima, y esa propiedad tiene que estar registrada con `@property` o salta en vez
+    de girar. No va centrada exacta sobre el globo: mide ~105px, el eje del globo está a 52px del
+    borde y centrada se sale de la pantalla. Además, un `title` en el globo, un mensaje de bienvenida con
     `PREGUNTAS_EJEMPLO` (`chat.js`, se envían con un clic y el mensaje desaparece con la primera
     pregunta) y un aviso fijo bajo el input (`.chat-aviso`). La etiqueta va **fuera** del botón,
     porque `#chat-burbuja` es una caja fija de 56×56 que los tests exigen. Es `aria-hidden` y va

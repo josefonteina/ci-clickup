@@ -237,6 +237,10 @@ test("el chat se identifica como IA para quien no conoce el panel", () => {
   assert.match(HTML, /class="chat-aviso">Respuestas generadas por IA/);
   // Fuera del celular: ahi el ancho vale mas que la etiqueta.
   assert.match(CSS, /@media \(max-width: 640px\)\s*\{\s*\.chat-etiqueta\s*\{\s*display:\s*none/);
+  // La luz que gira: el angulo tiene que estar registrado con @property o no se interpola y salta.
+  assert.match(CSS, /@property --chat-etiqueta-giro\s*\{[^}]*syntax:\s*"<angle>"/);
+  assert.match(bloque(".chat-etiqueta"), /animation:\s*chat-etiqueta-giro/);
+  assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-etiqueta\s*\{\s*animation:\s*none/);
 });
 
 test(".rankings-encabezado deja la nota y el toggle en la misma linea", () => {

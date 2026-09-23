@@ -552,26 +552,56 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .chat-burbuja:hover { background: transparent; }
 
-/* Etiqueta visible del globo, a su izquierda y centrada en su altura (bottom 24 + (56 - 32) / 2).
-   En celular se esconde: ahi el ancho vale mas y el globo ya lleva su title. */
+/* Etiqueta visible del globo, arriba de el (bottom 24 + 56 + 8). No va centrada exacta sobre el
+   eje del globo a proposito: la pildora mide ~105px y el eje esta a 52px del borde, asi que
+   centrada se sale ~3px de la pantalla. Pegada a 12px del borde queda corrida ~12px, que no se nota.
+   Con el chat abierto se oculta: el panel arranca en bottom 92px y la taparia a medias.
+   En celular se esconde: ahi el espacio vale mas y el globo ya lleva su title. */
+@property --chat-etiqueta-giro {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 .chat-etiqueta {
   position: fixed;
-  right: 88px;
-  bottom: 36px;
+  right: 12px;
+  bottom: 88px;
   height: 32px;
   padding: 0 14px;
   border-radius: 999px;
-  background: var(--color-bg-card);
+  /* La luz que gira es el borde: un conic-gradient en border-box, tapado por el fondo de la
+     tarjeta en padding-box, y lo que rota es el angulo de arranque (propiedad registrada arriba,
+     sin eso el angulo no se interpola y salta de golpe). Un solo arco luminoso con el blanco
+     del nucleo en el medio, igual que un rayo del globo. */
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--color-bg-card), var(--color-bg-card)) padding-box,
+    conic-gradient(from var(--chat-etiqueta-giro),
+      var(--color-borde) 0deg 250deg,
+      var(--chat-plasma) 290deg,
+      var(--chat-brillo) 320deg,
+      var(--chat-plasma) 345deg,
+      var(--color-borde) 360deg) border-box;
   color: var(--color-texto);
-  border: 1px solid var(--color-borde);
-  box-shadow: var(--sombra-flotante);
+  box-shadow: 0 0 10px var(--chat-glow), var(--sombra-flotante);
   font-size: var(--txt-sm);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   z-index: 40;
+  animation: chat-etiqueta-giro 3.2s linear infinite, chat-etiqueta-brillo 3.2s ease-in-out infinite;
 }
-.chat-etiqueta:hover { border-color: var(--color-acento-hover); }
+.chat-etiqueta:hover { box-shadow: 0 0 16px var(--chat-glow), var(--sombra-flotante); }
+.chat-etiqueta:has(+ .chat-burbuja[aria-expanded="true"]) { display: none; }
+@keyframes chat-etiqueta-giro { to { --chat-etiqueta-giro: 360deg; } }
+@keyframes chat-etiqueta-brillo {
+  0%, 100% { box-shadow: 0 0 8px var(--chat-glow), var(--sombra-flotante); }
+  50% { box-shadow: 0 0 16px var(--chat-glow), var(--sombra-flotante); }
+}
+/* Quieta queda con el arco fijo arriba a la derecha: se sigue leyendo como el borde luminoso. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-etiqueta { animation: none; }
+}
 @media (max-width: 640px) {
   .chat-etiqueta { display: none; }
 }
