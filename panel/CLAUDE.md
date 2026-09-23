@@ -196,6 +196,15 @@ Vercel (proyecto con Root Directory = panel/)
       derecha: prefiere el botón flotante aunque pase por encima del contenido. No volver a
       moverlo al encabezado sin preguntar.
     - **Es el único acceso al chat:** no se oculta en celular (hay un test que lo exige).
+    - **Nada puede desbordar la página de costado, o el botón desaparece en el celular.** En
+      el navegador del celular, si el contenido es más ancho que la pantalla, el viewport de
+      los elementos `position: fixed` se estira hasta ese ancho y el botón, anclado a la
+      derecha, queda afuera. Pasó el 2026-09-23: la fila de las 7 pestañas medía 758 px a 390 px
+      de ancho. Ahora `.tabs-lista` tiene su propio `overflow-x: auto` y
+      `posicionarIndicadorTab` (`app.js`) trae la pestaña activa a la vista. **Cualquier fila
+      nueva que no entre en un celular necesita su propio scroll** (como `.tabla-scroll`). Para
+      medirlo, cargar el panel en un `<iframe>` de 390 px y comparar
+      `documentElement.scrollWidth` contra `clientWidth` en cada pestaña.
     - **Historia:** entre el 2026-09-04 y el 2026-09-23 el botón fue un globo de plasma en SVG
       animado (se rehízo tres veces: átomo → sol → globo). El mismo 23 se le agregó al costado,
       y después arriba, una etiqueta "Asistente IA", y finalmente el usuario pidió quitar el

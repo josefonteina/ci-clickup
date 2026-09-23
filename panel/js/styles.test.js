@@ -128,6 +128,15 @@ test("la paleta de la luz vive en los 4 bloques de tema", () => {
   assert.doesNotMatch(CSS, /--chat-cian|--chat-violeta|--chat-profundo/);
 });
 
+test("las pestañas se desplazan en su propia fila y no agrandan la página", () => {
+  // Bug real (2026-09-23): a 390px la fila de pestañas media 758px, agrandaba la pagina entera y
+  // en el celular el boton flotante del chat quedaba fuera de la pantalla.
+  assert.match(CSS, /\.tabs-lista\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(CSS, /#tabs button\s*\{[^}]*flex-shrink:\s*0/);
+  // Con overflow en la fila, un indicador en bottom:-1px queda recortado.
+  assert.doesNotMatch(bloque("#tabs-indicador"), /bottom:\s*-/);
+});
+
 test(".rankings-encabezado deja la nota y el toggle en la misma linea", () => {
   const reglas = bloque(".rankings-encabezado");
   assert.match(reglas, /display:\s*flex/);

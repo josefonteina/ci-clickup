@@ -336,7 +336,8 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 }
 #tabs button.tab-active { color: var(--color-acento); font-weight: 600; }
 #tabs-indicador {
-  position: absolute; bottom: -1px; height: 2px; background: var(--color-acento);
+  /* bottom 0 y no -1px: .tabs-lista tiene overflow y recortaria el pixel que sobresale. */
+  position: absolute; bottom: 0; height: 2px; background: var(--color-acento);
   transition: transform var(--dur-media) var(--ease-entra), width var(--dur-media) var(--ease-entra);
 }
 
@@ -843,6 +844,14 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    es que este relative se perdio. */
 #tabs { display: block; padding: 0; }
 .tabs-lista { position: relative; display: flex; gap: 4px; padding: 0 16px; }
+/* Las 7 pestanas no entran en un celular (a 390px la fila medía 758px). Sin su propio scroll
+   agrandaban la PAGINA entera, y en el navegador del celular eso estira el viewport de los
+   elementos fijos: el boton del chat, anclado a la derecha, quedaba fuera de la pantalla y
+   "desaparecia" (2026-09-23). La fila se desplaza de costado sola; el indicador va adentro, asi
+   que acompaña el desplazamiento, y app.js lleva la pestaña activa a la vista. */
+.tabs-lista { overflow-x: auto; scrollbar-width: none; }
+.tabs-lista::-webkit-scrollbar { display: none; }
+#tabs button { flex-shrink: 0; white-space: nowrap; }
 
 /* El KPI de la vista Ejecutiva es el numero que gerencia mira primero: mas grande que el del
    Resumen, que convive con mas elementos. */

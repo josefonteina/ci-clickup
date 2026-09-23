@@ -77,6 +77,13 @@ function posicionarIndicadorTab() {
   const indicador = document.getElementById("tabs-indicador");
   if (!activo || !indicador) return;
   indicador.style.cssText = estiloIndicadorTab({ left: activo.offsetLeft, width: activo.offsetWidth });
+  // En celular la fila de pestañas se desplaza de costado: si la activa quedo fuera de la vista
+  // (ej. se eligio Calidad desde la paleta), se la trae. Solo horizontal, nunca mueve la pagina.
+  const lista = activo.parentElement;
+  const izq = activo.offsetLeft, der = izq + activo.offsetWidth;
+  if (izq < lista.scrollLeft || der > lista.scrollLeft + lista.clientWidth) {
+    lista.scrollLeft = izq - 16;
+  }
 }
 
 // El estado de vista (lo que define que ve el usuario, y lo que viaja en el hash de la URL)
