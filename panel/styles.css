@@ -537,11 +537,21 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    el panel sabia que era un chat. El globo de plasma se quito el 2026-09-23 a pedido.
    La luz que gira es el borde: un conic-gradient en border-box, tapado por el fondo de la tarjeta
    en padding-box, y lo que rota es el angulo de arranque. Ese angulo tiene que estar registrado
-   con @property: sin eso no se interpola y salta de golpe en vez de girar. */
+   con @property: sin eso no se interpola y salta de golpe en vez de girar.
+   Quieto hasta que se le pasa el puntero (2026-09-24, a pedido): en reposo el arco se funde con
+   el borde (--chat-luz en 0%) y el giro esta pausado; al pasar el puntero la luz sube, el giro
+   arranca y el destello da media vuelta. --chat-luz tambien va registrada: es lo que deja que la
+   luz aparezca con una transicion, porque un gradiente no se puede transicionar directamente.
+   Al sacar el puntero el giro se pausa donde esta en vez de volver a 0, asi no salta. */
 @property --chat-giro {
   syntax: "<angle>";
   inherits: false;
   initial-value: 0deg;
+}
+@property --chat-luz {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
 .chat-burbuja {
   position: fixed;
@@ -554,13 +564,13 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   background:
     linear-gradient(var(--color-bg-card), var(--color-bg-card)) padding-box,
     conic-gradient(from var(--chat-giro),
-      var(--color-borde) 0deg 250deg,
-      var(--chat-plasma) 290deg,
-      var(--chat-brillo) 320deg,
-      var(--chat-plasma) 345deg,
+      var(--color-borde) 0deg 200deg,
+      color-mix(in srgb, var(--chat-plasma) var(--chat-luz), var(--color-borde)) 260deg,
+      color-mix(in srgb, var(--chat-brillo) var(--chat-luz), var(--color-borde)) 310deg,
+      color-mix(in srgb, var(--chat-plasma) var(--chat-luz), var(--color-borde)) 345deg,
       var(--color-borde) 360deg) border-box;
   color: var(--color-texto);
-  box-shadow: 0 0 10px var(--chat-glow), var(--sombra-flotante);
+  box-shadow: var(--sombra-flotante);
   font-size: var(--txt-sm);
   font-weight: 600;
   white-space: nowrap;
@@ -569,20 +579,35 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   align-items: center;
   gap: 8px;
   z-index: 40;
-  animation: chat-giro 3.2s linear infinite, chat-latido 3.2s ease-in-out infinite;
+  animation: chat-giro 2.4s linear infinite paused;
+  transition: --chat-luz 0.35s ease, box-shadow 0.35s ease;
 }
-/* El destello de cuatro puntas es la convencion para "esto es IA"; toma el azul de la luz. */
-.chat-burbuja-icono { fill: var(--chat-plasma); flex-shrink: 0; }
-.chat-burbuja:hover { box-shadow: 0 0 18px var(--chat-glow), var(--sombra-flotante); }
+/* El destello de cuatro puntas es la convencion para "esto es IA"; toma el azul de la luz.
+   Media vuelta y no una entera ni un giro continuo: es simetrico cada 90deg, asi que termina
+   derecho, y al sacar el puntero vuelve sin quedar torcido. */
+.chat-burbuja-icono {
+  fill: var(--chat-plasma);
+  flex-shrink: 0;
+  transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* Abierto tambien queda encendido: dice que el chat esta en uso. */
+.chat-burbuja:hover,
+.chat-burbuja:focus-visible,
+.chat-burbuja[aria-expanded="true"] {
+  --chat-luz: 100%;
+  box-shadow: 0 0 16px var(--chat-glow), var(--sombra-flotante);
+  animation-play-state: running;
+}
+.chat-burbuja:hover .chat-burbuja-icono,
+.chat-burbuja:focus-visible .chat-burbuja-icono { transform: rotate(180deg) scale(1.15); }
 .chat-burbuja:focus-visible { outline: 2px solid var(--color-acento); outline-offset: 3px; }
 @keyframes chat-giro { to { --chat-giro: 360deg; } }
-@keyframes chat-latido {
-  0%, 100% { box-shadow: 0 0 8px var(--chat-glow), var(--sombra-flotante); }
-  50% { box-shadow: 0 0 16px var(--chat-glow), var(--sombra-flotante); }
-}
-/* Quieta queda con el arco fijo arriba a la izquierda: se sigue leyendo como el borde luminoso. */
+/* La luz igual aparece al pasar el puntero, pero quieta, con el arco fijo, y el destello no gira. */
 @media (prefers-reduced-motion: reduce) {
   .chat-burbuja { animation: none; }
+  .chat-burbuja-icono { transition: none; }
+  .chat-burbuja:hover .chat-burbuja-icono,
+  .chat-burbuja:focus-visible .chat-burbuja-icono { transform: none; }
 }
 
 .chat-panel {

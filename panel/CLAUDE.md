@@ -191,6 +191,14 @@ Vercel (proyecto con Root Directory = panel/)
       tarjeta en `padding-box`, cuyo ángulo de arranque (`--chat-giro`) se anima. Ese ángulo
       **tiene que estar registrado con `@property`**: sin eso no se interpola y salta en vez de
       girar. Con movimiento reducido queda quieto, con el arco fijo.
+    - **En reposo está quieto; la luz aparece al pasar el puntero (2026-09-24, a pedido, sobre un
+      ejemplo de "AI Chats" que se enciende y gira el ícono en hover).** En reposo el giro está
+      `paused` y el arco se funde con el borde (`--chat-luz: 0%` dentro de un `color-mix`); en
+      `:hover`/`:focus-visible`/`[aria-expanded="true"]` la luz sube a 100% con transición, el
+      giro corre y el destello da media vuelta (180°: es simétrico cada 90°, termina derecho).
+      `--chat-luz` **también tiene que estar registrada con `@property`**, o la luz aparece de
+      golpe. Al sacar el puntero el giro se pausa donde está en vez de volver a 0, para no saltar.
+      En celular no hay hover: el botón queda quieto hasta que se toca y se abre el chat.
     - **Va flotando abajo a la derecha, y es a propósito.** El 2026-09-23 se lo pasó al encabezado
       para que no se superpusiera con la información, y el usuario pidió volverlo abajo a la
       derecha: prefiere el botón flotante aunque pase por encima del contenido. No volver a

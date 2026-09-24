@@ -115,6 +115,11 @@ test("la luz del borde del botón del chat gira y se frena con movimiento reduci
   assert.match(CSS, /@property --chat-giro\s*\{[^}]*syntax:\s*"<angle>"/);
   assert.match(bloque(".chat-burbuja"), /conic-gradient\(from var\(--chat-giro\)/);
   assert.match(bloque(".chat-burbuja"), /animation:\s*chat-giro/);
+  // Quieto en reposo, se enciende y gira al pasar el puntero (2026-09-24). La luz aparece con
+  // transicion solo si --chat-luz esta registrada: un gradiente no se transiciona.
+  assert.match(bloque(".chat-burbuja"), /animation:[^;]*paused/);
+  assert.match(CSS, /@property --chat-luz\s*\{[^}]*syntax:\s*"<percentage>"/);
+  assert.match(CSS, /\.chat-burbuja:hover,[^{]*\{[^}]*--chat-luz:\s*100%[^}]*animation-play-state:\s*running/);
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.chat-burbuja\s*\{\s*animation:\s*none/);
   // Area tactil minima.
   assert.match(bloque(".chat-burbuja"), /height:\s*44px/);
