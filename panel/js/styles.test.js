@@ -129,6 +129,11 @@ test("la paleta de la luz vive en los 4 bloques de tema", () => {
   for (const token of ["--chat-brillo", "--chat-plasma", "--chat-glow"]) {
     assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
   }
+  // El panel abierto del chat tiene colores propios para no confundirse con las tarjetas de atras.
+  for (const token of ["--chat-fondo", "--chat-borde", "--chat-cabecera", "--chat-cabecera-texto"]) {
+    assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
+  }
+  assert.match(bloque(".chat-panel"), /background:\s*var\(--chat-fondo\)/);
   // Nombres de paletas anteriores que no deben volver.
   assert.doesNotMatch(CSS, /--chat-cian|--chat-violeta|--chat-profundo/);
 });

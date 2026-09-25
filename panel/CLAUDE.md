@@ -204,6 +204,11 @@ Vercel (proyecto con Root Directory = panel/)
       derecha: prefiere el botón flotante aunque pase por encima del contenido. No volver a
       moverlo al encabezado sin preguntar.
     - **Es el único acceso al chat:** no se oculta en celular (hay un test que lo exige).
+    - **El panel abierto tiene colores propios (2026-09-25, a pedido):** con `--color-bg-card` se
+      confundía con las tarjetas de atrás. Usa `--chat-fondo` (tinte azul), `--chat-borde` y una
+      cabecera en `--chat-cabecera`/`--chat-cabecera-texto`; las burbujas del asistente, el input
+      y las sugerencias van en `--color-bg-card` para despegarse de ese fondo. Los 4 tokens viven
+      en los cuatro bloques de tema (hay un test).
     - **Nada puede desbordar la página de costado, o el botón desaparece en el celular.** En
       el navegador del celular, si el contenido es más ancho que la pantalla, el viewport de
       los elementos `position: fixed` se estira hasta ese ancho y el botón, anclado a la

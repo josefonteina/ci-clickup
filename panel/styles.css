@@ -63,10 +63,17 @@
      --color-acento directo, porque necesita invertirse por tema. En claro va mas oscura y
      saturada (un azul que se ve bien sobre #0b1220 desaparece sobre #f8fafc) y en oscuro mas
      clara. Como cualquier token de color, vive en los cuatro lugares (:root, el @media dark, y
-     los dos [data-theme]). */
+     los dos [data-theme]).
+     --chat-fondo/-borde/-cabecera: el panel abierto del chat. Con --color-bg-card se confundia
+     con las tarjetas del panel que tiene detras (2026-09-25); un tinte azul y la cabecera en el
+     azul del encabezado lo despegan del resto. */
   --chat-brillo: #eaf3ff;
   --chat-plasma: #2e5f92;
   --chat-glow: rgba(46, 95, 146, 0.34);
+  --chat-fondo: #eaf1fa;
+  --chat-borde: #b9cde4;
+  --chat-cabecera: #1e3a5f;
+  --chat-cabecera-texto: #ffffff;
 
   --fuente-base: 'Inter', system-ui, sans-serif;
 }
@@ -95,6 +102,10 @@
     --chat-brillo: #f2f8ff;
     --chat-plasma: #4f9de8;
     --chat-glow: rgba(79, 157, 232, 0.55);
+    --chat-fondo: #17263d;
+    --chat-borde: #36557f;
+    --chat-cabecera: #22426b;
+    --chat-cabecera-texto: #e2e8f0;
   }
 }
 
@@ -616,9 +627,11 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   bottom: 92px;
   width: min(360px, calc(100vw - 48px));
   height: min(480px, calc(100vh - 140px));
-  background: var(--color-bg-card);
-  border: 1px solid var(--color-borde);
+  background: var(--chat-fondo);
+  border: 1px solid var(--chat-borde);
   border-radius: 12px;
+  /* Recorta la cabecera de color a las esquinas redondeadas del panel. */
+  overflow: hidden;
   box-shadow: var(--sombra-flotante);
   display: flex;
   flex-direction: column;
@@ -639,14 +652,15 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--color-borde);
+  background: var(--chat-cabecera);
   font-weight: 600;
-  color: var(--color-texto);
+  color: var(--chat-cabecera-texto);
 }
 .chat-cerrar {
   background: none;
   border: none;
-  color: var(--color-texto-secundario);
+  color: var(--chat-cabecera-texto);
+  opacity: 0.8;
   cursor: pointer;
   font-size: var(--txt-base);
   min-width: 44px;
@@ -655,6 +669,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   align-items: center;
   justify-content: center;
 }
+.chat-cerrar:hover { opacity: 1; }
+/* El outline global es --color-acento, el mismo azul de la cabecera: ahi no se veria. */
+.chat-cerrar:focus-visible { outline-color: var(--chat-cabecera-texto); outline-offset: -4px; opacity: 1; }
 
 .chat-mensajes {
   flex: 1;
@@ -679,9 +696,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .chat-mensaje--asistente, .chat-mensaje--cargando {
   align-self: flex-start;
-  background: var(--color-bg);
+  background: var(--color-bg-card);
   color: var(--color-texto);
-  border: 1px solid var(--color-borde);
+  border: 1px solid var(--chat-borde);
 }
 .chat-mensaje--cargando { color: var(--color-texto-secundario); font-style: italic; }
 
@@ -689,16 +706,16 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   display: flex;
   gap: 8px;
   padding: 12px 16px;
-  border-top: 1px solid var(--color-borde);
+  border-top: 1px solid var(--chat-borde);
 }
 .chat-form input {
   flex: 1;
   /* Sin esto el input no baja de su ancho natural y en un celular empuja Enviar fuera del panel. */
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--color-borde);
+  border: 1px solid var(--chat-borde);
   border-radius: 8px;
-  background: var(--color-bg);
+  background: var(--color-bg-card);
   color: var(--color-texto);
 }
 .chat-form button {
@@ -732,9 +749,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   text-align: left;
   padding: 8px 12px;
   min-height: 44px;
-  border: 1px solid var(--color-borde);
+  border: 1px solid var(--chat-borde);
   border-radius: 10px;
-  background: var(--color-bg);
+  background: var(--color-bg-card);
   color: var(--color-texto);
   font-size: var(--txt-sm);
   cursor: pointer;
@@ -909,6 +926,10 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --chat-brillo: #f2f8ff;
   --chat-plasma: #4f9de8;
   --chat-glow: rgba(79, 157, 232, 0.55);
+  --chat-fondo: #17263d;
+  --chat-borde: #36557f;
+  --chat-cabecera: #22426b;
+  --chat-cabecera-texto: #e2e8f0;
   color-scheme: dark;
 }
 
@@ -935,6 +956,10 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --chat-brillo: #eaf3ff;
   --chat-plasma: #2e5f92;
   --chat-glow: rgba(46, 95, 146, 0.34);
+  --chat-fondo: #eaf1fa;
+  --chat-borde: #b9cde4;
+  --chat-cabecera: #1e3a5f;
+  --chat-cabecera-texto: #ffffff;
   color-scheme: light;
 }
 
