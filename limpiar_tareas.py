@@ -23,6 +23,7 @@ from clickup_api import ClickUpClient
 from excel_parser import parse_excel
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, mapa_ubicaciones, folder_name_for, list_name_for,
+    verificar_sin_subfolders,
 )
 
 load_dotenv()
@@ -44,6 +45,7 @@ def main():
     client   = ClickUpClient(api_key)
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
     folders  = client._get(f"/space/{space_id}/folder")["folders"]
+    verificar_sin_subfolders(folders, mapa)
 
     empresas_ok = []
     empresas_error = []

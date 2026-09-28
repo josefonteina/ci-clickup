@@ -1,4 +1,5 @@
 import json
+import pytest
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
 import generar_snapshot_panel
@@ -261,6 +262,19 @@ def test_fetch_instances_skips_folder_not_in_excel(capsys):
     fetch_instances(client, excel_lookup={}, año=2026, mapa=_mapa_fixture(), space_id="s1")
     client.get_lists.assert_called_once_with("f1")
     assert "OTRA EMPRESA" in capsys.readouterr().out
+
+
+def test_fetch_instances_aborta_ante_subfolder_en_folder_del_sistema():
+    # Publicar un snapshot sin las Lists del Subfolder haria desaparecer esas
+    # tareas del panel en silencio; abortar deja el snapshot anterior intacto.
+    client = _mock_client_basico()
+    client.get_folders.return_value = [
+        {"id": "f1", "name": "APOLO IMPORT SA"},
+        {"id": "f9", "name": "SUCURSALES", "parent_folder": "f1"},
+    ]
+    with pytest.raises(ValueError, match="Subfolder"):
+        fetch_instances(client, excel_lookup={}, año=2026, mapa=_mapa_fixture(), space_id="s1")
+    client.get_lists.assert_not_called()
 
 
 def test_fetch_instances_filters_by_year_before_fetching_detail():

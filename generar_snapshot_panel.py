@@ -27,7 +27,7 @@ from exportar_tareas import (
 )
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
-    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
 
 
@@ -308,7 +308,9 @@ def fetch_instances(client, excel_lookup: dict, año: int, mapa: dict, space_id:
     reused = []    # instancias reusadas directo del cache
     seen_ids = set()
 
-    for folder in client.get_folders(space_id):
+    folders = client.get_folders(space_id)
+    verificar_sin_subfolders(folders, mapa)
+    for folder in folders:
         if folder["name"] not in folders_conocidos(mapa):
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite.")
             continue

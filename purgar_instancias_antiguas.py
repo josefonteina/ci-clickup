@@ -29,7 +29,7 @@ from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
-    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
 
 load_dotenv()
@@ -217,7 +217,9 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False) ->
 
     total_purgadas = 0
     sucursales_fallidas = []
-    for folder in client.get_folders(space_id):
+    folders = client.get_folders(space_id)
+    verificar_sin_subfolders(folders, mapa)
+    for folder in folders:
         if folder["name"] not in folders_conocidos(mapa):
             continue
         try:

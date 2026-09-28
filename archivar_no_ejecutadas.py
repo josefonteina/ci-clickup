@@ -30,7 +30,7 @@ from exportar_tareas import build_excel_lookup, resolve_excel_def, parse_task_na
 from generar_snapshot_panel import _epoch_ms_to_iso
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
-    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
 
 load_dotenv()
@@ -275,7 +275,9 @@ def run(excel_path: str, empresas_filtro: list = None, dry_run: bool = False,
 
     historico_nuevo = []
     sucursales_fallidas = []
-    for folder in client.get_folders(space_id):
+    folders = client.get_folders(space_id)
+    verificar_sin_subfolders(folders, mapa)
+    for folder in folders:
         if folder["name"] not in folders_conocidos(mapa):
             continue
         try:

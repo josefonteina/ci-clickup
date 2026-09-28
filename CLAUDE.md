@@ -172,6 +172,14 @@ separado en cada punta, el cron escribiría en un lugar y el snapshot leería de
 sería que las tareas desaparecen del panel sin ningún error. `folders_conocidos(mapa)` permite
 saltear un Folder ajeno (ej. `GERENCIA`) sin pedirle las listas.
 
+⚠️ **Sin Subfolders dentro de los Folders del sistema.** ClickUp los tiene desde 2026, pero
+`GET /space/{id}/folder` los devuelve mezclados con los Folders y `GET /folder/{id}/list` no trae
+sus Lists: una List movida a un Subfolder desaparece para el sistema y el cron la recrea vacía.
+`renovar_tareas.verificar_sin_subfolders` corta la corrida con `ValueError` en todos los scripts
+que recorren Folders; un Subfolder bajo un Folder ajeno (ej. `GERENCIA`) no molesta. Evaluado el
+2026-09-28 y descartado pasar a Folder=empresa/Subfolder=sucursal/List=sector: 50 → 249 Lists,
+~5x requests por corrida y 249 "Vista CI" para configurar a mano.
+
 ⚠️ **Cualquier empresa nueva que declare `ÁREA DE CONTROL = PATRIMONIALES` se agrupa sola**, sin
 tocar código — es la forma de dar de alta la 6ta. Una empresa que mezcle esa área con otras es
 `ValueError`: una empresa vive en un solo Folder y adivinar cuál es peor que fallar.

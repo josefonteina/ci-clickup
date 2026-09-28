@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run, AREA_COMO_FOLDER, mapa_ubicaciones, list_name_for, resolver_ubicacion, folders_conocidos
+from renovar_tareas import checklist_item_text, _es_sin_anomalias, _group_by_list, folder_name_for, container_name_for, get_or_create_container, CUSTOM_FIELDS_DEF, RESULTADO_FIELD_NAME, build_custom_field_values, period_label, generate_periods, _crear_tarea, _run_bajo_demanda, run, AREA_COMO_FOLDER, mapa_ubicaciones, list_name_for, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders
 
 
 def test_es_sin_anomalias_exact_match():
@@ -110,6 +110,41 @@ def test_resolver_ubicacion_par_desconocido_es_none():
 
 def test_folders_conocidos_son_los_folders_que_el_excel_pide():
     assert folders_conocidos(mapa_ubicaciones(EXCEL_MIXTO)) == {"NEOMARKET SA", AREA_COMO_FOLDER}
+
+
+# GET /space/{id}/folder devuelve los Subfolders en la misma lista plana que los
+# Folders, con `parent_folder`. Folders reales del Space al 2026-09-28 (ninguno
+# es Subfolder todavía).
+FOLDERS_SPACE = [
+    {"id": "f_ger", "name": "GERENCIA"},
+    {"id": "f_neo", "name": "NEOMARKET SA"},
+    {"id": "f_pat", "name": AREA_COMO_FOLDER},
+]
+
+
+def test_verificar_sin_subfolders_acepta_el_space_sin_subfolders():
+    verificar_sin_subfolders(FOLDERS_SPACE, mapa_ubicaciones(EXCEL_MIXTO))
+
+
+def test_verificar_sin_subfolders_rechaza_subfolder_dentro_de_folder_del_sistema():
+    # Si alguien arma un Subfolder "BOX" en NEOMARKET y le mete las Lists de las
+    # sucursales BOX, el cron deja de verlas y crea Lists nuevas vacías.
+    folders = FOLDERS_SPACE + [{"id": "f_box", "name": "BOX", "parent_folder": "f_neo"}]
+    with pytest.raises(ValueError, match="'BOX'"):
+        verificar_sin_subfolders(folders, mapa_ubicaciones(EXCEL_MIXTO))
+
+
+def test_verificar_sin_subfolders_rechaza_subfolder_con_nombre_de_folder_del_sistema():
+    # Un Subfolder bajo GERENCIA llamado como una empresa se confundiría con su
+    # Folder real en cualquier búsqueda por nombre.
+    folders = FOLDERS_SPACE + [{"id": "f_x", "name": "NEOMARKET SA", "parent_folder": "f_ger"}]
+    with pytest.raises(ValueError, match="NEOMARKET SA"):
+        verificar_sin_subfolders(folders, mapa_ubicaciones(EXCEL_MIXTO))
+
+
+def test_verificar_sin_subfolders_ignora_subfolders_de_folders_ajenos():
+    folders = FOLDERS_SPACE + [{"id": "f_x", "name": "Reuniones", "parent_folder": "f_ger"}]
+    verificar_sin_subfolders(folders, mapa_ubicaciones(EXCEL_MIXTO))
 
 
 def test_folder_y_list_name_for_leen_el_mapa():

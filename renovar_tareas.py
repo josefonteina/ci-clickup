@@ -166,6 +166,33 @@ def folders_conocidos(mapa: dict) -> set:
     return {folder for folder, _lista in mapa.values()}
 
 
+def verificar_sin_subfolders(folders: list, mapa: dict) -> None:
+    """ValueError si hay un Subfolder colgando de un Folder del sistema, o uno que
+    se llama como un Folder del sistema. El esquema es Folder -> List, sin Subfolders.
+
+    GET /space/{id}/folder devuelve los Subfolders en la misma lista plana que los
+    Folders, marcados con `parent_folder`, y GET /folder/{id}/list no trae las Lists
+    de sus Subfolders. Si alguien crea un Subfolder desde la UI y mete adentro Lists
+    de sucursal, el sistema deja de verlas: el cron crea Lists nuevas vacías con el
+    mismo nombre (historial partido en dos) y el panel pierde las tareas, sin ningún
+    error. Fallar acá es la única forma de que eso haga ruido.
+    Un Subfolder bajo un Folder ajeno (ej. GERENCIA) no se toca."""
+    conocidos = folders_conocidos(mapa)
+    ids_sistema = {f["id"] for f in folders
+                   if not f.get("parent_folder") and f["name"] in conocidos}
+    invalidos = [f for f in folders if f.get("parent_folder")
+                 and (f["parent_folder"] in ids_sistema or f["name"] in conocidos)]
+    if invalidos:
+        nombres = ", ".join(f"'{f['name']}' (id {f['id']}, dentro de {f['parent_folder']})"
+                            for f in invalidos)
+        raise ValueError(
+            f"Subfolder dentro de un Folder del sistema: {nombres}. El esquema de CI "
+            f"es Folder (empresa) -> List (sucursal), sin Subfolders: volvé sus Lists "
+            f"al Folder padre y borrá el Subfolder desde la UI de ClickUp antes de "
+            f"volver a correr."
+        )
+
+
 def _asegurar_contenedora_pendiente(client: ClickUpClient, task: dict) -> None:
     """La contenedora es puramente organizativa y nunca se cierra. Si alguien la pasa
     a EJECUTADO desde la UI, una vista con "ocultar cerradas" la esconde y se lleva
@@ -619,6 +646,7 @@ def main():
     target = [args.sucursal] if args.sucursal else all_sucursales
 
     space_id  = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
+    verificar_sin_subfolders(client.get_folders(space_id), mapa)
     folder_id = client.get_or_create_folder(space_id, folder_name_for(mapa, args.empresa))
 
     sucursales_fallidas = []

@@ -37,6 +37,7 @@ from renovar_tareas import (
     CUSTOM_FIELDS_DEF,
     _group_by_list,
     mapa_ubicaciones,
+    verificar_sin_subfolders,
     folder_name_for,
     list_name_for,
     container_name_for,
@@ -167,6 +168,7 @@ def run(empresa: str, año: int, excel_path: str,
     space_id    = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
     folder_name = folder_name_for(mapa, empresa)
     print(f"\nObteniendo/creando folder '{folder_name}'...")
+    verificar_sin_subfolders(client.get_folders(space_id), mapa)
     folder_id = client.get_or_create_folder(space_id, folder_name)
 
     for s in target:

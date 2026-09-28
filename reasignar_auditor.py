@@ -35,7 +35,7 @@ from excel_parser import parse_excel
 from clickup_api import ClickUpClient
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
-    mapa_ubicaciones, folder_name_for, list_name_for,
+    mapa_ubicaciones, folder_name_for, list_name_for, verificar_sin_subfolders,
 )
 
 load_dotenv()
@@ -71,8 +71,10 @@ def expected_correos_by_sucursal(tasks: list, empresa: str = None, sucursal: str
     }
 
 
-def find_folder_id(client, space_id: str, folder_name: str) -> str:
-    for folder in client.get_folders(space_id):
+def find_folder_id(client, space_id: str, folder_name: str, mapa: dict = None) -> str:
+    folders = client.get_folders(space_id)
+    verificar_sin_subfolders(folders, mapa or {})
+    for folder in folders:
         if folder["name"] == folder_name:
             return folder["id"]
     return None
@@ -143,7 +145,7 @@ def sync_sucursal(client, empresa: str, sucursal: str, correos_por_tarea: dict,
     folder_name = folder_name_for(mapa, empresa)
     lista_name  = list_name_for(mapa, empresa, sucursal)
 
-    folder_id = find_folder_id(client, space_id, folder_name)
+    folder_id = find_folder_id(client, space_id, folder_name, mapa)
     if folder_id is None:
         print(f"  [ERROR] No existe el folder '{folder_name}'")
         return {"reasignadas": 0, "errores": 1}

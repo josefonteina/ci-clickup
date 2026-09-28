@@ -162,7 +162,7 @@ from clickup_api import ClickUpClient
 from excel_parser import parse_excel
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
-    mapa_ubicaciones, resolver_ubicacion, folders_conocidos,
+    mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
 
 load_dotenv()
@@ -198,7 +198,9 @@ def export(excel_path: str, output_path: str = None) -> str:
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     rows = []
-    for folder in client.get_folders(space_id):
+    folders = client.get_folders(space_id)
+    verificar_sin_subfolders(folders, mapa)
+    for folder in folders:
         if folder["name"] not in folders_conocidos(mapa):
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite del export.")
             continue
