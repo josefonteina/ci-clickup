@@ -377,7 +377,9 @@ main { padding: 16px; }
 .donut-texto { font-size: var(--txt-lg); font-weight: 700; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
 .kpi-detalle { font-size: var(--txt-lg); margin: 0; }
 
-.chips { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+/* Mismo criterio que .tiles (Ejecutivo): grid con auto-fit para que los chips se repartan todo el
+   ancho en vez de quedar amontonados a la izquierda, sin fijar cuantos entran por fila. */
+.chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px; }
 .chip {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   padding: 10px 16px; border-radius: var(--radio-card); border: 1px solid var(--color-borde);

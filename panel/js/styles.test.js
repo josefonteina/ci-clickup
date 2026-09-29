@@ -95,6 +95,13 @@ test(".tiles no fija el numero de columnas: se adapta a cuantos tiles haya", () 
   assert.doesNotMatch(reglas, /repeat\(\d+,/);
 });
 
+test(".chips (Resumen) se reparte el ancho igual que .tiles, no queda amontonado a la izquierda", () => {
+  const reglas = bloque(".chips");
+  assert.match(reglas, /display:\s*grid/);
+  assert.match(reglas, /grid-template-columns:\s*repeat\(auto-fit,/);
+  assert.doesNotMatch(reglas, /repeat\(\d+,/);
+});
+
 const BOTON = HTML.slice(HTML.indexOf('id="chat-burbuja"'), HTML.indexOf('id="chat-panel"'));
 
 test("el botón del chat dice que es un asistente IA, con texto visible", () => {
