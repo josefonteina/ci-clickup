@@ -33,6 +33,7 @@ reasignar_auditor.py                   → sincroniza el auditor responsable de 
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
 archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
 purgar_instancias_antiguas.py          → purga mensual de tareas NO EJECUTADO con 60+ días, persistiendo su detalle en Upstash antes de borrarlas
+informe_ejecutivo_mensual.py           → (solo local, en .gitignore junto con su test; requiere `pip install python-docx`) genera el INFORME EJECUTIVO MENSUAL (Word) desde panel:snapshot
 qstash_disparos.py                     → registra en Upstash QStash los disparos programados de los 4 workflows (el `schedule` de Actions no se entrega — ver "Historia del disparo")
 panel/                                  → dashboard web (Panel de Control): frontend estático + funciones serverless
                                           ⚠️ tiene su propio panel/CLAUDE.md — leerlo antes de tocar el panel
@@ -119,6 +120,13 @@ python qstash_disparos.py --dry-run
 python qstash_disparos.py
 python qstash_disparos.py --listar          # que hay hoy en QStash
 python qstash_disparos.py --borrar-ajenos   # limpia schedules que ya no esten en DISPAROS
+
+# INFORME EJECUTIVO MENSUAL (Word) desde el snapshot del panel -- script solo local, no versionado. Sin --mes toma el mes anterior.
+# Guarda Informe_Ejecutivo_Mensual_<Mes>_<Año>.docx en la raíz (ignorado por git: tiene datos de auditoría).
+# Estructura fija: Resumen, Supermercados (subgrupos BOX/LJ/CPA/CD), Distribuidoras, Patrimoniales,
+# Varios (por empresa) y Conclusiones; sin recomendaciones ni meses posteriores al del informe.
+python informe_ejecutivo_mensual.py --mes 2026-08
+python informe_ejecutivo_mensual.py --mes 2026-08 --snapshot snapshot.json   # sin tocar Upstash
 
 # Tests
 python -m pytest tests/ -v
