@@ -9,6 +9,13 @@ export const INTERVALO_REVALIDACION_MS = 5 * 60 * 1000;
 export const INTERVALO_FRESCURA_MS = 60 * 1000;
 const MINIMO_ENTRE_REVALIDACIONES_MS = 60 * 1000;
 
+// URL del snapshot. Con el generated_at que el panel ya tiene, /api/snapshot contesta
+// {"sin_cambios": true} en vez de los ~9 MB del snapshot si no hubo publicacion nueva: sin esto
+// cada pestaña abierta bajaba el snapshot entero cada 5 min y agotaba el bandwidth de Upstash.
+export function urlSnapshot(generatedAt) {
+  return generatedAt ? `/api/snapshot?desde=${encodeURIComponent(generatedAt)}` : "/api/snapshot";
+}
+
 export function debeRevalidar({ ultimaCargaMs, ahoraMs, minimoMs = MINIMO_ENTRE_REVALIDACIONES_MS }) {
   if (ultimaCargaMs === null || ultimaCargaMs === undefined) return true;
   return ahoraMs - ultimaCargaMs >= minimoMs;

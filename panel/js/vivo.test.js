@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
+import { debeRevalidar, textoFrescura, urlSnapshot, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 
 test("debeRevalidar: no revalida si la ultima carga fue hace menos del minimo", () => {
   assert.equal(debeRevalidar({ ultimaCargaMs: 1_000_000, ahoraMs: 1_030_000, minimoMs: 60_000 }), false);
@@ -56,4 +56,16 @@ test("textoFrescura: exactamente 60 min ya no es estado alto", () => {
 test("los intervalos son los documentados en el spec", () => {
   assert.equal(INTERVALO_REVALIDACION_MS, 5 * 60 * 1000);
   assert.equal(INTERVALO_FRESCURA_MS, 60 * 1000);
+});
+
+test("urlSnapshot: sin snapshot en memoria pide el completo", () => {
+  assert.equal(urlSnapshot(undefined), "/api/snapshot");
+  assert.equal(urlSnapshot(null), "/api/snapshot");
+});
+
+test("urlSnapshot: con snapshot en memoria manda su generated_at escapado", () => {
+  assert.equal(
+    urlSnapshot("2026-10-15T12:00:00+00:00"),
+    "/api/snapshot?desde=2026-10-15T12%3A00%3A00%2B00%3A00"
+  );
 });

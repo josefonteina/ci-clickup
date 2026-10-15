@@ -522,6 +522,23 @@ def test_publish_snapshot_sends_post_with_bearer_token_and_json_body():
     assert b'"instances"' in kwargs["data"]
 
 
+def test_publish_snapshot_escribe_la_version_despues_del_snapshot():
+    # El auto-refresh del panel lee la version para decidir si baja el snapshot: escrita antes,
+    # un panel podria ver la version nueva con el snapshot viejo todavia publicado.
+    with patch("generar_snapshot_panel.requests.post") as mock_post:
+        mock_post.return_value.raise_for_status = lambda: None
+        generar_snapshot_panel.publish_snapshot(
+            {"generated_at": "2026-10-15T12:00:00+00:00", "instances": []},
+            upstash_url="https://x.upstash.io", upstash_token="tok123",
+        )
+    urls = [c.args[0] for c in mock_post.call_args_list]
+    assert urls == [
+        "https://x.upstash.io/set/panel:snapshot",
+        "https://x.upstash.io/set/panel:snapshot_generated_at",
+    ]
+    assert mock_post.call_args_list[1].kwargs["data"] == b'"2026-10-15T12:00:00+00:00"'
+
+
 def test_upstash_get_devuelve_el_campo_result():
     with patch("generar_snapshot_panel.requests.get") as mock_get:
         mock_get.return_value.json.return_value = {"result": '{"a": 1}'}

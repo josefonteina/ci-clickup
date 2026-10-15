@@ -8,7 +8,7 @@ import { renderEjecutivo } from "./ejecutivo.js";
 import { renderCalidad } from "./calidad.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
-import { debeRevalidar, textoFrescura, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
+import { debeRevalidar, textoFrescura, urlSnapshot, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
 import { construirIndicePaleta, buscarEnPaleta, normalizar } from "./atajos.js";
 import { guardarVista, borrarVista, leerVistas, escribirVistas } from "./vistas.js";
 
@@ -207,13 +207,15 @@ async function login(password) {
   }
 }
 
-async function cargarSnapshot() {
-  const res = await fetch("/api/snapshot");
+// Con desde (el generated_at que ya esta en memoria) devuelve null si no hubo publicacion nueva.
+async function cargarSnapshot(desde) {
+  const res = await fetch(urlSnapshot(desde));
   if (!res.ok) {
     const { error } = await res.json();
     throw new Error(error || "No se pudo cargar el panel, reintentar");
   }
-  return res.json();
+  const cuerpo = await res.json();
+  return cuerpo.sin_cambios ? null : cuerpo;
 }
 
 function poblarFiltros(instances) {
@@ -281,9 +283,9 @@ function mostrarToast(mensaje) {
 async function revalidarSnapshot({ forzar = false } = {}) {
   if (!forzar && !debeRevalidar({ ultimaCargaMs, ahoraMs: Date.now() })) return;
   try {
-    const nuevo = await cargarSnapshot();
+    const nuevo = await cargarSnapshot(state.snapshot?.generated_at);
     ultimaCargaMs = Date.now();
-    if (nuevo.generated_at === state.snapshot?.generated_at) {
+    if (!nuevo || nuevo.generated_at === state.snapshot?.generated_at) {
       pintarFrescura();
       return;
     }

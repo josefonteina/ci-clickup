@@ -53,6 +53,9 @@ CACHE_SCHEMA = 1
 # en uno de los dos no divida en silencio quien escribe de quien lee.
 INSTANCIAS_ARCHIVADAS_KEY = "panel:instancias_archivadas"
 REVISION_CALIDAD_KEY = "panel:ultima_revision_calidad"
+# generated_at del snapshot publicado, como JSON string. Lo lee panel/api/snapshot.py
+# (SNAPSHOT_VERSION_KEY alla tambien): si se renombra, cambiar los dos juntos.
+SNAPSHOT_VERSION_KEY = "panel:snapshot_generated_at"
 DIAS_REVISION_CALIDAD = 45
 
 
@@ -421,8 +424,19 @@ def _upstash_set(key: str, value, upstash_url: str, upstash_token: str) -> None:
 
 
 def publish_snapshot(snapshot: dict, upstash_url: str, upstash_token: str) -> None:
-    """Publica el snapshot a Upstash Redis via REST API."""
+    """Publica el snapshot a Upstash Redis via REST API.
+
+    Despues del snapshot escribe su generated_at en SNAPSHOT_VERSION_KEY: el auto-refresh del
+    panel pregunta esa clave chica y baja los ~9 MB del snapshot solo si cambio. Sin esto cada
+    pestaña abierta bajaba el snapshot entero cada 5 min, y eso solo se llevaba la mayor parte
+    del bandwidth mensual de Upstash (medido 2026-10-15: 7 de 10 GB a mitad de mes).
+    El orden importa: con la version escrita antes, un panel podria ver una version nueva
+    mientras el snapshot viejo sigue publicado. Si esta escritura falla, el job falla a la vista:
+    los paneles abiertos quedarian con el snapshot anterior hasta la proxima publicacion.
+    """
     _upstash_set("panel:snapshot", snapshot, upstash_url, upstash_token)
+    if snapshot.get("generated_at"):
+        _upstash_set(SNAPSHOT_VERSION_KEY, snapshot["generated_at"], upstash_url, upstash_token)
 
 
 def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
