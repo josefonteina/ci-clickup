@@ -32,6 +32,7 @@ from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
     mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
+from upstash_json import comprimir, descomprimir
 
 load_dotenv()
 
@@ -197,13 +198,13 @@ def _guardar_historico(registros_nuevos: list) -> None:
     r = requests.get(f"{upstash_url}/get/panel:historico_no_ejecutadas", headers=headers)
     r.raise_for_status()
     raw = r.json().get("result")
-    historico = json.loads(raw) if raw else []
+    historico = descomprimir(raw) or []
     historico.extend(registros_nuevos)
 
     r2 = requests.post(
         f"{upstash_url}/set/panel:historico_no_ejecutadas",
         headers=headers,
-        data=json.dumps(historico).encode("utf-8"),
+        data=comprimir(historico).encode("utf-8"),
     )
     r2.raise_for_status()
 
@@ -221,7 +222,7 @@ def _purgar_historico(revertidos: list) -> None:
     r = requests.get(f"{upstash_url}/get/panel:historico_no_ejecutadas", headers=headers)
     r.raise_for_status()
     raw = r.json().get("result")
-    historico = json.loads(raw) if raw else []
+    historico = descomprimir(raw) or []
 
     def clave(h):
         return (h.get("empresa"), h.get("sucursal"), h.get("sector_lista"),
@@ -234,7 +235,7 @@ def _purgar_historico(revertidos: list) -> None:
     r2 = requests.post(
         f"{upstash_url}/set/panel:historico_no_ejecutadas",
         headers=headers,
-        data=json.dumps(quedan).encode("utf-8"),
+        data=comprimir(quedan).encode("utf-8"),
     )
     r2.raise_for_status()
 

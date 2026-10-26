@@ -20,7 +20,7 @@ QStash → .github/workflows/panel_snapshot.yml (6 disparos/día, 02:30-18:30 ho
 
 Vercel (proyecto con Root Directory = panel/)
   ├─ panel/api/login.py    → valida PANEL_PASSWORD, setea cookie de sesión firmada (HMAC)
-  ├─ panel/api/snapshot.py → valida la cookie, sirve el JSON de Upstash tal cual
+  ├─ panel/api/snapshot.py → valida la cookie, sirve el snapshot de Upstash (guardado en gzip, ver "Upstash: los valores grandes van comprimidos" en el CLAUDE.md raíz)
   └─ panel/index.html + panel/js/*.js → sitio estático (login, filtros, 6 pestañas);
        todo el cálculo de % / clasificación / anomalías se hace en el navegador
        (panel/js/metrics.js), no en el backend — el snapshot es crudo, fila por instancia

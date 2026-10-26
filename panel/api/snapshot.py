@@ -1,4 +1,6 @@
 # panel/api/snapshot.py
+import base64
+import gzip
 import json
 import os
 import sys
@@ -13,6 +15,9 @@ from _upstash import UpstashClient
 # generated_at del snapshot publicado. Lo escribe generar_snapshot_panel.py:publish_snapshot
 # (constante con el mismo nombre alla): si se renombra, cambiar los dos juntos.
 SNAPSHOT_VERSION_KEY = "panel:snapshot_generated_at"
+# Marca de valor comprimido. Es upstash_json.PREFIJO de la raiz del repo, copiado porque Vercel
+# despliega panel/ solo y no puede importarlo: si se cambia el formato, cambiar los dos juntos.
+PREFIJO_GZIP = "gz:"
 
 
 def sin_cambios(desde: str, version_raw) -> bool:
@@ -29,6 +34,21 @@ def sin_cambios(desde: str, version_raw) -> bool:
         return json.loads(version_raw) == desde
     except (TypeError, ValueError):
         return False
+
+
+def cuerpo_snapshot(raw: str, accept_encoding: str):
+    """(bytes a enviar, Content-Encoding o None) para el valor crudo de panel:snapshot.
+
+    El snapshot se guarda comprimido (ver upstash_json.py en la raiz): si el navegador acepta
+    gzip se le manda el gzip tal cual y lo descomprime el, sin gastar CPU de la funcion. Si no,
+    o si el valor es el JSON plano de antes de comprimir, se manda JSON plano.
+    """
+    if raw.startswith(PREFIJO_GZIP):
+        comprimido = base64.b64decode(raw[len(PREFIJO_GZIP):])
+        if "gzip" in (accept_encoding or "").lower():
+            return comprimido, "gzip"
+        return gzip.decompress(comprimido), None
+    return raw.encode("utf-8"), None
 
 
 def _parse_cookies(header_value: str) -> dict:
@@ -73,10 +93,16 @@ class handler(BaseHTTPRequestHandler):
             self._send_json(502, {"error": "No se pudo cargar el panel, reintentar"})
             return
 
+        if not isinstance(raw, str):
+            raw = json.dumps(raw)
+        cuerpo, encoding = cuerpo_snapshot(raw, self.headers.get("Accept-Encoding", ""))
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        if encoding:
+            self.send_header("Content-Encoding", encoding)
+        self.send_header("Content-Length", str(len(cuerpo)))
         self.end_headers()
-        self.wfile.write(raw.encode("utf-8") if isinstance(raw, str) else json.dumps(raw).encode("utf-8"))
+        self.wfile.write(cuerpo)
 
     def _send_json(self, status: int, payload: dict) -> None:
         self.send_response(status)

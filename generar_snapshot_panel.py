@@ -25,6 +25,7 @@ from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
     build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
+from upstash_json import comprimir, descomprimir
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
     mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
@@ -56,6 +57,9 @@ REVISION_CALIDAD_KEY = "panel:ultima_revision_calidad"
 # generated_at del snapshot publicado, como JSON string. Lo lee panel/api/snapshot.py
 # (SNAPSHOT_VERSION_KEY alla tambien): si se renombra, cambiar los dos juntos.
 SNAPSHOT_VERSION_KEY = "panel:snapshot_generated_at"
+# Claves que se guardan comprimidas (ver upstash_json.py): las grandes. Las chicas, como
+# SNAPSHOT_VERSION_KEY, siguen en JSON plano porque el endpoint del panel las lee tal cual.
+CLAVES_COMPRIMIDAS = {"panel:snapshot", "panel:instances_cache"}
 DIAS_REVISION_CALIDAD = 45
 
 
@@ -89,7 +93,7 @@ def _año_de_instancia(registro: dict) -> int | None:
 
 def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str) -> list:
     raw = _upstash_get(INSTANCIAS_ARCHIVADAS_KEY, upstash_url, upstash_token)
-    archivadas = json.loads(raw) if raw else []
+    archivadas = descomprimir(raw) or []
     return [a for a in archivadas if _año_de_instancia(a) == año]
 
 
@@ -418,7 +422,7 @@ def _upstash_set(key: str, value, upstash_url: str, upstash_token: str) -> None:
     r = requests.post(
         f"{upstash_url}/set/{key}",
         headers={"Authorization": f"Bearer {upstash_token}"},
-        data=json.dumps(value).encode("utf-8"),
+        data=(comprimir(value) if key in CLAVES_COMPRIMIDAS else json.dumps(value)).encode("utf-8"),
     )
     r.raise_for_status()
 
@@ -466,7 +470,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
     space_id = client.get_space_by_name(team_id, CLICKUP_SPACE_NAME)
 
     cache_raw = _upstash_get("panel:instances_cache", upstash_url, upstash_token)
-    cache_envelope = json.loads(cache_raw) if cache_raw else {}
+    cache_envelope = descomprimir(cache_raw) or {}
     if isinstance(cache_envelope, dict) and cache_envelope.get("schema") == CACHE_SCHEMA:
         cache = cache_envelope.get("entries", {})
     else:
@@ -496,7 +500,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
     instances = merge_instancias(instances_vivas, instances_archivadas)
 
     historico_raw = _upstash_get("panel:historico_no_ejecutadas", upstash_url, upstash_token)
-    historico = json.loads(historico_raw) if historico_raw else []
+    historico = descomprimir(historico_raw) or []
 
     snapshot = build_snapshot(instances, historico)
     publish_snapshot(snapshot, upstash_url, upstash_token)

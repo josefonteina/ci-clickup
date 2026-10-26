@@ -15,7 +15,6 @@ Uso:
 """
 
 import os
-import json
 import requests
 import sys
 import time
@@ -31,6 +30,7 @@ from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
     mapa_ubicaciones, resolver_ubicacion, folders_conocidos, verificar_sin_subfolders,
 )
+from upstash_json import comprimir, descomprimir
 
 load_dotenv()
 
@@ -162,7 +162,7 @@ def _leer_archivo() -> list:
             time.sleep(2 ** attempt)
     r.raise_for_status()
     raw = r.json().get("result")
-    return json.loads(raw) if raw else []
+    return descomprimir(raw) or []
 
 
 def _escribir_archivo(archivo: list) -> None:
@@ -174,7 +174,7 @@ def _escribir_archivo(archivo: list) -> None:
             r = requests.post(
                 f"{upstash_url}/set/{INSTANCIAS_ARCHIVADAS_KEY}",
                 headers=headers,
-                data=json.dumps(archivo).encode("utf-8"),
+                data=comprimir(archivo).encode("utf-8"),
                 timeout=UPSTASH_TIMEOUT,
             )
             break

@@ -311,6 +311,14 @@ def test_procesar_lista_continua_tras_error_en_get_task_detail(capsys):
 import json
 from unittest.mock import patch
 from purgar_instancias_antiguas import _leer_archivo, _escribir_archivo
+from upstash_json import comprimir, descomprimir
+
+
+def _guardado_comprimido(mock_post):
+    """Lo que se mandó a Upstash, exigiendo que haya viajado comprimido (ver upstash_json.py)."""
+    data = mock_post.call_args.kwargs["data"]
+    assert data.startswith(b"gz:")
+    return descomprimir(data.decode("ascii"))
 
 
 def test_leer_archivo_devuelve_lista_vacia_si_no_hay_clave_previa(monkeypatch):
@@ -350,7 +358,7 @@ def test_escribir_archivo_hace_post_con_la_lista_completa(monkeypatch):
     with patch("purgar_instancias_antiguas.requests.post") as mock_post:
         mock_post.return_value.raise_for_status = lambda: None
         _escribir_archivo([{"cod": 61}, {"cod": 62}])
-    body = json.loads(mock_post.call_args.kwargs["data"])
+    body = _guardado_comprimido(mock_post)
     assert body == [{"cod": 61}, {"cod": 62}]
     url = mock_post.call_args.args[0]
     assert "panel:instancias_archivadas" in url
@@ -618,3 +626,12 @@ def test_run_continua_tras_error_en_una_sucursal_y_sale_con_codigo_1(monkeypatch
             assert False, "debia salir con sys.exit(1)"
         except SystemExit as e:
             assert e.code == 1
+
+
+def test_leer_archivo_entiende_la_clave_comprimida(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("purgar_instancias_antiguas.requests.get") as mock_get:
+        mock_get.return_value.json.return_value = {"result": comprimir([{"cod": 61}])}
+        mock_get.return_value.raise_for_status = lambda: None
+        assert _leer_archivo() == [{"cod": 61}]

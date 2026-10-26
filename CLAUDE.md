@@ -377,6 +377,20 @@ por qué el chat inyecta la vista del panel en código y no por prompt.
 | Vercel env var | `PANEL_SESSION_SECRET` | Secreto de firma HMAC de la cookie de sesión |
 | Vercel env var | `GEMINI_API_KEY` | Google AI Studio (capa gratis) para el chat de IA |
 
+### Upstash: los valores grandes van comprimidos
+
+`panel:snapshot`, `panel:instances_cache`, `panel:instancias_archivadas` y
+`panel:historico_no_ejecutadas` se guardan con `upstash_json.comprimir` (`gz:` + base64 de gzip)
+y se leen con `upstash_json.descomprimir`, que entiende también el JSON plano viejo. **Nunca volver
+a `json.dumps`/`json.loads` directo sobre esas claves:** el plan gratis de Upstash corta *todos* los
+comandos —también las lecturas, y con eso el login del panel— al agotar el ancho de banda mensual,
+y eso pasó el 2026-10-25 con los valores en plano. Las claves chicas (`panel:snapshot_generated_at`,
+`panel:ultima_revision_calidad`, `panel:login_attempts:*`) siguen en JSON plano.
+`panel/api/snapshot.py` sirve el gzip tal cual al navegador (`Content-Encoding: gzip`) y copia el
+prefijo en `PREFIJO_GZIP` — hay un test que falla si los dos se separan. Supabase y Neon se
+evaluaron y descartaron: su plan gratis tiene igual o menos egress (5 GB) que Upstash. Detalle en
+`docs/historial-incidentes.md`.
+
 ## Archivado de tareas no ejecutadas
 
 Las tareas Diario/Semanal/Quincenal/Mensual que nunca se cierran dentro de su período quedaban abiertas indefinidamente en ClickUp (vencidas en rojo para siempre), ensuciando la vista de las Lists. `archivar_no_ejecutadas.py` corre mensualmente (día 5, `.github/workflows/archivar_no_ejecutadas.yml`) y cambia el status de esas tareas a **NO EJECUTADO** (`type: done`, agregado a `STATUSES` en `clickup_api.py`) — nunca las elimina, solo las cierra con un status distinto de `EJECUTADO`. `type: done` y no `closed` porque ClickUp solo permite un status `closed` por List y `EJECUTADO` ya lo ocupa (confirmado contra la API real el 2026-08-01, 400 "Closed is a required status type and there can only be one" al intentar un segundo).

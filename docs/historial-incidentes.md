@@ -461,3 +461,26 @@ de que una fila borrada del Excel dejó instancias que el panel ya no cuenta. Ha
 
 La regla operativa que salió de todo esto vive en `CLAUDE.md`, sección "Mover o eliminar una
 tarea del Excel".
+
+## Upstash agotó el ancho de banda mensual y el panel dejó de iniciar sesión (2026-10-25)
+
+- **Síntoma:** el login del panel daba error. Desde el 2026-10-25 12:30 UTC todas las corridas de
+  `panel_snapshot.yml` fallan en 25 s con `403` en el primer `GET panel:instances_cache`.
+- **Medido el 2026-10-26:** Upstash rechaza **todo** comando, incluso `DBSIZE` y `GET`, con
+  `ERR This database has reached current Fixed plan limits`. Que fallen también las lecturas
+  descarta "memoria llena" (256 MB solo bloquearía escrituras): es la cuota mensual de ancho de
+  banda, que el 2026-10-15 ya iba 7 de 10 GB. `login.py` consulta el rate-limit en Upstash antes
+  de mirar la contraseña, así que el login muere con la base.
+- **Por qué no alcanzó el fix del 2026-10-15** (auto-refresh con `?desde=`): ese fix sacó las
+  descargas repetidas de las pestañas abiertas, pero cada corrida del snapshot sigue moviendo ~4
+  valores de ~9 MB (leer cache + archivadas, escribir snapshot + cache) × 6 corridas/día, más
+  ~9 MB por cada carga del panel y por cada pestaña abierta cada vez que se publica un snapshot
+  nuevo. Solo el script ya ronda los 5–6 GB/mes.
+- **Descartado: migrar a Supabase o Neon.** Sus planes gratis tienen 5 GB/mes de egress (Supabase
+  documenta 5 GB sin cache + 5 GB con cache), igual o menos que Upstash; con el mismo tamaño de
+  payload se hubieran cortado antes. El problema es el tamaño de lo que viaja, no el proveedor.
+- **Arreglo:** `upstash_json.py` guarda los 4 valores grandes como gzip+base64 y
+  `panel/api/snapshot.py` se lo manda al navegador con `Content-Encoding: gzip` sin
+  descomprimirlo. Con el fixture del panel, 1160 KB pasan a 40 KB en Upstash; con datos reales se
+  espera bastante menos que eso (son menos repetitivos), pero igual un orden de magnitud.
+

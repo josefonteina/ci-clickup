@@ -5,6 +5,14 @@ import archivar_no_ejecutadas
 from archivar_no_ejecutadas import es_candidata, primer_dia_mes_actual, FRECUENCIAS_ARCHIVABLES, COD_EXCLUIDOS
 from archivar_no_ejecutadas import procesar_lista, run, _guardar_historico
 from archivar_no_ejecutadas import es_revertible, revertir_lista, _purgar_historico
+from upstash_json import comprimir, descomprimir
+
+
+def _guardado_comprimido(mock_post):
+    """Lo que se mandó a Upstash, exigiendo que haya viajado comprimido (ver upstash_json.py)."""
+    data = mock_post.call_args.kwargs["data"]
+    assert data.startswith(b"gz:")
+    return descomprimir(data.decode("ascii"))
 
 CUTOFF = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
@@ -247,7 +255,7 @@ def test_guardar_historico_agrega_a_lista_existente(monkeypatch):
         mock_get.return_value.raise_for_status = lambda: None
         mock_post.return_value.raise_for_status = lambda: None
         _guardar_historico([{"cod": 61}])
-    body = json.loads(mock_post.call_args.kwargs["data"])
+    body = _guardado_comprimido(mock_post)
     assert body == [{"cod": 1}, {"cod": 61}]
 
 
@@ -260,7 +268,7 @@ def test_guardar_historico_arranca_vacio_si_no_hay_clave_previa(monkeypatch):
         mock_get.return_value.raise_for_status = lambda: None
         mock_post.return_value.raise_for_status = lambda: None
         _guardar_historico([{"cod": 61}])
-    body = json.loads(mock_post.call_args.kwargs["data"])
+    body = _guardado_comprimido(mock_post)
     assert body == [{"cod": 61}]
 
 
@@ -498,7 +506,7 @@ def test_purgar_historico_saca_solo_los_registros_revertidos():
             archivar_no_ejecutadas.requests, "post") as mock_post:
         mock_get.return_value.json.return_value = {"result": json.dumps(historico)}
         _purgar_historico(revertidos)
-    enviado = json.loads(mock_post.call_args.kwargs["data"].decode("utf-8"))
+    enviado = _guardado_comprimido(mock_post)
     # El sector_lista es parte de la clave: la de DEPOSITO no se toca aunque
     # comparta empresa/sucursal/cod/periodo con la revertida.
     assert [(h["sector_lista"], h["cod"]) for h in enviado] == [("DEPOSITO", 10), ("SALA VENTA", 61)]
@@ -515,3 +523,15 @@ def test_es_candidata_false_si_ya_esta_en_no_ejecutado():
     estaban en el historico desde el 05/08. Mismo criterio que open_subtareas en
     reasignar_auditor.py, que tambien excluye ("closed", "done")."""
     assert es_candidata(_task(status_type="done"), "Diario", cod=61, cutoff=CUTOFF) is False
+
+
+def test_guardar_historico_entiende_el_historico_ya_comprimido(monkeypatch):
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
+    with patch("archivar_no_ejecutadas.requests.get") as mock_get, \
+         patch("archivar_no_ejecutadas.requests.post") as mock_post:
+        mock_get.return_value.json.return_value = {"result": comprimir([{"cod": 1}])}
+        mock_get.return_value.raise_for_status = lambda: None
+        mock_post.return_value.raise_for_status = lambda: None
+        _guardar_historico([{"cod": 61}])
+    assert _guardado_comprimido(mock_post) == [{"cod": 1}, {"cod": 61}]

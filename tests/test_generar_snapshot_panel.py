@@ -3,6 +3,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
 import generar_snapshot_panel
+from upstash_json import comprimir, descomprimir
 from generar_snapshot_panel import _epoch_ms_to_iso, _is_current_year, checklist_criterios, instance_to_dict, fetch_instances
 
 
@@ -519,7 +520,26 @@ def test_publish_snapshot_sends_post_with_bearer_token_and_json_body():
     args, kwargs = mock_post.call_args
     assert args[0] == "https://x.upstash.io/set/panel:snapshot"
     assert kwargs["headers"]["Authorization"] == "Bearer tok123"
-    assert b'"instances"' in kwargs["data"]
+    # Comprimido: el snapshot plano (~9 MB) agotó el ancho de banda mensual de Upstash.
+    assert kwargs["data"].startswith(b"gz:")
+    assert descomprimir(kwargs["data"].decode("ascii")) == {"instances": []}
+
+
+def test_upstash_set_comprime_el_cache_de_instancias():
+    with patch("generar_snapshot_panel.requests.post") as mock_post:
+        mock_post.return_value.raise_for_status = lambda: None
+        generar_snapshot_panel._upstash_set(
+            "panel:instances_cache", {"schema": 1, "entries": {}}, "https://x.upstash.io", "tok123",
+        )
+    data = mock_post.call_args.kwargs["data"]
+    assert data.startswith(b"gz:")
+    assert descomprimir(data.decode("ascii")) == {"schema": 1, "entries": {}}
+
+
+def test_cargar_instancias_archivadas_lee_la_clave_comprimida():
+    archivadas = [{"cod": 61, "start_date": "2026-07-01"}]
+    with patch("generar_snapshot_panel._upstash_get", return_value=comprimir(archivadas)):
+        assert generar_snapshot_panel.cargar_instancias_archivadas(2026, "u", "t") == archivadas
 
 
 def test_publish_snapshot_escribe_la_version_despues_del_snapshot():
@@ -744,8 +764,10 @@ def _generate_env(monkeypatch):
     monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "tok123")
 
 
-def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch):
-    """Un cache con el schema vigente se reusa normalmente (no se trata como vacio)."""
+@pytest.mark.parametrize("codificar", [json.dumps, comprimir], ids=["json_plano_viejo", "comprimido"])
+def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch, codificar):
+    """Un cache con el schema vigente se reusa normalmente (no se trata como vacio), tanto
+    el comprimido como el JSON plano que quedo en Upstash de antes de comprimir."""
     _generate_env(monkeypatch)
     excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE", "area": "TESORERÍA", "frecuencia": "Diario"}]
     mock_client = MagicMock()
@@ -772,7 +794,7 @@ def test_generate_usa_el_cache_cuando_el_schema_coincide(monkeypatch):
 
     def fake_upstash_get(key, url, token):
         if key == "panel:instances_cache":
-            return json.dumps(cache_previo)
+            return codificar(cache_previo)
         return None
 
     with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
