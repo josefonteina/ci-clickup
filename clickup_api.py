@@ -255,6 +255,12 @@ class ClickUpClient:
     def update_list_name(self, list_id: str, name: str) -> None:
         self._put(f"/list/{list_id}", {"name": name})
 
+    def rodar_task(self, task_id: str, name: str, start_ms: int) -> None:
+        """Cambia nombre y start_date de una tarea en un solo PUT (instancia S/necesidad
+        que rueda de fecha). Conserva checklist, campos, asignados y watchers."""
+        self._put(f"/task/{task_id}", {"name": name, "start_date": start_ms,
+                                        "start_date_time": True})
+
     def update_task_status(self, task_id: str, status: str) -> None:
         self._put(f"/task/{task_id}", {"status": status})
 

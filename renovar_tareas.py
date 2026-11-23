@@ -455,15 +455,28 @@ def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: li
         print(f"  [--] Ya se creó una instancia hoy ({task_name}).")
         return
 
-    # No se acumulan instancias sin ejecutar: la de un dia anterior que sigue
-    # abierta (no fue cerrada) se elimina y se reemplaza por la de hoy, en vez
-    # de quedar indefinidamente con una fecha vieja.
+    start_ms = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+
+    # No se acumulan instancias sin ejecutar ni quedan con fecha vieja: la de un dia
+    # anterior que sigue abierta RUEDA a hoy (nombre + start_date) con un solo PUT.
+    # Hasta 2026-11-23 se borraba y se recreaba: ~9 requests por tarea (81 tareas por
+    # dia solo en NEOMARKET, ~11 min de Actions), un email de asignacion diario al
+    # auditor y la perdida de lo que hubiera cargado sin cerrar.
     prefix = f"{base_name} - "
     mis_instancias = [task for task in container_tasks if task["name"].startswith(prefix)]
-    abiertas = [task for task in mis_instancias if task["status"]["type"] != "closed"]
-    for task in abiertas:
-        print(f"  [DELETE] '{task['name']}' no se ejecutó, se reemplaza por la de hoy.")
-        client.delete_task(task["id"])
+    abiertas = sorted((task for task in mis_instancias if task["status"]["type"] != "closed"),
+                      key=lambda task: task["name"])
+    if abiertas:
+        a_rodar, sobrantes = abiertas[-1], abiertas[:-1]
+        for task in sobrantes:
+            print(f"  [DELETE] '{task['name']}' duplicada abierta, se elimina.")
+            client.delete_task(task["id"])
+        try:
+            client.rodar_task(a_rodar["id"], task_name, start_ms)
+            print(f"  [RUEDA] '{a_rodar['name']}' -> '{task_name}'")
+        except Exception as e:
+            print(f"  [ERROR] no se pudo rodar '{a_rodar['name']}': {e}")
+        return
 
     if assign:
         assignee_ids = [members[e] for e in t["correos"] if e in members]
@@ -475,7 +488,6 @@ def _run_bajo_demanda(t: dict, empresa: str, base_name: str, container_tasks: li
 
     cf_values   = build_custom_field_values(t, field_ids)
     description = build_doc_content(t, empresa)
-    start_ms    = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
 
     ok = _crear_tarea(t, empresa, task_name, start_ms, None,
                        client, list_id, container_id, assignee_ids, cf_values, description, watcher_ids)

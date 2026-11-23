@@ -431,14 +431,15 @@ def test_run_bajo_demanda_crea_primera_instancia_si_no_hay_ninguna():
     assert kwargs["start_ms"] == int(datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
 
 
-def test_run_bajo_demanda_reemplaza_instancia_abierta_no_ejecutada():
-    """Una instancia abierta de un dia anterior (no ejecutada) no debe acumularse:
-    se elimina y se crea la de hoy en su lugar."""
+def test_run_bajo_demanda_rueda_de_fecha_la_instancia_abierta_sin_recrearla():
+    """Una instancia abierta de un dia anterior (no ejecutada) no debe acumularse ni
+    quedar con fecha vieja: se le cambia nombre y start_date a hoy con UN solo PUT.
+    Antes se borraba y se recreaba (~9 requests por tarea, ~11 min diarios de
+    NEOMARKET en Actions, y un email de asignacion diario al auditor)."""
     t = _tarea_bajo_demanda()
     base_name = f"Tarea {t['cod']}: {t['nombre']}"
     now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
     client = MagicMock()
-    client.create_task.return_value = "task_789"
     container_tasks = [{"id": "task_old", "name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
 
     _run_bajo_demanda(
@@ -450,9 +451,56 @@ def test_run_bajo_demanda_reemplaza_instancia_abierta_no_ejecutada():
         members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
     )
 
-    client.delete_task.assert_called_once_with("task_old")
-    client.create_task.assert_called_once()
-    assert client.create_task.call_args.kwargs["name"] == f"{base_name} - 2026-07-02"
+    client.rodar_task.assert_called_once_with(
+        "task_old", f"{base_name} - 2026-07-02",
+        int(datetime(2026, 7, 2, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000),
+    )
+    client.create_task.assert_not_called()
+    client.delete_task.assert_not_called()
+    client.create_checklist.assert_not_called()
+    client.add_watcher.assert_not_called()
+
+
+def test_run_bajo_demanda_con_varias_abiertas_rueda_la_mas_nueva_y_borra_el_resto():
+    """Nunca deberia haber mas de una abierta, pero si las hay no se acumulan."""
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    container_tasks = [
+        {"id": "vieja", "name": f"{base_name} - 2026-05-01", "status": {"type": "open"}},
+        {"id": "nueva", "name": f"{base_name} - 2026-07-01", "status": {"type": "custom"}},
+    ]
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, container_tasks=container_tasks, existing_names=set(),
+        now=now, client=client, list_id="list_xyz", container_id="container_1",
+        field_ids={}, members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    assert client.rodar_task.call_args.args[0] == "nueva"
+    client.delete_task.assert_called_once_with("vieja")
+    client.create_task.assert_not_called()
+
+
+def test_run_bajo_demanda_si_falla_el_put_no_crea_otra_ni_rompe():
+    """Si el PUT falla la instancia vieja queda como estaba (la proxima corrida
+    reintenta); crear una nueva al lado la duplicaria."""
+    t = _tarea_bajo_demanda()
+    base_name = f"Tarea {t['cod']}: {t['nombre']}"
+    now = datetime(2026, 7, 2, 10, 0, 0, tzinfo=timezone.utc)
+    client = MagicMock()
+    client.rodar_task.side_effect = Exception("500")
+    container_tasks = [{"id": "task_old", "name": f"{base_name} - 2026-06-01", "status": {"type": "open"}}]
+
+    _run_bajo_demanda(
+        t, t["empresa"], base_name, container_tasks=container_tasks, existing_names=set(),
+        now=now, client=client, list_id="list_xyz", container_id="container_1",
+        field_ids={}, members={"auditor@apolo.com.py": 111}, watcher_ids=[111],
+    )
+
+    client.create_task.assert_not_called()
+    client.delete_task.assert_not_called()
 
 
 def test_run_bajo_demanda_crea_siguiente_si_todas_cerradas():
