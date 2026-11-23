@@ -56,7 +56,22 @@ jobs:
     steps:
       - name: Renovar tareas - redisparar si hoy no hubo ningun run
         run: |
-          hoy=$(date -u +%Y-%m-%d)
+          # "Hoy" es el dia de PARAGUAY (UTC-3 fijo), no el UTC. Con el dia UTC, un tick
+          # que llegaba atrasado despues de las 00:00Z (21:00 PY) no encontraba ningun
+          # renovar del nuevo dia UTC -- el de QStash recien corre a las 03:41Z -- y
+          # redisparaba uno de ~32 min, mas el de las 03:41Z igual. Paso 13 de los
+          # primeros 23 dias de noviembre 2026 (~550 min de cuota tirados en el mes).
+          # Aritmetica con una sola unidad, igual que renovar_diario.yml (ver nota de
+          # 'ago' abajo); nada de TZ='America/Asuncion', que sin tzdata cae a UTC.
+          hoy=$(date -u -d '3 hours ago' +%Y-%m-%d)
+          hora_py=$(date -u -d '3 hours ago' +%H)
+          # El disparo de QStash es a las 00:41 PY: antes de las 02:00 PY todavia no
+          # hay por que esperar un run del dia, y redisparar ahi lo duplica.
+          if [ "$((10#$hora_py))" -lt 2 ]; then
+            echo "Son las $hora_py h en Paraguay, antes de la ventana de renovar. No se revisa."
+            exit 0
+          fi
+          desde="${hoy}T03:00:00Z"   # medianoche de Paraguay, en UTC
           # Cuenta runs de HOY en cualquier estado (queued/in_progress/completed) y con
           # cualquier conclusion. La condicion es "no hubo NINGUNO", no "no hubo uno
           # exitoso", a proposito: una corrida que falla sola se redispararia en cada
@@ -64,8 +79,8 @@ jobs:
           # visible en Actions y en la notificacion del job.
           n=$(gh run list -R "$REPO" --workflow renovar_diario.yml --limit 50 \
                 --json createdAt \
-                --jq "[.[] | select(.createdAt | startswith(\"$hoy\"))] | length")
-          echo "runs de renovar_diario.yml hoy ($hoy): $n"
+                --jq "[.[] | select(.createdAt >= \"$desde\")] | length")
+          echo "runs de renovar_diario.yml hoy ($hoy en Paraguay, desde $desde): $n"
           if [ "$n" -eq 0 ]; then
             echo "::warning::El disparo programado de renovar_diario no llego. Redisparando."
             gh workflow run renovar_diario.yml -R "$REPO" --ref "$RAMA"
