@@ -401,14 +401,15 @@ def _extraer_task_id(referencia: str) -> str:
     return referencia
 
 
-def build_snapshot(instances: list, historico: list = None) -> dict:
-    """Construye el snapshot con timestamp de generación, instancias, y el
-    histórico de tareas archivadas como NO EJECUTADO (ver
-    archivar_no_ejecutadas.py) para la pestaña "Histórico" del panel."""
+def build_snapshot(instances: list) -> dict:
+    """Construye el snapshot con timestamp de generación e instancias.
+
+    Ya no embebe panel:historico_no_ejecutadas: la pestaña "Histórico" se quitó
+    del panel el 2026-11-26. Esa clave la sigue escribiendo
+    archivar_no_ejecutadas.py (la usa --revertir), pero el panel no la lee."""
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instances": instances,
-        "historico": historico or [],
     }
 
 
@@ -499,10 +500,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 
-    historico_raw = _upstash_get("panel:historico_no_ejecutadas", upstash_url, upstash_token)
-    historico = descomprimir(historico_raw) or []
-
-    snapshot = build_snapshot(instances, historico)
+    snapshot = build_snapshot(instances)
     publish_snapshot(snapshot, upstash_url, upstash_token)
     try:
         _upstash_set(

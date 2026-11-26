@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, filtrarHistoricoPorFecha, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -147,26 +147,8 @@ test("rangoQuincena: dia > 15 da la segunda quincena hasta el ultimo dia del mes
   assert.deepEqual(rangoQuincena("2026-02-20"), { desde: "2026-02-16", hasta: "2026-02-28" });
 });
 
-test("filtrarHistoricoPorFecha: filtra por anio/mes de archivado_en, no de due_date", () => {
-  const historico = [
-    { cod: 1, due_date: "2026-01-01T00:00:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-    { cod: 2, due_date: "2026-07-05T00:00:00Z", archivado_en: "2026-08-05T10:00:00Z" },
-  ];
-  assert.deepEqual(filtrarHistoricoPorFecha(historico, { anio: 2026, mes: 7 }).map((h) => h.cod), [1]);
-});
 
-test("filtrarHistoricoPorFecha: sin 'mes' trae todo el anio", () => {
-  const historico = [
-    { cod: 1, archivado_en: "2026-01-05T10:00:00Z" },
-    { cod: 2, archivado_en: "2026-11-05T10:00:00Z" },
-    { cod: 3, archivado_en: "2025-11-05T10:00:00Z" },
-  ];
-  assert.deepEqual(filtrarHistoricoPorFecha(historico, { anio: 2026 }).map((h) => h.cod), [1, 2]);
-});
 
-test("filtrarHistoricoPorFecha: registro sin archivado_en se excluye", () => {
-  assert.deepEqual(filtrarHistoricoPorFecha([{ cod: 1, archivado_en: null }], { anio: 2026 }), []);
-});
 
 test("tareasBajaFrecuencia: Cuatrimestral se trata como baja frecuencia en ventana mes", () => {
   const instances = [

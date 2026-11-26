@@ -42,8 +42,8 @@ test("round-trip: deserializar(serializar(estado)) devuelve el mismo estado de v
     ejecutivoModo: "sucursal", ejecutivoEmpresa: "NEOMARKET SA",
     filtro: { tab: "desglose", campo: "sucursal", valor: "CDE" },
     anomaliasFiltros: [{ campo: "criterio", valor: "Faltante: grave, urgente" }],
-    desgloseBusqueda: "arqueo", anomaliasBusqueda: "", historicoBusqueda: "", evolucionBusqueda: "sala",
-    desgloseOrden: { campo: "porcentaje", dir: "desc" }, anomaliasOrden: null, historicoOrden: { campo: "cod", dir: "asc" },
+    desgloseBusqueda: "arqueo", anomaliasBusqueda: "", evolucionBusqueda: "sala",
+    desgloseOrden: { campo: "porcentaje", dir: "desc" }, anomaliasOrden: null,
   };
   assert.deepEqual(deserializarEstado(serializarEstado(s, crearEstadoInicial(NOW)), crearEstadoInicial(NOW)), s);
 });
@@ -104,7 +104,7 @@ test("deserializarEstado: ignora parametros desconocidos sin romper", () => {
 
 test("VENTANAS y TABS exponen los valores que la UI ofrece", () => {
   assert.deepEqual(VENTANAS, ["dia", "semana", "quincena", "mes", "trimestre", "anio"]);
-  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"]);
+  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad"]);
 });
 
 test("crearEstadoInicial: sucursales arranca como lista vacia (= todas las sucursales)", () => {

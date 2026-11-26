@@ -10,6 +10,13 @@ o cualquier cosa que escriba en Upstash.
 
 ## Panel de Control (dashboard web)
 
+> **2026-11-26: se quitó la pestaña Histórico** (a pedido: no aportaba y tenía muchos datos). El panel
+> quedó en 6 pestañas; `build_snapshot` ya no embebe `historico`, el chat perdió `get_historico`
+> y `filtrarHistoricoPorFecha`, e `initChat` pasó a `initChat(obtenerInstances, obtenerVista)`.
+> Toda mención a Histórico más abajo es historia. Un link viejo con `tab=historico` cae al
+> Ejecutivo (`TABS` lo descarta). `archivar_no_ejecutadas.py` sigue escribiendo
+> `panel:historico_no_ejecutadas` (lo usa `--revertir`).
+
 Dashboard de solo lectura para gerencia y auditores: % de cumplimiento (general, por área/frecuencia/código de tarea) y vista de anomalías detectadas. Diseño completo en `docs/superpowers/specs/2026-07-16-panel-control-design.md`, plan de implementación en `docs/superpowers/plans/2026-07-16-panel-control.md`.
 
 ```

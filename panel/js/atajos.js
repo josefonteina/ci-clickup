@@ -8,7 +8,6 @@ const PESTANAS = [
   { valor: "desglose", etiqueta: "Desglose" },
   { valor: "evolucion", etiqueta: "Evolución" },
   { valor: "anomalias", etiqueta: "Anomalías" },
-  { valor: "historico", etiqueta: "Histórico" },
   { valor: "calidad", etiqueta: "Calidad" },
 ];
 

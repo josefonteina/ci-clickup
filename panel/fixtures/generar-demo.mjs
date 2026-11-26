@@ -125,15 +125,6 @@ if (plantilla) {
   );
 }
 
-const historico = instances
-  .filter((i) => i.status === "no ejecutado")
-  .slice(0, 40)
-  .map((i) => ({
-    empresa: i.empresa, sucursal: i.sucursal, sector_lista: i.sector_lista,
-    cod: i.cod, nombre: i.nombre, periodo: i.periodo,
-    due_date: i.due_date, archivado_en: iso(ANIO, 8, 5),
-  }));
-
-const snapshot = { generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(), instances, historico };
+const snapshot = { generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(), instances };
 writeFileSync(new URL("./snapshot-demo.json", import.meta.url), JSON.stringify(snapshot));
-console.log(`snapshot-demo.json: ${instances.length} instancias, ${historico.length} en historico`);
+console.log(`snapshot-demo.json: ${instances.length} instancias`);

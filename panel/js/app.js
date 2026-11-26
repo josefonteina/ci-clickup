@@ -1,5 +1,5 @@
 // panel/js/app.js
-import { renderResumen, renderDesglose, renderAnomalias, renderHistorico, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
@@ -370,15 +370,6 @@ function instanciasFiltradas() {
   });
 }
 
-function historicoFiltrado() {
-  const sucursales = new Set(state.sucursales);
-  return (state.snapshot.historico || []).filter((h) => {
-    if (state.empresa !== "todas" && h.empresa !== state.empresa) return false;
-    if (sucursales.size && !sucursales.has(h.sucursal)) return false;
-    return true;
-  });
-}
-
 // Solo se renderiza la pestaña visible. Antes se renderizaban las seis en cada cambio de
 // estado -- incluidas las ocultas -- lo que disparaba seis renders completos con cada tecla en
 // cualquier buscador del panel.
@@ -431,10 +422,6 @@ function renderizarTab(tab) {
       ...opcionesVentana,
       filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
       modo: state.anomaliasModo, rankingModo: state.anomaliasRankingModo,
-    });
-  } else if (tab === "historico") {
-    renderHistorico(document.getElementById("tab-historico"), historicoFiltrado(), {
-      orden: state.historicoOrden, busqueda: state.historicoBusqueda,
     });
   } else if (tab === "calidad") {
     renderCalidad(document.getElementById("tab-calidad"), filtradas, {
@@ -915,8 +902,8 @@ function wireFiltros() {
   document.getElementById("btn-descargar-todo").addEventListener("click", () => {
     descargarReporteCsv({ idBoton: "btn-descargar-todo", instancias: state.snapshot.instances, alcance: "" });
   });
-  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "historico-buscador": "historicoBusqueda", "evolucion-buscador": "evolucionBusqueda", "calidad-buscador": "calidadBusqueda" };
-  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-historico": "historicoOrden", "tab-calidad": "calidadOrden" };
+  const BUSQUEDA_STATE_KEY = { "desglose-buscador": "desgloseBusqueda", "anomalias-buscador": "anomaliasBusqueda", "evolucion-buscador": "evolucionBusqueda", "calidad-buscador": "calidadBusqueda" };
+  const ORDEN_STATE_KEY = { "tab-desglose": "desgloseOrden", "tab-anomalias": "anomaliasOrden", "tab-calidad": "calidadOrden" };
 
   document.querySelector("main").addEventListener("click", (e) => {
     const comentarioEl = e.target.closest("[data-toggle-comentario]");
@@ -1164,7 +1151,6 @@ async function iniciarDashboard() {
     });
     initChat(
       () => state.snapshot.instances,
-      () => state.snapshot.historico || [],
       // Sin esto el chat no sabe que periodo ni que filtros esta mirando el usuario: preguntado
       // por el KPI del Ejecutivo (ventana "mes") respondia sobre el anio completo, con otro numero.
       () => ({

@@ -11,7 +11,7 @@
 // por separado, lo que permitia estados internamente inconsistentes.
 
 export const VENTANAS = ["dia", "semana", "quincena", "mes", "trimestre", "anio"];
-export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"];
+export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad"];
 export const PROBLEMAS_CALIDAD = ["declara_con_sin_criterio", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"];
 export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable", "tipo"];
 export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
@@ -27,8 +27,8 @@ export const CAMPOS_VISTA = [
   "evolucionModo", "evolucionSucursal", "evolucionSector",
   "ejecutivoModo", "ejecutivoEmpresa",
   "filtro", "anomaliasFiltros", "anomaliasModo", "anomaliasRankingModo",
-  "desgloseBusqueda", "anomaliasBusqueda", "historicoBusqueda", "evolucionBusqueda",
-  "desgloseOrden", "anomaliasOrden", "historicoOrden",
+  "desgloseBusqueda", "anomaliasBusqueda", "evolucionBusqueda",
+  "desgloseOrden", "anomaliasOrden",
   "calidadBusqueda", "calidadOrden", "calidadFiltroProblema",
 ];
 
@@ -37,11 +37,11 @@ const CLAVES_SIMPLES = {
   empresa: "empresa", ventana: "v", fecha: "d", tab: "tab",
   agruparPor: "g", evolucionModo: "em", evolucionSucursal: "es", evolucionSector: "ex",
   ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am", anomaliasRankingModo: "ar",
-  desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", historicoBusqueda: "q_h", evolucionBusqueda: "q_e",
+  desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", evolucionBusqueda: "q_e",
   calidadBusqueda: "q_c", calidadFiltroProblema: "f_p",
 };
 
-const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", historicoOrden: "o_h", calidadOrden: "o_c" };
+const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", calidadOrden: "o_c" };
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -71,11 +71,9 @@ export function crearEstadoInicial(now = new Date()) {
     anomaliasRankingModo: "tasa",
     desgloseBusqueda: "",
     anomaliasBusqueda: "",
-    historicoBusqueda: "",
     evolucionBusqueda: "",
     desgloseOrden: null,
     anomaliasOrden: null,
-    historicoOrden: null,
     calidadBusqueda: "",
     calidadOrden: null,
     calidadFiltroProblema: null,
@@ -151,7 +149,6 @@ export function deserializarEstado(hash, defaults = crearEstadoInicial()) {
   estado.anomaliasRankingModo = unoDe(leer("ar", defaults.anomaliasRankingModo), MODOS_RANKING_ANOMALIAS, defaults.anomaliasRankingModo);
   estado.desgloseBusqueda = leer("q_d", "");
   estado.anomaliasBusqueda = leer("q_a", "");
-  estado.historicoBusqueda = leer("q_h", "");
   estado.evolucionBusqueda = leer("q_e", "");
   estado.calidadBusqueda = leer("q_c", "");
   estado.calidadFiltroProblema = PROBLEMAS_CALIDAD.includes(leer("f_p", "")) ? p.get("f_p") : null;

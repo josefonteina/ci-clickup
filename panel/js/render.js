@@ -534,40 +534,6 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   `;
 }
 
-export function renderHistorico(container, historico, { orden, busqueda }) {
-  let filas = historico;
-
-  if (busqueda) {
-    const q = busqueda.toLowerCase();
-    filas = filas.filter((h) =>
-      String(h.cod).includes(q) || h.nombre.toLowerCase().includes(q) ||
-      h.sucursal.toLowerCase().includes(q) || h.empresa.toLowerCase().includes(q));
-  }
-  filas = ordenarPor(filas, orden);
-
-  container.innerHTML = `
-    <input type="search" id="historico-buscador" placeholder="Buscar por código, nombre, sucursal o empresa" value="${escapeHtml(busqueda ?? "")}" />
-    ${filas.length === 0 ? `<p class="estado-vacio">No hay tareas archivadas todavía.</p>` : `
-      <div class="tabla-scroll"><table><thead><tr>
-        ${encabezadoOrdenable("empresa", "Empresa", orden)}
-        ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
-        ${encabezadoOrdenable("sector_lista", "Sector", orden)}
-        ${encabezadoOrdenable("cod", "Código", orden)}
-        ${encabezadoOrdenable("nombre", "Nombre", orden)}
-        ${encabezadoOrdenable("periodo", "Período", orden)}
-        ${encabezadoOrdenable("due_date", "Fecha Vencimiento", orden)}
-        ${encabezadoOrdenable("archivado_en", "Fecha Archivado", orden)}
-      </tr></thead><tbody>
-        ${filas.map((h) => `
-          <tr>
-            <td>${escapeHtml(h.empresa)}</td><td>${escapeHtml(h.sucursal)}</td><td>${escapeHtml(h.sector_lista ?? "")}</td>
-            <td>${h.cod}</td><td>${escapeHtml(h.nombre)}</td><td>${escapeHtml(h.periodo)}</td>
-            <td>${formatFechaVencimiento(h.due_date)}</td><td>${formatFechaVencimiento(h.archivado_en)}</td>
-          </tr>`).join("")}
-      </tbody></table></div>`}
-  `;
-}
-
 const NIVELES_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 const ETIQUETA_NIVEL = { empresa: "Empresa", sucursal: "Sucursal", sector: "Sector", tarea: "Tarea" };
 // Campo de instancia que agrupa cada nivel -- "tarea" no tiene entrada acá porque no es un solo

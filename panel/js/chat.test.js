@@ -374,27 +374,7 @@ test("ejecutarTool: listar_instancias filtra por 'estado'", () => {
   assert.equal(resultado.tareas[0].sucursal, "CDE");
 });
 
-test("ejecutarTool: get_historico filtra por anio/mes de archivado_en y por empresa/sucursal", () => {
-  const historico = [
-    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", cod: 20, nombre: "Tarea 20", periodo: "2026-06-02", due_date: "2026-06-02T23:59:00Z", archivado_en: "2026-08-05T10:00:00Z" },
-    { empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", cod: 30, nombre: "Tarea 30", periodo: "2026-06-03", due_date: "2026-06-03T23:59:00Z", archivado_en: "2026-07-06T10:00:00Z" },
-  ];
-  const resultado = ejecutarTool([], "get_historico", { anio: 2026, mes: 7 }, historico);
-  assert.equal(resultado.total, 2);
 
-  const porEmpresa = ejecutarTool([], "get_historico", { anio: 2026, mes: 7, empresa: "NEOMARKET SA" }, historico);
-  assert.equal(porEmpresa.total, 1);
-  assert.equal(porEmpresa.registros[0].sucursal, "CDE");
-});
-
-test("ejecutarTool: get_historico sin filtros usa el historico recibido, no el array de instancias", () => {
-  const historico = [
-    { empresa: "X", sucursal: "Y", archivado_en: "2026-01-01T00:00:00Z" },
-  ];
-  const resultado = ejecutarTool(INSTANCES, "get_historico", {}, historico);
-  assert.equal(resultado.total, 1);
-});
 
 test("ejecutarTool: listar_valores(campo='sucursal', empresa=X) solo trae sucursales de esa empresa", () => {
   const resultado = ejecutarTool(INSTANCES, "listar_valores", { campo: "sucursal", empresa: "NEOMARKET SA" });
@@ -430,14 +410,6 @@ test("ejecutarTool: nombre de empresa ambiguo tras match parcial (matchea mas de
   assert.match(resultado.error, /TRENTINO SA/);
 });
 
-test("ejecutarTool: get_historico resuelve empresa/sucursal parcial contra el propio historico, no contra instances", () => {
-  const historico = [
-    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-  ];
-  const resultado = ejecutarTool([], "get_historico", { anio: 2026, mes: 7, empresa: "Neomarket" }, historico);
-  assert.equal(resultado.total, 1);
-  assert.equal(resultado.registros[0].sucursal, "CDE");
-});
 
 test("markdownLiteAHtml: negrita se convierte en <strong>", () => {
   assert.equal(markdownLiteAHtml("**NEOMARKET SA**"), "<p><strong>NEOMARKET SA</strong></p>");
@@ -822,29 +794,7 @@ test("ejecutarTool: get_evolucion por sector con varias sucursales pide elegir u
   assert.match(resultado.error, /una sola sucursal/i);
 });
 
-test("ejecutarTool: get_historico con varias sucursales trae los registros de las dos", () => {
-  const historico = [
-    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-    { empresa: "NEOMARKET SA", sucursal: "BOX MATRIZ", cod: 20, nombre: "Tarea 20", periodo: "2026-06-02", due_date: "2026-06-02T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-    { empresa: "NEOMARKET SA", sucursal: "CD LUQUE", cod: 30, nombre: "Tarea 30", periodo: "2026-06-03", due_date: "2026-06-03T23:59:00Z", archivado_en: "2026-07-06T10:00:00Z" },
-  ];
-  const resultado = ejecutarTool([], "get_historico", {
-    anio: 2026, mes: 7, empresa: "NEOMARKET SA", sucursal: ["CDE", "BOX MATRIZ"],
-  }, historico);
-  assert.equal(resultado.total, 2);
-  assert.deepEqual(resultado.registros.map((r) => r.sucursal).sort(), ["BOX MATRIZ", "CDE"]);
-});
 
-test("ejecutarTool: get_historico con una sucursal inexistente en la lista devuelve error", () => {
-  const historico = [
-    { empresa: "NEOMARKET SA", sucursal: "CDE", cod: 10, nombre: "Tarea 10", periodo: "2026-06-01", due_date: "2026-06-01T23:59:00Z", archivado_en: "2026-07-05T10:00:00Z" },
-  ];
-  const resultado = ejecutarTool([], "get_historico", {
-    anio: 2026, mes: 7, sucursal: ["CDE", "NO EXISTE EN EL HISTORICO"],
-  }, historico);
-  assert.ok(resultado.error);
-  assert.match(resultado.error, /NO EXISTE EN EL HISTORICO/);
-});
 
 test("construirTarjetaResumen: el chip lista varias sucursales separadas por coma y espacio", () => {
   const tarjeta = construirTarjetaResumen(

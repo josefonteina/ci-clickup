@@ -19,7 +19,7 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 PESTANAS_PANEL = (
-    "Las pestanas del panel son EXACTAMENTE estas 7, en este orden -- nunca "
+    "Las pestanas del panel son EXACTAMENTE estas 6, en este orden -- nunca "
     "describas una inventando contenido, usa solo esto:\n"
     "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
     "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
@@ -43,10 +43,6 @@ PESTANAS_PANEL = (
     "rankings (sucursal, area, sector, criterio) se pueden medir en cantidad o en "
     "% de ejecuciones afectadas: la tasa es sobre las tareas EJECUTADAS del grupo, "
     "y es la unica medida comparable entre sucursales de distinto volumen.\n"
-    "- Historico: tabla de tareas que se archivaron por no haberse ejecutado "
-    "nunca dentro de su periodo (status NO EJECUTADO), con la fecha en que se "
-    "archivaron. Es un registro de que se archivo y cuando, NO una tendencia ni "
-    "un grafico de cumplimiento -- no la confundas con Evolucion.\n"
     "- Calidad: los registros mal cargados, no las anomalias. Cruza el campo "
     "'5 RESULTADO' contra el checklist CRITERIOS y lista cinco problemas: declara "
     "CON ANOMALIAS sin ningun criterio tildado (la anomalia no se ve en el panel), "
@@ -67,7 +63,7 @@ PESTANAS_PANEL = (
 # con la lista vieja de 4 ventanas y 5 pestanas cuando el panel ya tenia 6 de cada una (hay un
 # test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
-_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad")
+_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad")
 _AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable", "tipo")
 _MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -264,9 +260,7 @@ def _system_instruction(vista=None) -> str:
         "mora/dias de atraso (no porcentaje), listar_instancias cuando pregunten CUALES tareas "
         "puntuales estan en tal estado (no cuantas ni que porcentaje), get_ranking_anomalias (no "
         "get_anomalias) para CONTAR anomalias por grupo -- get_anomalias corta en 30 filas y "
-        "contar sobre eso da un numero incorrecto si hay mas -- y get_historico solo para la "
-        "pestaña Historico (tareas archivadas por NO EJECUTADO), que es un dato distinto del "
-        "cumplimiento o la evolucion. "
+        "contar sobre eso da un numero incorrecto si hay mas. "
         "(2) preguntas sobre como usar el panel (que "
         "significa una frecuencia, como filtrar, que pestanas hay y que muestra "
         "cada una) -- respondelas directo, sin necesitar ninguna tool, basandote "
@@ -491,24 +485,6 @@ TOOLS = [
                         "fecha": _FECHA_PROP,
                     },
                     "required": ["anio"],
-                },
-            },
-            {
-                "name": "get_historico",
-                "description": (
-                    "Consulta la pestaña Historico: tareas Diario/Semanal/Quincenal/Mensual que se "
-                    "archivaron (status NO EJECUTADO) por no haberse ejecutado nunca dentro de su "
-                    "periodo, con la fecha en que se archivaron. No es cumplimiento ni evolucion."
-                ),
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "empresa": {"type": "string"},
-                        "sucursal": {"type": "string"},
-                        "anio": {"type": "integer", "description": "Anio en que se archivo (no el anio de la tarea)."},
-                        "mes": {"type": "integer", "description": "1-12, mes en que se archivo. Si se omite, trae todo el anio."},
-                    },
-                    "required": [],
                 },
             },
             {

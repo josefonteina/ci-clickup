@@ -580,17 +580,15 @@ def test_upstash_set_envia_post_con_bearer_token_y_json():
     assert kwargs["data"] == b'{"a": 1}'
 
 
-def test_build_snapshot_incluye_historico_vacio_por_default():
+def test_build_snapshot_ya_no_embebe_el_historico():
+    """La pestaña Histórico se quitó del panel (2026-11-26): el snapshot no debe
+    volver a cargar panel:historico_no_ejecutadas, que solo engordaba el JSON."""
     snapshot = generar_snapshot_panel.build_snapshot([{"cod": 1}])
-    assert snapshot["historico"] == []
+    assert "historico" not in snapshot
+    assert snapshot["instances"] == [{"cod": 1}]
 
 
-def test_build_snapshot_incluye_historico_cuando_se_provee():
-    snapshot = generar_snapshot_panel.build_snapshot([], historico=[{"cod": 61, "sucursal": "CDE"}])
-    assert snapshot["historico"] == [{"cod": 61, "sucursal": "CDE"}]
-
-
-def test_generate_lee_historico_y_cache_y_los_persiste(monkeypatch):
+def test_generate_no_lee_panel_historico_no_ejecutadas(monkeypatch):
     monkeypatch.setenv("CLICKUP_API_KEY", "key")
     monkeypatch.setenv("CLICKUP_TEAM_ID", "team1")
     monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "https://x.upstash.io")
@@ -600,25 +598,17 @@ def test_generate_lee_historico_y_cache_y_los_persiste(monkeypatch):
     mock_client = MagicMock()
     mock_client.get_space_by_name.return_value = "space_1"
     mock_client.get_folders.return_value = []
+    claves_leidas = []
 
     def fake_upstash_get(key, url, token):
-        if key == "panel:historico_no_ejecutadas":
-            return '[{"cod": 61, "sucursal": "CDE"}]'
+        claves_leidas.append(key)
         return None
 
-    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks), \
-         patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client), \
-         patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get), \
-         patch("generar_snapshot_panel._upstash_set") as mock_upstash_set, \
-         patch("generar_snapshot_panel.publish_snapshot"):
+    with patch("generar_snapshot_panel.parse_excel", return_value=excel_tasks),          patch("generar_snapshot_panel.ClickUpClient", return_value=mock_client),          patch("generar_snapshot_panel._upstash_get", side_effect=fake_upstash_get),          patch("generar_snapshot_panel._upstash_set"),          patch("generar_snapshot_panel.publish_snapshot"):
         snapshot = generar_snapshot_panel.generate("dummy.xlsx", año=2026)
 
-    assert snapshot["historico"] == [{"cod": 61, "sucursal": "CDE"}]
-    mock_upstash_set.assert_any_call(
-        "panel:instances_cache",
-        {"schema": generar_snapshot_panel.CACHE_SCHEMA, "entries": {}},
-        "https://x.upstash.io", "tok123",
-    )
+    assert "panel:historico_no_ejecutadas" not in claves_leidas
+    assert "historico" not in snapshot
 
 
 def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
@@ -647,7 +637,6 @@ def test_generate_orchestrates_excel_clickup_and_publish(monkeypatch):
         "https://x.upstash.io", "tok123",
     )
     assert snapshot["instances"] == []
-    assert snapshot["historico"] == []
 
 
 def test_generate_resolves_frecuencia_per_sucursal_not_globally_by_cod(monkeypatch):

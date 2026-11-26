@@ -17,7 +17,7 @@ test("normalizar: baja a minusculas y quita tildes", () => {
 test("construirIndicePaleta: incluye las siete pestañas en orden", () => {
   const indice = construirIndicePaleta([]);
   const pestanas = indice.filter((i) => i.tipo === "pestana").map((i) => i.valor);
-  assert.deepEqual(pestanas, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "historico", "calidad"]);
+  assert.deepEqual(pestanas, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad"]);
 });
 
 test("construirIndicePaleta: empresas y sucursales sin duplicados", () => {

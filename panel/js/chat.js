@@ -1,7 +1,6 @@
 import {
   filtrarPorVentana,
   filtrarPorVentanaSinFrecuencia,
-  filtrarHistoricoPorFecha,
   anioMesDe,
   calcularCumplimiento,
   resumenEstados,
@@ -82,8 +81,8 @@ function resolverNombre(instances, campo, valorPedido) {
 // inyecta aplicarVista cuando el panel tiene varias elegidas, desde 2026-09-02). resolverNombre
 // corre por CADA valor: un nombre inexistente sigue lanzando el error explicito con los valores
 // reales disponibles, en vez de devolver cero filas en silencio. Lo usan los tres sitios que
-// resuelven una sucursal (porEmpresaSucursalArea, get_evolucion por sector, get_historico), cada
-// uno contra su propio universo de nombres.
+// resuelven una sucursal (porEmpresaSucursalArea, get_evolucion por sector), cada uno contra
+// su propio universo de nombres.
 function resolverSucursales(universo, valor) {
   return (Array.isArray(valor) ? valor : [valor])
     .map((s) => resolverNombre(universo, "sucursal", s))
@@ -411,18 +410,6 @@ const TOOL_DISPATCH = {
       .filter((i) => !args.estado || i.estado === args.estado);
     return { total: filtradas.length, tareas: filtradas.slice(0, 30) };
   },
-  get_historico: (instances, args, historico) => {
-    // Resuelve contra "historico", no contra "instances" -- get_historico es un dato
-    // deliberadamente desacoplado del snapshot de tareas vivas (ver test de mas abajo).
-    const empresa = resolverNombre(historico, "empresa", args.empresa);
-    const sucursales = new Set(resolverSucursales(historico, args.sucursal).map(normalizar));
-    const filtrado = filtrarHistoricoPorFecha(historico, { anio: args.anio, mes: args.mes }).filter((h) => {
-      if (empresa && normalizar(h.empresa) !== normalizar(empresa)) return false;
-      if (sucursales.size && !sucursales.has(normalizar(h.sucursal))) return false;
-      return true;
-    });
-    return { total: filtrado.length, registros: filtrado.slice(0, 30) };
-  },
   listar_valores: (instances, args) => {
     if (args.campo === "sucursal" && args.empresa) {
       const empresa = resolverNombre(instances, "empresa", args.empresa);
@@ -432,11 +419,11 @@ const TOOL_DISPATCH = {
   },
 };
 
-export function ejecutarTool(instances, name, args, historico = []) {
+export function ejecutarTool(instances, name, args) {
   const fn = TOOL_DISPATCH[name];
   if (!fn) return { error: `Tool desconocida: ${name}` };
   try {
-    return fn(instances, args ?? {}, historico);
+    return fn(instances, args ?? {});
   } catch (e) {
     return { error: `No se pudo ejecutar ${name}: ${e.message}` };
   }
@@ -445,7 +432,6 @@ export function ejecutarTool(instances, name, args, historico = []) {
 const MAX_VUELTAS = 6;
 let chatHistory = [];
 let getInstances = () => [];
-let getHistorico = () => [];
 // Vista activa del panel (pestana/ventana/fecha/filtros). El chat la manda en cada pregunta
 // para que el modelo pueda responder sobre lo que el usuario tiene en pantalla en vez de caer
 // en su default del anio completo (ver _describir_vista en api/chat.py).
@@ -639,7 +625,7 @@ async function enviarPregunta(textoUsuario) {
     // aplicarVista). "filtros_aplicados" viaja fuera de "result" para que el modelo pueda decir
     // con que se consulto de verdad sin cambiarle el shape a ninguna tool.
     const args = aplicarVista(functionCall.args || {}, getVista());
-    const resultado = ejecutarTool(getInstances(), functionCall.name, args, getHistorico());
+    const resultado = ejecutarTool(getInstances(), functionCall.name, args);
     const tarjeta = construirTarjetaResumen(functionCall.name, args, resultado);
     if (tarjeta) ultimaTarjeta = tarjeta;
     chatHistory.push({
@@ -674,9 +660,8 @@ function cerrarPanel(panel, burbuja) {
   setTimeout(ocultar, 200);
 }
 
-export function initChat(obtenerInstances, obtenerHistorico = () => [], obtenerVista = () => null) {
+export function initChat(obtenerInstances, obtenerVista = () => null) {
   getInstances = obtenerInstances;
-  getHistorico = obtenerHistorico;
   getVista = obtenerVista;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {

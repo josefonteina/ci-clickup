@@ -653,19 +653,6 @@ export function periodosDeSucursal(instances, cod, sucursal, sector, now = new D
     }));
 }
 
-// Filtra el historico de archivado (distinto de "instances" -- son los registros livianos que
-// escribe archivar_no_ejecutadas.py, con fecha de archivado, no de vencimiento) por anio/mes de
-// archivado_en.
-export function filtrarHistoricoPorFecha(historico, { anio, mes } = {}) {
-  return historico.filter((h) => {
-    if (!h.archivado_en) return false;
-    const d = new Date(h.archivado_en);
-    if (anio != null && d.getUTCFullYear() !== anio) return false;
-    if (mes != null && d.getUTCMonth() + 1 !== mes) return false;
-    return true;
-  });
-}
-
 // Top de pares (sucursal, tarea) que merecen atencion, para la vista Ejecutiva.
 //
 // Dos niveles a proposito, en este orden:
