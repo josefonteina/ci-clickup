@@ -459,6 +459,14 @@ de que una fila borrada del Excel dejó instancias que el panel ya no cuenta. Ha
   no cambia, porque el panel ya la descartaba. Backup del JSON completo de la tarea antes de
   borrar.
 
+- **Tarea 103, `MONTA SA` y `GREENPOINT SA` / MATRIZ, 3er y 4to Trimestre 2026 — se borraron
+  (2026-11-27).** La fila se sacó el 13/10 (`51b9ed5`) con los dos trimestres ya creados. Las 4
+  (`86e2kk2pz`, `86e3hbav1`, `86e2kk2z7`, `86e3hbahd`) estaban en PENDIENTE y vacías: sin
+  resultado, comentario, criterios tildados ni adjuntos. Siendo Trimestral no las alcanza ni el
+  archivado ni la purga, así que iban a quedar vencidas en rojo para siempre en la List del
+  auditor. No tenían registro en Upstash (nunca pasaron a `NO EJECUTADO`). Backup del JSON
+  completo antes de borrar.
+
 La regla operativa que salió de todo esto vive en `CLAUDE.md`, sección "Mover o eliminar una
 tarea del Excel".
 
