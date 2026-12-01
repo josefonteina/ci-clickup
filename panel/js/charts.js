@@ -256,7 +256,7 @@ export const COLORES_SERIE = 7; // --serie-1 .. --serie-7 en styles.css; "Otras"
 //   escala, así una serie dominante apagada deja ver a las chicas.
 // - `drillNivel`: si viene, cada tramo (salvo "Otras") perfora con el mismo data-evolucion-drill
 //   que las filas del heatmap -- un solo handler en app.js para los dos.
-export function columnasApiladasHTML({ series, otras = null, ocultas = new Set(), drillNivel = null, unidad = "tareas", unidadSingular = "tarea" }) {
+export function columnasApiladasHTML({ series, otras = null, ocultas = new Set(), drillNivel = null, unidad = "instancias", unidadSingular = "instancia" }) {
   const todas = [
     ...series.map((s, i) => ({ ...s, claveTexto: String(s.clave), clase: `serie-${(i % COLORES_SERIE) + 1}`, drill: drillNivel != null })),
     ...(otras ? [{ clave: CLAVE_OTRAS, claveTexto: CLAVE_OTRAS, nombre: `Otras (${otras.cantidad})`, total: otras.total, meses: otras.meses, clase: "serie-otras", drill: false }] : []),

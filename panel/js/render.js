@@ -564,7 +564,7 @@ function toggleEvolucionModoHTML(modo) {
     </div>`;
 }
 
-// Tarjeta "Cantidad de tareas por mes" de Evolución: mismo nivel, mismo drill y mismo buscador
+// Tarjeta "Cantidad de instancias por mes" de Evolución: mismo nivel, mismo drill y mismo buscador
 // que el heatmap de arriba, pero cuenta VOLUMEN, no cumplimiento.
 //
 // Usa filtrarPorVentanaSinFrecuencia, no filtrarPorVentana, a proposito: la pregunta es
@@ -580,8 +580,8 @@ function volumenMensualHTML(base, { modo, anio, busqueda, ocultas }) {
   const { series, otras } = conteoMensualPorEntidad(visibles, { claveDe, nombreDe });
   return `
     <section class="card evolucion-volumen">
-      <h3>Cantidad de tareas por mes</h3>
-      <p class="evolucion-alcance">Instancias por mes de vencimiento, por ${ETIQUETA_NIVEL[modo].toLowerCase()} · incluye S/necesidad, que no entra al % · ${modo === "tarea" ? "" : "clic en un tramo para ver el detalle · "}clic en la leyenda para ocultar o mostrar</p>
+      <h3>Cantidad de instancias por mes</h3>
+      <p class="evolucion-alcance">Cada período generado en ClickUp cuenta una vez (una Diaria suma ~25 por mes) · por mes de vencimiento y por ${ETIQUETA_NIVEL[modo].toLowerCase()} · incluye S/necesidad, que no entra al % · ${modo === "tarea" ? "" : "clic en un tramo para ver el detalle · "}clic en la leyenda para ocultar o mostrar</p>
       ${columnasApiladasHTML({ series, otras, ocultas, drillNivel: modo === "tarea" ? null : modo })}
     </section>`;
 }

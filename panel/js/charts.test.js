@@ -512,7 +512,7 @@ test("columnasApiladasHTML: doce columnas, un tramo por serie con valor en el me
   assert.equal((html.match(/class="apiladas-col[ "]/g) || []).length, 12);
   assert.equal((html.match(/class="apiladas-tramo /g) || []).length, 3);
   assert.match(html, /apiladas-total">30</);
-  assert.match(html, /Empresa A · Enero: 20 tareas \(67% del mes\)/);
+  assert.match(html, /Empresa A · Enero: 20 instancias \(67% del mes\)/);
 });
 
 test("columnasApiladasHTML: la altura de cada columna es relativa al tope de la escala", () => {

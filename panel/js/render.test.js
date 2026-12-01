@@ -607,7 +607,7 @@ test("renderEvolucion: agrega el gráfico de cantidad de tareas por mes, con el 
   renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
   const grafico = container.innerHTML.split("evolucion-volumen")[1];
   assert.ok(grafico, "la tarjeta del gráfico tiene que estar");
-  assert.match(grafico, /APOLO IMPORT SA · Enero: 2 tareas/, "la S/necesidad cuenta como tarea aunque no entre al %");
+  assert.match(grafico, /APOLO IMPORT SA · Enero: 2 instancias/, "la S/necesidad cuenta como tarea aunque no entre al %");
   assert.match(grafico, /data-evolucion-drill-nivel="empresa" data-valor="APOLO IMPORT SA"/);
 });
 
@@ -616,7 +616,7 @@ test("renderEvolucion: en modo tarea el gráfico no ofrece drill (nivel hoja) y 
   const container = {};
   renderEvolucion(container, instances, { empresa: "A", sucursal: "S", sector: "X", anio: 2026, modo: "tarea", busqueda: "" });
   const grafico = container.innerHTML.split("evolucion-volumen")[1];
-  assert.match(grafico, /Tarea 55: Arqueo · Marzo: 1 tarea \(/);
+  assert.match(grafico, /Tarea 55: Arqueo · Marzo: 1 instancia \(/);
   assert.doesNotMatch(grafico, /data-evolucion-drill/);
 });
 
