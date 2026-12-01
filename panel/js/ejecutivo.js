@@ -5,7 +5,7 @@
 // Igual que el resto de los renders del panel, esta funcion SOLO escribe container.innerHTML
 // (nunca toca document) -- por eso se puede testear con `const container = {}` sin jsdom.
 import {
-  filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieDePeriodos,
+  filtrarPorVentana, filtrarPorVentanaSinFrecuencia, compararConPeriodoAnterior, serieTendencia,
   requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, resumenEstados, anomaliasDe,
   isCumplida,
   resumenInconsistencias,
@@ -16,10 +16,22 @@ import {
   textoCumplimiento,
   histogramaHTML,
 } from "./charts.js";
+// etiquetaPeriodo nombra cada punto de la sparkline con la misma función con la que el encabezado
+// nombra el período en pantalla, para que el tooltip no pueda decir otro nombre.
+import { etiquetaPeriodo } from "./render.js";
 
 // Sin empresa perforada, "por sucursal" son las 51 sucursales del Excel real (27 de NEOMARKET SA
 // sola): se muestran solo las peores, que es lo que una vista ejecutiva necesita responder.
 const TOPE_SUCURSALES_SIN_EMPRESA = 10;
+
+// Las columnas tarde del histograma "Cuándo se cierra" en los colores de estado: hasta 7 días,
+// el mismo ámbar del tile "Cumplidas con atraso"; 8 o más, rojo. Antes las seis columnas iban
+// iguales y el ojo no separaba "a tiempo" de "tarde", que es justamente la pregunta del gráfico.
+function tonoDeBinCierre(bin) {
+  if (bin.desde >= 8) return "bajo";
+  if (bin.desde >= 1) return "medio";
+  return null;
+}
 
 // Una fila del ranking: barra + indicador de delta. Las de empresa perforan al nivel sucursal
 // (data-ejecutivo-drill); las de sucursal setean el filtro global de la pestaña Desglose, que es
@@ -37,7 +49,7 @@ function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
       label,
       porcentaje: fila.porcentaje,
       color: clasificar(fila.porcentaje),
-      ...(drillEmpresa ? {} : { filtroCampo: "sucursal", filtroValor: fila.sucursal, filtroTab: "desglose" }),
+      ...(drillEmpresa ? {} : { filtroCampo: "sucursal_clave", filtroValor: `${fila.sucursal} · ${fila.empresa}`, filtroTab: "desglose" }),
       tooltip: fila.porcentaje === null ? "Sin datos aún" : textoCumplimiento(fila),
       indice,
       conObjetivo: true,
@@ -133,7 +145,7 @@ export function renderEjecutivo(container, instances, {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
   const { actual, deltaPuntos } = compararConPeriodoAnterior(instances, { ventana, fecha }, now);
-  const serie = serieDePeriodos(instances, { ventana, fecha, cantidad: 12 }, now);
+  const serie = serieTendencia(instances, { ventana, fecha }, now);
   const estados = resumenEstados(delPeriodo, now);
   // Sin filtrar por frecuencia: lo usan las dos secciones OPERATIVAS (que hay que hacer / que
   // salio mal), no las de porcentaje. Una Mensual que vence dentro de la quincena en pantalla, o
@@ -208,8 +220,8 @@ export function renderEjecutivo(container, instances, {
         </div>
       </div>
       <div class="ejec-hero-tendencia">
-        ${sparklineSVG({ serie, ancho: 200, alto: 48, conObjetivo: true })}
-        <span class="ejec-hero-tendencia-pie">Últimos ${serie.length} períodos</span>
+        ${sparklineSVG({ serie, ancho: 200, alto: 48, conObjetivo: true, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}
+        <span class="ejec-hero-tendencia-pie">${ventana === "anio" ? `Meses de ${fecha.slice(0, 4)}` : `Últimos ${serie.length} períodos`}</span>
       </div>
     </div>
 
@@ -248,7 +260,7 @@ export function renderEjecutivo(container, instances, {
 
     <h2>Cuándo se cierra</h2>
     <p class="ejec-nota">Días entre el cierre y el vencimiento, de las tareas EJECUTADO del período.</p>
-    ${histogramaHTML({ bins: histogramaCierre(delPeriodo) })}
+    ${histogramaHTML({ bins: histogramaCierre(delPeriodo).map((b) => ({ ...b, tono: tonoDeBinCierre(b) })) })}
 
     ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
 

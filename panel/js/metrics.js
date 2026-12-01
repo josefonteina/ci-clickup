@@ -311,6 +311,21 @@ export function serieDePeriodos(instances, { ventana, fecha, cantidad = 12 }, no
   return anclas.map((a) => ({ ancla: a, ...cumplimientoDeAncla(instances, ventana, a, now) }));
 }
 
+// Serie de la sparkline de "tendencia" (hero del Ejecutivo y columna Tendencia de Desglose).
+// Para casi todas las ventanas son los últimos 12 períodos de esa misma ventana. La excepción es
+// "anio": los 11 años anteriores no tienen datos, así que la serie quedaba en UN solo punto y la
+// columna no decía nada. En "anio" la tendencia son los 12 meses de ese año (enero → diciembre);
+// los meses futuros salen sin datos y la sparkline los saltea, no los dibuja como 0.
+// Cada punto lleva `ventana` para que el caller pueda nombrarlo (tooltip) sin repetir esta regla.
+export function serieTendencia(instances, { ventana, fecha }, now = new Date()) {
+  if (ventana === "anio") {
+    const finDeAnio = `${fecha.slice(0, 4)}-12-01`;
+    return serieDePeriodos(instances, { ventana: "mes", fecha: finDeAnio, cantidad: 12 }, now)
+      .map((p) => ({ ...p, ventana: "mes" }));
+  }
+  return serieDePeriodos(instances, { ventana, fecha, cantidad: 12 }, now).map((p) => ({ ...p, ventana }));
+}
+
 export function estadoBajaFrecuencia(instance, now = new Date()) {
   if (instance.status_type === "closed") return "cumplida";
   if (instance.due_date && new Date(instance.due_date) <= now) return "vencida";
@@ -625,9 +640,10 @@ export function tendenciaMensualComparativaTarea(instances, now = new Date()) {
 //
 // Las `top` entidades con más instancias en el año van como serie propia; el resto se suma en
 // `otras` (null si no sobra ninguna). Con 27 sucursales en NEOMARKET, 27 colores apilados no se
-// distinguen entre sí. El orden es por total desc con desempate por nombre, para que dos renders
+// distinguen entre sí. `top` = 5 porque es lo que da la paleta categórica validada (ver --serie-*
+// en styles.css): un sexto color repetiría uno de los cinco. El orden es por total desc con desempate por nombre, para que dos renders
 // del mismo dataset asignen siempre el mismo color a la misma entidad.
-export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe, top = 7 }) {
+export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe, top = 5 }) {
   const grupos = new Map();
   for (const inst of instances) {
     const referencia = inst.due_date ?? inst.start_date;
@@ -649,6 +665,40 @@ export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe
   };
   const totalesMes = Array.from({ length: 12 }, (_, m) => ordenadas.reduce((s, g) => s + g.meses[m], 0));
   return { series, otras, totalesMes };
+}
+
+// Sucursales homónimas: `MATRIZ` la tienen 14 empresas del Excel real, `CDE` 3 y `VE` 2. Un
+// gráfico "por sucursal" que agrupe solo por nombre junta esas 14 MATRIZ en una sola barra cuando
+// el panel muestra todas las empresas -- un número que no es de ninguna sucursal real.
+//
+// `sucursal_clave` es el nombre solo cuando no hay ambigüedad (`BOX MATRIZ`) y `MATRIZ · APOLO
+// IMPORT SA` cuando ese nombre aparece en más de una empresa de `universo`. Es un campo más de la
+// fila, así que agrupar, filtrar por clic y mostrar el chip usan el mismo valor y no pueden
+// desalinearse. La ambigüedad se decide contra `universo` (default: las mismas filas), no contra
+// el Excel: con una empresa elegida no hay colisión y la etiqueta queda corta.
+export function sucursalesAmbiguas(universo) {
+  const empresasPorSucursal = new Map();
+  for (const i of universo) {
+    if (!empresasPorSucursal.has(i.sucursal)) empresasPorSucursal.set(i.sucursal, new Set());
+    empresasPorSucursal.get(i.sucursal).add(i.empresa);
+  }
+  return new Set([...empresasPorSucursal].filter(([, empresas]) => empresas.size > 1).map(([s]) => s));
+}
+
+export function conSucursalClave(filas, universo = filas) {
+  const ambiguas = sucursalesAmbiguas(universo);
+  return filas.map((f) => ({
+    ...f,
+    sucursal_clave: ambiguas.has(f.sucursal) ? `${f.sucursal} · ${f.empresa}` : f.sucursal,
+  }));
+}
+
+// Un filtro por sucursal_clave puede llegar con la forma larga aunque el nombre no sea ambiguo
+// donde se aplica (el ranking de sucursales del Ejecutivo siempre manda `SUCURSAL · EMPRESA`,
+// porque no sabe qué colisiones va a ver la pestaña destino). Las dos formas identifican la
+// misma sucursal, así que las dos matchean.
+export function coincideSucursalClave(fila, valor) {
+  return fila.sucursal_clave === valor || `${fila.sucursal} · ${fila.empresa}` === valor;
 }
 
 export function sucursalesDeEmpresa(instances, empresa) {

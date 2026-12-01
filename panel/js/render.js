@@ -2,8 +2,8 @@ import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomaliasConTasa, aplicarFiltros,
   isCumplida,
-  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad,
-  desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieDePeriodos,
+  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad, conSucursalClave, coincideSucursalClave,
+  desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieTendencia,
 } from "./metrics.js";
 import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento, columnasApiladasHTML } from "./charts.js";
 
@@ -125,7 +125,9 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
   }
   const bajaFrecuencia = tareasBajaFrecuencia(instances, ventana);
   const clasificacionGeneral = clasificar(general.porcentaje);
-  const porSucursal = agruparYCalcular(filtradas, "sucursal")
+  // Por sucursal_clave y no por sucursal: con todas las empresas en pantalla, agrupar por nombre
+  // juntaba las 14 MATRIZ del Excel real en una sola barra (ver conSucursalClave).
+  const porSucursal = agruparYCalcular(conSucursalClave(filtradas), "sucursal_clave")
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
   const atraso = atrasoAgregadoPorEstado(filtradas);
 
@@ -152,12 +154,12 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
     <div class="grafico-barras">
       ${porSucursal.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` :
         porSucursal.map((s, idx) => barraHorizontalHTML({
-          id: `resumen-sucursal-${s.sucursal}`,
-          label: s.sucursal,
+          id: `resumen-sucursal-${s.sucursal_clave}`,
+          label: s.sucursal_clave,
           porcentaje: s.porcentaje,
           color: clasificar(s.porcentaje),
-          filtroCampo: "sucursal",
-          filtroValor: s.sucursal,
+          filtroCampo: "sucursal_clave",
+          filtroValor: s.sucursal_clave,
           filtroTab: "desglose",
           tooltip: s.porcentaje === null ? "Sin datos aún" : textoCumplimiento(s),
           indice: idx,
@@ -261,7 +263,7 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
       <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
       <td>${c.esperadas}</td><td>${c.cumplidas}</td>
       <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
-      <td class="celda-tendencia">${sparklineSVG({ serie: serieDe(c.cod), ancho: 80, alto: 20, conObjetivo: true })}</td>
+      <td class="celda-tendencia">${sparklineSVG({ serie: serieDe(c.cod), ancho: 80, alto: 20, conObjetivo: true, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}</td>
     </tr>`;
   if (!expandida) return filaPrincipal;
   const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
@@ -269,7 +271,10 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
 }
 
 export function renderDesglose(container, instances, { ventana, anio, mes, fecha, agruparPor, filtro, orden, busqueda, desgloseExpandido = new Set(), periodosExpandido = new Set() }) {
-  const filtradas = filtrarPorVentana(instances, { ventana, anio, mes, fecha });
+  // sucursal_clave en cada fila: la agrupación "Sucursal" y el filtro que llega desde el gráfico
+  // de Resumen separan las sucursales homónimas de empresas distintas (ver conSucursalClave).
+  const filtradas = conSucursalClave(filtrarPorVentana(instances, { ventana, anio, mes, fecha }));
+  const campoGrupo = agruparPor === "sucursal" ? "sucursal_clave" : agruparPor;
 
   const nombreDe = (cod) => filtradas.find((i) => i.cod === cod)?.nombre ?? "";
   const areaDe = (cod) => filtradas.find((i) => i.cod === cod)?.area ?? "";
@@ -279,6 +284,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
   const instanciasParaTabla = (filtro && filtro.tab === "desglose" && !filtroEsClasificacion)
     ? filtradas.filter((i) => {
         if (filtroEsEstadoPeriodo) return estadoPeriodo(i) === filtro.valor;
+        if (filtro.campo === "sucursal_clave") return coincideSucursalClave(i, String(filtro.valor));
         const valor = filtro.campo === "responsable" ? (i.responsable || "Sin responsable") : i[filtro.campo];
         return String(valor) === String(filtro.valor);
       })
@@ -288,13 +294,16 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
   // Si el filtro activo agrupa por el mismo campo que "agruparPor", se mantienen todos los
   // grupos (para poder comparar contra el resto) y solo se resalta el activo via `activa`.
   // Para cualquier otro campo, el filtro sí debe acotar los datos del grafico agrupado.
-  const instanciasParaGraficoBase = (filtro && filtro.tab === "desglose" && filtro.campo !== agruparPor)
+  // Un filtro viejo por "sucursal" (link compartido antes de sucursal_clave) sobre la agrupación
+  // "Sucursal" tampoco debe colapsar el gráfico: es el mismo eje que se está mirando.
+  const filtroSobreElEje = filtro && (filtro.campo === campoGrupo || (agruparPor === "sucursal" && filtro.campo === "sucursal"));
+  const instanciasParaGraficoBase = (filtro && filtro.tab === "desglose" && !filtroSobreElEje)
     ? instanciasParaTabla
     : filtradas;
   const instanciasParaGrafico = agruparPor === "responsable"
     ? instanciasParaGraficoBase.map((i) => ({ ...i, responsable: i.responsable || "Sin responsable" }))
     : instanciasParaGraficoBase;
-  const grupos = agruparYCalcular(instanciasParaGrafico, agruparPor)
+  const grupos = agruparYCalcular(instanciasParaGrafico, campoGrupo)
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 
   let porCodigo = agruparYCalcular(instanciasParaTabla, "cod")
@@ -323,8 +332,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
   //
   // Se calcula sobre `instances` (sin recortar por periodo) y NO sobre `filtradas`: la serie son
   // los ULTIMOS 12 periodos, que por definicion caen fuera de la ventana en pantalla.
-  const serieDe = (cod) => serieDePeriodos(
-    instances.filter((i) => i.cod === cod), { ventana, fecha, cantidad: 12 });
+  const serieDe = (cod) => serieTendencia(instances.filter((i) => i.cod === cod), { ventana, fecha });
 
   container.innerHTML = `
     <div class="toggle" id="toggle-agrupar" role="group" aria-label="Agrupar por">
@@ -338,13 +346,13 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
     <div class="grafico-barras">
       ${grupos.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` :
         grupos.map((g, idx) => barraHorizontalHTML({
-          id: `grupo-${g[agruparPor]}`,
-          label: g[agruparPor],
+          id: `grupo-${g[campoGrupo]}`,
+          label: g[campoGrupo],
           porcentaje: g.porcentaje,
           color: clasificar(g.porcentaje),
-          filtroCampo: agruparPor,
-          filtroValor: g[agruparPor],
-          activa: filtro && filtro.tab === "desglose" && filtro.campo === agruparPor && String(filtro.valor) === String(g[agruparPor]),
+          filtroCampo: campoGrupo,
+          filtroValor: g[campoGrupo],
+          activa: filtro && filtro.tab === "desglose" && filtro.campo === campoGrupo && String(filtro.valor) === String(g[campoGrupo]),
           tooltip: g.porcentaje === null ? "Sin datos aún" : textoCumplimiento(g),
           indice: idx,
           conObjetivo: true,
@@ -420,11 +428,14 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
   const filtradas = filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha });
-  const anomaliasBase = anomaliasDe(filtradas);
+  // sucursal_clave: el ranking "Por Sucursal" y su chip separan las homónimas de empresas
+  // distintas. Se decide contra `filtradas` y se aplica a las tres colecciones que se filtran por
+  // chip (anomalías, ejecutadas e issues), para que el mismo valor filtre las tres igual.
+  const anomaliasBase = conSucursalClave(anomaliasDe(filtradas), filtradas);
   // Denominador de la tasa: solo lo EJECUTADO. Una tarea que nadie hizo no tiene anomalia ni
   // ausencia de anomalia -- meterla al denominador mezclaria incumplimiento (que el panel ya
   // mide aparte) con deteccion.
-  const ejecutadas = filtradas.filter(isCumplida);
+  const ejecutadas = conSucursalClave(filtradas.filter(isCumplida), filtradas);
 
   const seccionRanking = (titulo, ranking, opts) => `
     <div>
@@ -464,7 +475,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
 
   // Los issues se derivan de las instancias ya recortadas por periodo, y despues se filtran por
   // los mismos chips: asi el toggle cambia la AGRUPACION, no el conjunto de datos.
-  const issuesTodos = agruparAnomalias(filtradas);
+  const issuesTodos = conSucursalClave(agruparAnomalias(filtradas), filtradas);
   let issues = filtrosReales.reduce(
     (acc, f) => acc.filter((i) => String(i[f.campo]) === String(f.valor)), issuesTodos);
   if (busqueda) {
@@ -487,7 +498,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       ${toggleRankingModoHTML(rankingModo)}
     </div>
     <div class="rankings">
-      ${graficoCruzado("sucursal", "Por Sucursal", "rk-sucursal")}
+      ${graficoCruzado("sucursal_clave", "Por Sucursal", "rk-sucursal")}
       ${graficoCruzado("area", "Por Área de Control", "rk-area")}
       ${graficoCruzado("sector_lista", "Por Sector", "rk-sector")}
       ${graficoCruzado("criterio", "Por Criterio", "rk-criterio")}

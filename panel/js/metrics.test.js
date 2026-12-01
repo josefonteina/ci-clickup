@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa, conteoMensualPorEntidad } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa, conteoMensualPorEntidad, sucursalesAmbiguas, conSucursalClave, coincideSucursalClave, serieTendencia } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1802,4 +1802,52 @@ test("conteoMensualPorEntidad: nombreDe separa la clave del nombre visible (nive
 test("conteoMensualPorEntidad: sin instancias devuelve doce ceros y ninguna serie", () => {
   const r = conteoMensualPorEntidad([], { claveDe: (i) => i.empresa });
   assert.deepEqual(r, { series: [], otras: null, totalesMes: Array(12).fill(0) });
+});
+
+// --- Sucursales homónimas entre empresas (sucursal_clave) ---
+
+test("sucursalesAmbiguas: solo los nombres que aparecen en más de una empresa", () => {
+  const filas = [
+    { empresa: "A", sucursal: "MATRIZ" }, { empresa: "B", sucursal: "MATRIZ" },
+    { empresa: "A", sucursal: "CDE" }, { empresa: "A", sucursal: "CDE" },
+  ];
+  assert.deepEqual([...sucursalesAmbiguas(filas)], ["MATRIZ"]);
+});
+
+test("conSucursalClave: el nombre ambiguo lleva la empresa; el único queda corto", () => {
+  const filas = conSucursalClave([
+    { empresa: "A", sucursal: "MATRIZ" }, { empresa: "B", sucursal: "MATRIZ" }, { empresa: "A", sucursal: "CDE" },
+  ]);
+  assert.deepEqual(filas.map((f) => f.sucursal_clave), ["MATRIZ · A", "MATRIZ · B", "CDE"]);
+});
+
+test("conSucursalClave: la ambigüedad se decide contra el universo, no contra las filas recibidas", () => {
+  const universo = [{ empresa: "A", sucursal: "MATRIZ" }, { empresa: "B", sucursal: "MATRIZ" }];
+  const [fila] = conSucursalClave([{ empresa: "A", sucursal: "MATRIZ" }], universo);
+  assert.equal(fila.sucursal_clave, "MATRIZ · A");
+});
+
+test("coincideSucursalClave: acepta la forma corta y la larga de la misma sucursal, nunca la de otra empresa", () => {
+  const [fila] = conSucursalClave([{ empresa: "A", sucursal: "CDE" }]);
+  assert.equal(coincideSucursalClave(fila, "CDE"), true);
+  assert.equal(coincideSucursalClave(fila, "CDE · A"), true);
+  assert.equal(coincideSucursalClave(fila, "CDE · B"), false);
+});
+
+// --- serieTendencia ---
+
+test("serieTendencia: en la ventana anio son los 12 meses de ese año, no 12 años", () => {
+  const serie = serieTendencia([
+    { frecuencia: "Mensual", status_type: "closed", start_date: "2026-03-01", due_date: "2026-03-31T23:59:59Z", date_closed: "2026-03-20" },
+  ], { ventana: "anio", fecha: "2026-06-15" }, new Date("2027-01-10"));
+  assert.equal(serie.length, 12);
+  assert.deepEqual([serie[0].ancla.slice(0, 7), serie[11].ancla.slice(0, 7)], ["2026-01", "2026-12"]);
+  assert.equal(serie[2].porcentaje, 100);
+  assert.ok(serie.every((p) => p.ventana === "mes"));
+});
+
+test("serieTendencia: las demás ventanas siguen siendo los últimos 12 períodos de esa ventana", () => {
+  const serie = serieTendencia([], { ventana: "semana", fecha: "2026-08-20" }, new Date("2026-09-01"));
+  assert.equal(serie.length, 12);
+  assert.ok(serie.every((p) => p.ventana === "semana"));
 });

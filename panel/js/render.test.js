@@ -630,3 +630,32 @@ test("renderEvolucion: una serie oculta desde la leyenda llega apagada al gráfi
   assert.match(container.innerHTML, /data-evolucion-serie="A" aria-pressed="false"/);
   assert.doesNotMatch(container.innerHTML, /A · Enero/);
 });
+
+test("renderResumen: con varias empresas, una sucursal homónima no se mezcla en una sola barra", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", sucursal: "MATRIZ", status_type: "closed", date_closed: "2026-07-01" }),
+    instanciaBase({ empresa: "DUCHEFF SA", sucursal: "MATRIZ", status_type: "open", due_date: "2026-07-01" }),
+    instanciaBase({ empresa: "DUCHEFF SA", sucursal: "CDE", status_type: "closed", date_closed: "2026-07-01" }),
+  ];
+  const container = {};
+  renderResumen(container, instances, { ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-15" });
+  assert.match(container.innerHTML, /MATRIZ · APOLO IMPORT SA/);
+  assert.match(container.innerHTML, /MATRIZ · DUCHEFF SA/);
+  assert.match(container.innerHTML, /data-filtro-campo="sucursal_clave" data-filtro-valor="CDE"/, "un nombre único queda corto");
+});
+
+test("renderDesglose: un filtro sucursal_clave filtra solo la sucursal de esa empresa", () => {
+  const instances = [
+    instanciaBase({ cod: 1, empresa: "A", sucursal: "MATRIZ" }),
+    instanciaBase({ cod: 2, empresa: "B", sucursal: "MATRIZ" }),
+  ];
+  const container = {};
+  renderDesglose(container, instances, {
+    ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-15", agruparPor: "area",
+    filtro: { tab: "desglose", campo: "sucursal_clave", valor: "MATRIZ · A" },
+    orden: null, busqueda: "", desgloseExpandido: new Set(), periodosExpandido: new Set(),
+  });
+  const tabla = container.innerHTML.split("Por Código de Tarea")[1];
+  assert.match(tabla, /data-cod="1"|>1</);
+  assert.doesNotMatch(tabla, /data-cod="2"/);
+});

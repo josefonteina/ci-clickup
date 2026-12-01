@@ -561,3 +561,23 @@ test("columnasApiladasHTML: todas las series ocultas deja el gráfico en cero si
   assert.match(html, /data-evolucion-serie="A"/);
   assert.equal(CLAVE_OTRAS, "__otras__");
 });
+
+test("sparklineSVG: con etiquetaPunto cada punto con dato tiene su blanco de hover con período y valor", () => {
+  const svg = sparklineSVG({
+    serie: [{ porcentaje: 50, n: "Enero" }, { porcentaje: null, n: "Febrero" }, { porcentaje: 80, n: "Marzo" }],
+    etiquetaPunto: (p) => p.n,
+  });
+  assert.equal((svg.match(/class="sparkline-blanco"/g) || []).length, 2);
+  assert.match(svg, /<title>Enero: 50%<\/title>/);
+  assert.doesNotMatch(svg, /Febrero/, "un período sin datos no se dibuja ni se nombra");
+});
+
+test("sparklineSVG: sin etiquetaPunto no agrega blancos (los callers viejos no cambian)", () => {
+  assert.doesNotMatch(sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 60 }] }), /sparkline-blanco/);
+});
+
+test("histogramaHTML: el tono de un bin se refleja en su columna; sin tono queda neutra", () => {
+  const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 1 }, { etiqueta: "b", cantidad: 2, tono: "bajo" }] });
+  assert.match(html, /class="histo-barra histo-barra--bajo"/);
+  assert.match(html, /class="histo-barra" /);
+});
