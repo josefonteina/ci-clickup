@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
-  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento,
+  tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento, escalaAgradable, columnasApiladasHTML, CLAVE_OTRAS,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -490,4 +490,74 @@ test("textoCumplimiento: nombra las dos cifras, sin dejar que 'cumplidas' se lea
 
 test("textoCumplimiento: singular cuando corresponde", () => {
   assert.equal(textoCumplimiento({ cumplidas: 1, esperadas: 1 }), "1 cumplida de 1 esperada");
+});
+
+// --- columnasApiladasHTML (cantidad de tareas por mes, pestaña Evolución) ---
+
+test("escalaAgradable: redondea el tope a 1/2/5 por potencia de 10 y nunca da paso fraccionario", () => {
+  assert.deepEqual(escalaAgradable(37), { max: 40, paso: 10 });
+  assert.deepEqual(escalaAgradable(1234), { max: 1500, paso: 500 });
+  assert.deepEqual(escalaAgradable(2), { max: 2, paso: 1 });
+  assert.deepEqual(escalaAgradable(0), { max: 0, paso: 0 });
+});
+
+const mesesCon = (pares) => { const m = Array(12).fill(0); for (const [i, v] of pares) m[i] = v; return m; };
+const SERIES = [
+  { clave: "A", nombre: "Empresa A", total: 30, meses: mesesCon([[0, 20], [1, 10]]) },
+  { clave: "B", nombre: "Empresa B", total: 10, meses: mesesCon([[0, 10]]) },
+];
+
+test("columnasApiladasHTML: doce columnas, un tramo por serie con valor en el mes, y el total del mes visible", () => {
+  const html = columnasApiladasHTML({ series: SERIES });
+  assert.equal((html.match(/class="apiladas-col[ "]/g) || []).length, 12);
+  assert.equal((html.match(/class="apiladas-tramo /g) || []).length, 3);
+  assert.match(html, /apiladas-total">30</);
+  assert.match(html, /Empresa A · Enero: 20 tareas \(67% del mes\)/);
+});
+
+test("columnasApiladasHTML: la altura de cada columna es relativa al tope de la escala", () => {
+  const html = columnasApiladasHTML({ series: SERIES });
+  // tope de escala 30 (paso 10): enero 30 → 100%; febrero 10 → 33.33%
+  assert.match(html, /height: 100%/);
+  assert.match(html, /height: 33.33%/);
+});
+
+test("columnasApiladasHTML: con drillNivel los tramos perforan con el mismo atributo que el heatmap; Otras nunca", () => {
+  const otras = { cantidad: 3, total: 5, meses: mesesCon([[0, 5]]) };
+  const html = columnasApiladasHTML({ series: SERIES, otras, drillNivel: "empresa" });
+  assert.equal((html.match(/data-evolucion-drill-nivel="empresa"/g) || []).length, 3);
+  assert.match(html, /Otras \(3\)/);
+  assert.match(html, /class="apiladas-tramo serie-otras" style="flex-grow: 5" data-tooltip="[^"]*">/);
+});
+
+test("columnasApiladasHTML: sin drillNivel ningún tramo es clickeable", () => {
+  assert.doesNotMatch(columnasApiladasHTML({ series: SERIES }), /data-evolucion-drill/);
+});
+
+test("columnasApiladasHTML: una serie oculta sale del apilado y de la escala, pero sigue en la leyenda", () => {
+  const html = columnasApiladasHTML({ series: SERIES, ocultas: new Set(["A"]) });
+  assert.doesNotMatch(html, /Empresa A · Enero/);
+  assert.match(html, /apiladas-total">10</);
+  assert.match(html, /height: 100%/, "con A oculta, el tope es enero = 10");
+  assert.match(html, /data-evolucion-serie="A" aria-pressed="false"/);
+  assert.match(html, /data-evolucion-serie="B" aria-pressed="true"/);
+});
+
+test("columnasApiladasHTML: los nombres se escapan en tooltip, drill y leyenda", () => {
+  const html = columnasApiladasHTML({ series: [{ clave: "<x>", nombre: "<b>x</b>", total: 1, meses: mesesCon([[0, 1]]) }], drillNivel: "sector" });
+  assert.doesNotMatch(html, /<b>x<\/b>|"<x>"/);
+  assert.match(html, /&lt;b&gt;/);
+});
+
+test("columnasApiladasHTML: sin datos muestra el estado vacío y no divide por cero", () => {
+  const html = columnasApiladasHTML({ series: [] });
+  assert.match(html, /No hay tareas/);
+  assert.doesNotMatch(columnasApiladasHTML({ series: [{ clave: "A", nombre: "A", total: 0, meses: Array(12).fill(0) }] }), /NaN/);
+});
+
+test("columnasApiladasHTML: todas las series ocultas deja el gráfico en cero sin NaN y la leyenda para volver a prenderlas", () => {
+  const html = columnasApiladasHTML({ series: SERIES, ocultas: new Set(["A", "B"]) });
+  assert.doesNotMatch(html, /NaN|Infinity/);
+  assert.match(html, /data-evolucion-serie="A"/);
+  assert.equal(CLAVE_OTRAS, "__otras__");
 });

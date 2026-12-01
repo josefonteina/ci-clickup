@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa, conteoMensualPorEntidad } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -1746,4 +1746,60 @@ test("agruparAnomalias: un periodo pendiente no corta la racha", () => {
       status_type: "open", status: "pendiente", date_closed: null }),
   ]);
   assert.equal(iss.racha, 2);
+});
+
+// --- conteoMensualPorEntidad (gráfico de cantidad de tareas de Evolución) ---
+
+const inst = (empresa, due) => ({ empresa, due_date: due, start_date: due });
+
+test("conteoMensualPorEntidad: cuenta por entidad y por mes, y los totales de mes suman todas las instancias", () => {
+  const { series, otras, totalesMes } = conteoMensualPorEntidad([
+    inst("A", "2026-01-10T23:59:59Z"), inst("A", "2026-01-20T23:59:59Z"), inst("A", "2026-03-01T23:59:59Z"),
+    inst("B", "2026-01-05T23:59:59Z"),
+  ], { claveDe: (i) => i.empresa });
+  assert.equal(otras, null);
+  assert.deepEqual(series.map((s) => [s.clave, s.total]), [["A", 3], ["B", 1]]);
+  assert.equal(series[0].meses[0], 2);
+  assert.equal(series[0].meses[2], 1);
+  assert.equal(totalesMes[0], 3);
+  assert.equal(totalesMes.reduce((a, b) => a + b, 0), 4);
+});
+
+test("conteoMensualPorEntidad: bucketea por due_date y cae a start_date sin due_date (S/necesidad), igual que tendenciaMensual", () => {
+  const { series } = conteoMensualPorEntidad([
+    { empresa: "A", start_date: "2026-08-25T00:00:00Z", due_date: "2026-09-06T23:59:59Z" },
+    { empresa: "A", start_date: "2026-04-02T00:00:00Z", due_date: null },
+    { empresa: "A", start_date: null, due_date: null },
+  ], { claveDe: (i) => i.empresa });
+  assert.equal(series[0].meses[8], 1, "la Semanal a caballo cae en el mes en que vence");
+  assert.equal(series[0].meses[3], 1);
+  assert.equal(series[0].total, 2, "sin ninguna fecha no se cuenta");
+});
+
+test("conteoMensualPorEntidad: más entidades que `top` se agrupan en otras, que conserva el total por mes", () => {
+  const datos = ["A", "A", "A", "B", "B", "C", "D"].map((e) => inst(e, "2026-02-10T23:59:59Z"));
+  const { series, otras, totalesMes } = conteoMensualPorEntidad(datos, { claveDe: (i) => i.empresa, top: 2 });
+  assert.deepEqual(series.map((s) => s.clave), ["A", "B"]);
+  assert.deepEqual({ cantidad: otras.cantidad, total: otras.total, feb: otras.meses[1] }, { cantidad: 2, total: 2, feb: 2 });
+  assert.equal(totalesMes[1], 7);
+});
+
+test("conteoMensualPorEntidad: empate de total se desempata por nombre (el color de cada entidad es estable)", () => {
+  const datos = [inst("Zeta", "2026-01-10T23:59:59Z"), inst("Alfa", "2026-01-10T23:59:59Z")];
+  const { series } = conteoMensualPorEntidad(datos, { claveDe: (i) => i.empresa });
+  assert.deepEqual(series.map((s) => s.nombre), ["Alfa", "Zeta"]);
+});
+
+test("conteoMensualPorEntidad: nombreDe separa la clave del nombre visible (nivel tarea)", () => {
+  const { series } = conteoMensualPorEntidad(
+    [{ cod: 55, nombre: "Arqueo", due_date: "2026-05-01T23:59:59Z" }],
+    { claveDe: (i) => i.cod, nombreDe: (i) => `Tarea ${i.cod}: ${i.nombre}` },
+  );
+  assert.equal(series[0].clave, 55);
+  assert.equal(series[0].nombre, "Tarea 55: Arqueo");
+});
+
+test("conteoMensualPorEntidad: sin instancias devuelve doce ceros y ninguna serie", () => {
+  const r = conteoMensualPorEntidad([], { claveDe: (i) => i.empresa });
+  assert.deepEqual(r, { series: [], otras: null, totalesMes: Array(12).fill(0) });
 });

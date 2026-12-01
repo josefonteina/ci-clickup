@@ -75,6 +75,13 @@
   --chat-cabecera: #1e3a5f;
   --chat-cabecera-texto: #ffffff;
 
+  /* Paleta categórica del gráfico "Cantidad de tareas por mes" (Evolución). A proposito SIN
+     verde/ámbar/rojo: esos son la clasificación Alto/Medio/Bajo del panel, y pintar una empresa
+     de rojo se leería como "va mal". Vecinas en el apilado (1-2, 2-3...) con tono bien distinto.
+     "Otras" en gris. Como todo token de color, vive en los cuatro bloques de tema. */
+  --serie-1: #2563eb; --serie-2: #0d9488; --serie-3: #9333ea; --serie-4: #db2777;
+  --serie-5: #0891b2; --serie-6: #4f46e5; --serie-7: #c026d3; --serie-otras: #94a3b8;
+
   --fuente-base: 'Inter', system-ui, sans-serif;
 }
 
@@ -106,6 +113,8 @@
     --chat-borde: #36557f;
     --chat-cabecera: #22426b;
     --chat-cabecera-texto: #e2e8f0;
+    --serie-1: #60a5fa; --serie-2: #2dd4bf; --serie-3: #c084fc; --serie-4: #f472b6;
+    --serie-5: #22d3ee; --serie-6: #818cf8; --serie-7: #e879f9; --serie-otras: #475569;
   }
 }
 
@@ -932,6 +941,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --chat-borde: #36557f;
   --chat-cabecera: #22426b;
   --chat-cabecera-texto: #e2e8f0;
+
+  --serie-1: #60a5fa; --serie-2: #2dd4bf; --serie-3: #c084fc; --serie-4: #f472b6;
+  --serie-5: #22d3ee; --serie-6: #818cf8; --serie-7: #e879f9; --serie-otras: #475569;
   color-scheme: dark;
 }
 
@@ -962,6 +974,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --chat-borde: #b9cde4;
   --chat-cabecera: #1e3a5f;
   --chat-cabecera-texto: #ffffff;
+  --serie-1: #2563eb; --serie-2: #0d9488; --serie-3: #9333ea; --serie-4: #db2777;
+  --serie-5: #0891b2; --serie-6: #4f46e5; --serie-7: #c026d3; --serie-otras: #94a3b8;
   color-scheme: light;
 }
 
@@ -1039,6 +1053,12 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .tira-celda { fill: #fff; stroke: #999; stroke-width: 0.5; }
   .tira-celda--anomalia { fill: #000; stroke: #000; }
   .histo-barra { background: #000 !important; }
+  /* Columnas apiladas: el color de cada serie es el único canal que las separa, así que se
+     fuerza su impresión y un filete blanco entre tramos los distingue también en blanco y negro.
+     El total del mes ya va como número sobre cada columna. */
+  .apiladas-tramo { -webkit-print-color-adjust: exact; print-color-adjust: exact; border-top: 1pt solid #fff; }
+  .apiladas-muestra { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .apiladas-leyenda-item--oculta { display: none; }
   .barra-objetivo { background: #000 !important; opacity: 1 !important; }
   .sparkline-objetivo { stroke: #000 !important; opacity: 1 !important; }
   @page { margin: 12mm; }
@@ -1129,3 +1149,69 @@ kbd {
 .histo-valor { font-size: var(--txt-sm); font-weight: 600; color: var(--color-texto-secundario); }
 .histo-barra { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); transition: height var(--dur-media) var(--ease-entra); }
 .histo-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); text-align: center; line-height: 1.2; }
+
+/* --- Evolución: "Cantidad de tareas por mes" (columnas apiladas, columnasApiladasHTML) ---
+   Las columnas y las marcas del eje se posicionan en % de .apiladas-area, así que el alto de
+   una columna y la línea de su valor coinciden por construcción. Las etiquetas (total arriba,
+   mes abajo) van en absolute para no comerse ese alto. */
+.evolucion-volumen { margin-top: var(--sp-5); }
+.evolucion-volumen h3 { margin: 0 0 4px; }
+.apiladas-area { position: relative; height: 240px; margin: 28px 0 32px 44px; }
+.apiladas-marca { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--color-borde); }
+.apiladas-marca span {
+  position: absolute; right: 100%; top: 0; transform: translateY(-50%); padding-right: 8px;
+  font-size: var(--txt-xs); color: var(--color-texto-secundario); font-variant-numeric: tabular-nums;
+}
+.apiladas-columnas { position: absolute; inset: 0; display: flex; gap: 8px; }
+.apiladas-col { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.apiladas-pila {
+  position: relative; width: 100%; display: flex; flex-direction: column-reverse;
+  transition: height var(--dur-media) var(--ease-entra);
+}
+.apiladas-tramo { flex-basis: 0; min-height: 2px; transition: opacity var(--dur-rapida) var(--ease-entra), filter var(--dur-rapida) var(--ease-entra); }
+.apiladas-tramo:last-child { border-radius: 4px 4px 0 0; }
+.apiladas-tramo + .apiladas-tramo { box-shadow: 0 1px 0 var(--color-bg-card); }
+.apiladas-columnas:hover .apiladas-tramo { opacity: 0.55; }
+.apiladas-columnas .apiladas-tramo:hover, .apiladas-columnas .apiladas-tramo:focus-visible { opacity: 1; filter: brightness(1.08); }
+.apiladas-tramo[data-evolucion-drill] { cursor: pointer; }
+.apiladas-total {
+  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 3px;
+  font-size: var(--txt-xs); font-weight: 600; color: var(--color-texto-secundario);
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.apiladas-mes {
+  position: absolute; top: 100%; left: 0; right: 0; padding-top: 8px; text-align: center;
+  font-size: var(--txt-xs); color: var(--color-texto-secundario);
+}
+.apiladas-mes-inicial { display: none; }
+.apiladas-col--inicio [data-tooltip]:hover::after, .apiladas-col--inicio [data-tooltip]:focus-visible::after,
+.apiladas-col--inicio [data-tooltip].tooltip-visible::after { left: 0; transform: translateY(-6px); }
+.apiladas-col--fin [data-tooltip]:hover::after, .apiladas-col--fin [data-tooltip]:focus-visible::after,
+.apiladas-col--fin [data-tooltip].tooltip-visible::after { left: auto; right: 0; transform: translateY(-6px); }
+.apiladas-leyenda { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.apiladas-leyenda-item {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid transparent;
+  border-radius: 999px; background: none; color: var(--color-texto); font: inherit; font-size: var(--txt-sm); cursor: pointer;
+  transition: opacity var(--dur-rapida) var(--ease-entra), background var(--dur-rapida) var(--ease-entra);
+}
+.apiladas-leyenda-item:hover { background: var(--color-bg); border-color: var(--color-borde); }
+.apiladas-leyenda-item strong { color: var(--color-texto-secundario); font-weight: 600; font-variant-numeric: tabular-nums; }
+.apiladas-leyenda-item--oculta { opacity: 0.45; }
+.apiladas-leyenda-item--oculta .apiladas-muestra { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--color-texto-secundario); }
+.apiladas-muestra { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.serie-1 { background: var(--serie-1); } .serie-2 { background: var(--serie-2); }
+.serie-3 { background: var(--serie-3); } .serie-4 { background: var(--serie-4); }
+.serie-5 { background: var(--serie-5); } .serie-6 { background: var(--serie-6); }
+.serie-7 { background: var(--serie-7); } .serie-otras { background: var(--serie-otras); }
+/* En un teléfono 12 columnas quedan de ~20px: el total de cada mes ("1.234") se pisaría con el
+   vecino, así que se esconde (sigue en el tooltip de cada tramo) y se achica el espacio entre columnas. */
+@media (max-width: 640px) {
+  .apiladas-area { margin-left: 36px; height: 200px; margin-top: 12px; }
+  .apiladas-columnas { gap: 3px; }
+  .apiladas-total { display: none; }
+  .apiladas-mes-largo { display: none; }
+  .apiladas-mes-inicial { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .apiladas-pila, .apiladas-tramo { transition: none; }
+}

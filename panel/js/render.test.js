@@ -597,3 +597,36 @@ test("renderAnomalias: la celda de tasa escapa el nombre de sucursal dentro del 
   assert.doesNotMatch(container.innerHTML, /onmouseover="alert/);
   assert.match(container.innerHTML, /&quot;/);
 });
+
+test("renderEvolucion: agrega el gráfico de cantidad de tareas por mes, con el mismo drill que el heatmap e incluyendo S/necesidad", () => {
+  const instances = [
+    instanciaBase({ empresa: "APOLO IMPORT SA", start_date: "2026-01-05", due_date: "2026-01-05", status_type: "closed", date_closed: "2026-01-05" }),
+    instanciaBase({ empresa: "APOLO IMPORT SA", frecuencia: "S/necesidad", start_date: "2026-01-09", due_date: null, status_type: "open", date_closed: null }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  const grafico = container.innerHTML.split("evolucion-volumen")[1];
+  assert.ok(grafico, "la tarjeta del gráfico tiene que estar");
+  assert.match(grafico, /APOLO IMPORT SA · Enero: 2 tareas/, "la S/necesidad cuenta como tarea aunque no entre al %");
+  assert.match(grafico, /data-evolucion-drill-nivel="empresa" data-valor="APOLO IMPORT SA"/);
+});
+
+test("renderEvolucion: en modo tarea el gráfico no ofrece drill (nivel hoja) y nombra las series como en el heatmap", () => {
+  const instances = [instanciaBase({ empresa: "A", sucursal: "S", sector_lista: "X", cod: 55, nombre: "Arqueo", start_date: "2026-03-02", due_date: "2026-03-02" })];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "A", sucursal: "S", sector: "X", anio: 2026, modo: "tarea", busqueda: "" });
+  const grafico = container.innerHTML.split("evolucion-volumen")[1];
+  assert.match(grafico, /Tarea 55: Arqueo · Marzo: 1 tarea \(/);
+  assert.doesNotMatch(grafico, /data-evolucion-drill/);
+});
+
+test("renderEvolucion: una serie oculta desde la leyenda llega apagada al gráfico", () => {
+  const instances = [
+    instanciaBase({ empresa: "A", start_date: "2026-01-05", due_date: "2026-01-05" }),
+    instanciaBase({ empresa: "B", start_date: "2026-01-05", due_date: "2026-01-05" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "", seriesOcultas: new Set(["A"]) });
+  assert.match(container.innerHTML, /data-evolucion-serie="A" aria-pressed="false"/);
+  assert.doesNotMatch(container.innerHTML, /A · Enero/);
+});

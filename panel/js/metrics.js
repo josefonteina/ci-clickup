@@ -615,6 +615,42 @@ export function tendenciaMensualComparativaTarea(instances, now = new Date()) {
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 }
 
+// Cantidad de instancias por mes, desglosada por entidad (gráfico de columnas apiladas de la
+// pestaña Evolución). `claveDe(inst)` devuelve la clave del grupo y `nombreDe(inst)` cómo se
+// muestra -- así el nivel "tarea" (clave = cod, nombre = "Tarea N: ...") entra sin caso aparte.
+//
+// Bucketea por `due_date ?? start_date`, IGUAL que tendenciaMensual: si no, la columna de
+// septiembre del gráfico contaría otras instancias que la columna de septiembre del heatmap
+// que tiene arriba (una Semanal a caballo entre dos meses caería en columnas distintas).
+//
+// Las `top` entidades con más instancias en el año van como serie propia; el resto se suma en
+// `otras` (null si no sobra ninguna). Con 27 sucursales en NEOMARKET, 27 colores apilados no se
+// distinguen entre sí. El orden es por total desc con desempate por nombre, para que dos renders
+// del mismo dataset asignen siempre el mismo color a la misma entidad.
+export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe, top = 7 }) {
+  const grupos = new Map();
+  for (const inst of instances) {
+    const referencia = inst.due_date ?? inst.start_date;
+    if (!referencia) continue;
+    const mes = new Date(referencia).getUTCMonth();
+    const clave = claveDe(inst);
+    if (!grupos.has(clave)) grupos.set(clave, { clave, nombre: String(nombreDe(inst)), total: 0, meses: Array(12).fill(0) });
+    const g = grupos.get(clave);
+    g.meses[mes]++;
+    g.total++;
+  }
+  const ordenadas = [...grupos.values()].sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));
+  const series = ordenadas.slice(0, top);
+  const resto = ordenadas.slice(top);
+  const otras = resto.length === 0 ? null : {
+    cantidad: resto.length,
+    total: resto.reduce((s, g) => s + g.total, 0),
+    meses: Array.from({ length: 12 }, (_, m) => resto.reduce((s, g) => s + g.meses[m], 0)),
+  };
+  const totalesMes = Array.from({ length: 12 }, (_, m) => ordenadas.reduce((s, g) => s + g.meses[m], 0));
+  return { series, otras, totalesMes };
+}
+
 export function sucursalesDeEmpresa(instances, empresa) {
   const relevantes = empresa === "todas" ? instances : instances.filter((i) => i.empresa === empresa);
   return [...new Set(relevantes.map((i) => i.sucursal))].sort();

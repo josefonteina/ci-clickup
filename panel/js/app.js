@@ -101,8 +101,18 @@ const state = {
   desgloseExpandido: new Set(),
   periodosExpandido: new Set(),
   bajaFrecuenciaExpandido: new Set(),
+  // Series apagadas desde la leyenda del gráfico "Cantidad de tareas por mes" de Evolución.
+  // Van atadas al contexto (nivel + drill + año) en que se apagaron: al perforar, volver o
+  // cambiar de empresa por cualquiera de los varios caminos que lo hacen (filtro, chip, Esc,
+  // Ctrl+K, drill), el contexto cambia y el set deja de aplicar solo, sin tener que limpiarlo
+  // en cada uno de esos handlers.
+  evolucionOcultas: { contexto: "", claves: new Set() },
   ultimoPorcentajeDonut: 0,
 };
+
+function contextoEvolucion(anio) {
+  return JSON.stringify([state.evolucionModo, state.empresa, state.evolucionSucursal, state.evolucionSector, anio]);
+}
 
 const DEFAULTS_VISTA = crearEstadoInicial();
 
@@ -416,6 +426,7 @@ function renderizarTab(tab) {
     renderEvolucion(document.getElementById("tab-evolucion"), state.snapshot.instances, {
       empresa: state.empresa, sucursal: state.evolucionSucursal, sector: state.evolucionSector,
       anio, modo: state.evolucionModo, busqueda: state.evolucionBusqueda,
+      seriesOcultas: state.evolucionOcultas.contexto === contextoEvolucion(anio) ? state.evolucionOcultas.claves : new Set(),
     });
   } else if (tab === "anomalias") {
     renderAnomalias(document.getElementById("tab-anomalias"), filtradas, {
@@ -1011,6 +1022,18 @@ function wireFiltros() {
       if (nuevoModo === "empresa") state.evolucionSucursal = null;
       if (nuevoModo !== "tarea") state.evolucionSector = null;
       rerender();
+      return;
+    }
+
+    const evolucionSerieEl = e.target.closest("[data-evolucion-serie]");
+    if (evolucionSerieEl) {
+      const contexto = contextoEvolucion(anioMesDe(state.fecha).anio);
+      if (state.evolucionOcultas.contexto !== contexto) state.evolucionOcultas = { contexto, claves: new Set() };
+      const clave = evolucionSerieEl.dataset.evolucionSerie;
+      const { claves } = state.evolucionOcultas;
+      if (claves.has(clave)) claves.delete(clave); else claves.add(clave);
+      rerender();
+      document.querySelector(`[data-evolucion-serie="${CSS.escape(clave)}"]`)?.focus();
       return;
     }
 

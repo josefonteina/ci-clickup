@@ -229,3 +229,86 @@ export function histogramaHTML({ bins }) {
     </div>`).join("");
   return `<div class="histo" role="img" aria-label="Distribución de ${total} cierres respecto del vencimiento">${columnas}</div>`;
 }
+
+// Tope "redondo" del eje Y y su paso: 1, 2 o 5 por potencia de 10, con a lo sumo `marcas`
+// divisiones. 37 → {max: 40, paso: 10}; 0 → {max: 0, paso: 0} (el caller muestra estado vacío).
+export function escalaAgradable(maximo, marcas = 4) {
+  if (!(maximo > 0)) return { max: 0, paso: 0 };
+  const crudo = maximo / marcas;
+  const potencia = 10 ** Math.floor(Math.log10(crudo));
+  // Conteos enteros: nunca un paso menor a 1 (con máximo 2 daría marcas en 0,5).
+  const paso = Math.max(1, [1, 2, 5, 10].map((f) => f * potencia).find((p) => p >= crudo));
+  return { max: Math.ceil(maximo / paso) * paso, paso };
+}
+
+const MESES_LARGOS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const MESES_CORTOS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+export const CLAVE_OTRAS = "__otras__";
+export const COLORES_SERIE = 7; // --serie-1 .. --serie-7 en styles.css; "Otras" usa --serie-otras
+
+// Columnas apiladas: una por mes, un tramo por serie. HTML (no SVG) a proposito, igual que
+// histogramaHTML: el tooltip del panel es un ::after de CSS sobre [data-tooltip], y los
+// pseudo-elementos no existen dentro de un <svg>.
+//
+// - `series`: [{clave, nombre, total, meses[12]}] en el orden que fija el color (índice → --serie-N).
+// - `otras`: {cantidad, total, meses[12]} o null.
+// - `ocultas`: claves (como string) apagadas desde la leyenda. Se sacan del apilado Y de la
+//   escala, así una serie dominante apagada deja ver a las chicas.
+// - `drillNivel`: si viene, cada tramo (salvo "Otras") perfora con el mismo data-evolucion-drill
+//   que las filas del heatmap -- un solo handler en app.js para los dos.
+export function columnasApiladasHTML({ series, otras = null, ocultas = new Set(), drillNivel = null, unidad = "tareas", unidadSingular = "tarea" }) {
+  const todas = [
+    ...series.map((s, i) => ({ ...s, claveTexto: String(s.clave), clase: `serie-${(i % COLORES_SERIE) + 1}`, drill: drillNivel != null })),
+    ...(otras ? [{ clave: CLAVE_OTRAS, claveTexto: CLAVE_OTRAS, nombre: `Otras (${otras.cantidad})`, total: otras.total, meses: otras.meses, clase: "serie-otras", drill: false }] : []),
+  ];
+  if (todas.length === 0 || todas.every((s) => s.total === 0)) {
+    return `<p class="estado-vacio">No hay tareas para esta selección.</p>`;
+  }
+  const visibles = todas.filter((s) => !ocultas.has(s.claveTexto));
+  const totalesMes = Array.from({ length: 12 }, (_, m) => visibles.reduce((suma, s) => suma + s.meses[m], 0));
+  const totalAnio = totalesMes.reduce((a, b) => a + b, 0);
+  const { max, paso } = escalaAgradable(Math.max(0, ...totalesMes));
+
+  const marcas = paso > 0 ? Array.from({ length: max / paso + 1 }, (_, k) => k * paso) : [0];
+  const grilla = marcas.map((v) => `
+      <div class="apiladas-marca" style="bottom: ${max > 0 ? Number(((v / max) * 100).toFixed(2)) : 0}%"><span>${v.toLocaleString("es-PY")}</span></div>`).join("");
+
+  const columnas = totalesMes.map((totalMes, m) => {
+    // column-reverse: el primer tramo (la serie más grande del año) queda abajo, pegado al eje,
+    // que es donde se compara mejor su altura entre meses.
+    const tramos = visibles.filter((s) => s.meses[m] > 0).map((s) => {
+      const v = s.meses[m];
+      const pct = Math.round((v / totalMes) * 100);
+      const tooltip = escapeHtml(`${s.nombre} · ${MESES_LARGOS[m]}: ${v.toLocaleString("es-PY")} ${v === 1 ? unidadSingular : unidad} (${pct}% del mes)`);
+      const drill = s.drill
+        ? ` data-evolucion-drill data-evolucion-drill-nivel="${drillNivel}" data-valor="${escapeHtml(s.claveTexto)}" role="button" tabindex="0" aria-label="${tooltip}. Ver detalle"`
+        : "";
+      return `<div class="apiladas-tramo ${s.clase}" style="flex-grow: ${v}" data-tooltip="${tooltip}"${drill}></div>`;
+    }).join("");
+    const altura = max > 0 ? Number(((totalMes / max) * 100).toFixed(2)) : 0;
+    // Las 3 primeras/últimas columnas anclan el tooltip a su borde: centrado sobre el tramo, el
+    // de enero se salía de la pantalla por la izquierda en un teléfono.
+    const borde = m < 3 ? " apiladas-col--inicio" : m > 8 ? " apiladas-col--fin" : "";
+    return `
+      <div class="apiladas-col${borde}">
+        <div class="apiladas-pila" style="height: ${altura}%">
+          ${totalMes > 0 ? `<span class="apiladas-total">${totalMes.toLocaleString("es-PY")}</span>` : ""}
+          ${tramos}
+        </div>
+        <span class="apiladas-mes"><span class="apiladas-mes-largo">${MESES_CORTOS[m]}</span><span class="apiladas-mes-inicial" aria-hidden="true">${MESES_CORTOS[m][0]}</span></span>
+      </div>`;
+  }).join("");
+
+  const leyenda = todas.map((s) => {
+    const oculta = ocultas.has(s.claveTexto);
+    return `<button type="button" class="apiladas-leyenda-item${oculta ? " apiladas-leyenda-item--oculta" : ""}" data-evolucion-serie="${escapeHtml(s.claveTexto)}" aria-pressed="${!oculta}" title="${oculta ? "Mostrar" : "Ocultar"} en el gráfico">
+        <span class="apiladas-muestra ${s.clase}"></span>${escapeHtml(s.nombre)} <strong>${s.total.toLocaleString("es-PY")}</strong>
+      </button>`;
+  }).join("");
+
+  return `
+    <div class="apiladas" role="group" aria-label="Cantidad de ${unidad} por mes: ${totalAnio.toLocaleString("es-PY")} en el año entre las series visibles">
+      <div class="apiladas-area">${grilla}<div class="apiladas-columnas">${columnas}</div></div>
+    </div>
+    <div class="apiladas-leyenda">${leyenda}</div>`;
+}

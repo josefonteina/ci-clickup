@@ -2,10 +2,10 @@ import {
   filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
   clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomaliasConTasa, aplicarFiltros,
   isCumplida,
-  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea,
+  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieDePeriodos,
 } from "./metrics.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento } from "./charts.js";
+import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento, columnasApiladasHTML } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -564,7 +564,29 @@ function toggleEvolucionModoHTML(modo) {
     </div>`;
 }
 
-export function renderEvolucion(container, instances, { empresa, sucursal, sector, anio, modo, busqueda }) {
+// Tarjeta "Cantidad de tareas por mes" de Evolución: mismo nivel, mismo drill y mismo buscador
+// que el heatmap de arriba, pero cuenta VOLUMEN, no cumplimiento.
+//
+// Usa filtrarPorVentanaSinFrecuencia, no filtrarPorVentana, a proposito: la pregunta es
+// "cuántas tareas hubo", y una S/necesidad es una tarea aunque nunca entre al % (mismo criterio
+// que Anomalías y Calidad). Por eso el total de un mes puede ser mayor que las "esperadas" del
+// tooltip del heatmap -- lo dice el subtítulo.
+function volumenMensualHTML(base, { modo, anio, busqueda, ocultas }) {
+  const delAnio = filtrarPorVentanaSinFrecuencia(base, { ventana: "anio", anio });
+  const nombreDe = modo === "tarea" ? (i) => `Tarea ${i.cod}: ${i.nombre}` : (i) => String(i[CAMPO_POR_MODO[modo]]);
+  const claveDe = modo === "tarea" ? (i) => i.cod : (i) => i[CAMPO_POR_MODO[modo]];
+  const q = (busqueda ?? "").toLowerCase();
+  const visibles = q ? delAnio.filter((i) => nombreDe(i).toLowerCase().includes(q)) : delAnio;
+  const { series, otras } = conteoMensualPorEntidad(visibles, { claveDe, nombreDe });
+  return `
+    <section class="card evolucion-volumen">
+      <h3>Cantidad de tareas por mes</h3>
+      <p class="evolucion-alcance">Instancias por mes de vencimiento, por ${ETIQUETA_NIVEL[modo].toLowerCase()} · incluye S/necesidad, que no entra al % · ${modo === "tarea" ? "" : "clic en un tramo para ver el detalle · "}clic en la leyenda para ocultar o mostrar</p>
+      ${columnasApiladasHTML({ series, otras, ocultas, drillNivel: modo === "tarea" ? null : modo })}
+    </section>`;
+}
+
+export function renderEvolucion(container, instances, { empresa, sucursal, sector, anio, modo, busqueda, seriesOcultas = new Set() }) {
   if (modo === "sucursal" && empresa === "todas") {
     container.innerHTML = `
       ${toggleEvolucionModoHTML(modo)}
@@ -640,5 +662,6 @@ export function renderEvolucion(container, instances, { empresa, sucursal, secto
       </tr></thead><tbody>
         ${filas.map(filaHTML).join("")}
       </tbody></table></div>`}
+    ${filas.length === 0 ? "" : volumenMensualHTML(base, { modo, anio, busqueda, ocultas: seriesOcultas })}
   `;
 }
