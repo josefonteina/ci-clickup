@@ -1851,3 +1851,34 @@ test("serieTendencia: las demás ventanas siguen siendo los últimos 12 período
   assert.equal(serie.length, 12);
   assert.ok(serie.every((p) => p.ventana === "semana"));
 });
+
+// --- conteoMensualPorEntidad con unidadDe / orden (gráfico de tareas de Evolución) ---
+
+const unidadTarea = (i) => JSON.stringify([i.empresa, i.sucursal, i.sector_lista, i.cod]);
+
+test("conteoMensualPorEntidad con unidadDe: una Diaria cuenta 1 por mes, no una por instancia", () => {
+  const diaria = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-02-02"].map((d) =>
+    ({ empresa: "A", sucursal: "S", sector_lista: "X", cod: 1, due_date: `${d}T23:59:59Z` }));
+  const { series } = conteoMensualPorEntidad(diaria, { claveDe: (i) => i.empresa, unidadDe: unidadTarea });
+  assert.equal(series[0].meses[0], 1);
+  assert.equal(series[0].meses[1], 1);
+  assert.equal(series[0].total, 1, "el total del año son las tareas distintas del año, no la suma de los meses");
+});
+
+test("conteoMensualPorEntidad con unidadDe: el mismo cod en dos sucursales son dos tareas", () => {
+  const filas = ["S1", "S2"].map((s) => ({ empresa: "A", sucursal: s, sector_lista: "X", cod: 55, due_date: "2026-03-10T23:59:59Z" }));
+  const { series } = conteoMensualPorEntidad(filas, { claveDe: (i) => i.empresa, unidadDe: unidadTarea });
+  assert.equal(series[0].meses[2], 2);
+});
+
+test("conteoMensualPorEntidad con orden: respeta las series y su orden aunque el ranking propio sea otro", () => {
+  const filas = [
+    ...Array.from({ length: 3 }, () => ({ empresa: "A", due_date: "2026-01-10T23:59:59Z" })),
+    ...Array.from({ length: 5 }, () => ({ empresa: "B", due_date: "2026-01-10T23:59:59Z" })),
+    { empresa: "C", due_date: "2026-01-10T23:59:59Z" },
+  ];
+  const r = conteoMensualPorEntidad(filas, { claveDe: (i) => i.empresa, orden: ["A", "B"] });
+  assert.deepEqual(r.series.map((s) => s.clave), ["A", "B"], "A sigue primera (mismo color) aunque B tenga más");
+  assert.deepEqual({ cantidad: r.otras.cantidad, total: r.otras.total }, { cantidad: 1, total: 1 });
+  assert.equal(r.totalesMes[0], 9);
+});

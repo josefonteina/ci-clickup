@@ -659,3 +659,19 @@ test("renderDesglose: un filtro sucursal_clave filtra solo la sucursal de esa em
   assert.match(tabla, /data-cod="1"|>1</);
   assert.doesNotMatch(tabla, /data-cod="2"/);
 });
+
+test("renderEvolucion: agrega el gráfico de tareas, con las mismas series que el de instancias", () => {
+  const instances = [
+    ...["2026-01-05", "2026-01-06", "2026-01-07"].map((d) => instanciaBase({ empresa: "A", sucursal: "S", cod: 1, frecuencia: "Diario", start_date: d, due_date: d })),
+    instanciaBase({ empresa: "B", sucursal: "S", cod: 2, start_date: "2026-01-10", due_date: "2026-01-10" }),
+  ];
+  const container = {};
+  renderEvolucion(container, instances, { empresa: "todas", anio: 2026, modo: "empresa", busqueda: "" });
+  const [instancias, tareas] = container.innerHTML.split("evolucion-volumen--tareas");
+  assert.match(instancias, /A · Enero: 3 instancias/);
+  assert.match(tareas, /Cantidad de tareas por mes/);
+  assert.match(tareas, /A · Enero: 1 tarea \(/, "la Diaria cuenta 1 tarea en el mes");
+  const leyenda = (html) => [...html.matchAll(/data-evolucion-serie="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(leyenda(tareas), leyenda(instancias), "mismas series y mismo orden = mismo color");
+  assert.equal(leyenda(tareas).length, 2);
+});

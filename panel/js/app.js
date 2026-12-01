@@ -1030,10 +1030,14 @@ function wireFiltros() {
       const contexto = contextoEvolucion(anioMesDe(state.fecha).anio);
       if (state.evolucionOcultas.contexto !== contexto) state.evolucionOcultas = { contexto, claves: new Set() };
       const clave = evolucionSerieEl.dataset.evolucionSerie;
+      // La misma serie tiene un botón en cada leyenda (instancias y tareas comparten el estado):
+      // se devuelve el foco al botón del MISMO gráfico, no al primero que aparezca.
+      const selector = `[data-evolucion-serie="${CSS.escape(clave)}"]`;
+      const indice = [...document.querySelectorAll(selector)].indexOf(evolucionSerieEl);
       const { claves } = state.evolucionOcultas;
       if (claves.has(clave)) claves.delete(clave); else claves.add(clave);
       rerender();
-      document.querySelector(`[data-evolucion-serie="${CSS.escape(clave)}"]`)?.focus();
+      document.querySelectorAll(selector)[Math.max(0, indice)]?.focus();
       return;
     }
 

@@ -643,21 +643,56 @@ export function tendenciaMensualComparativaTarea(instances, now = new Date()) {
 // distinguen entre sí. `top` = 5 porque es lo que da la paleta categórica validada (ver --serie-*
 // en styles.css): un sexto color repetiría uno de los cinco. El orden es por total desc con desempate por nombre, para que dos renders
 // del mismo dataset asignen siempre el mismo color a la misma entidad.
-export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe, top = 5 }) {
+//
+// `unidadDe(inst)`, si viene, cambia QUÉ se cuenta: en vez de cada instancia, las unidades
+// distintas (ej. "tarea" = empresa+sucursal+sector+cod: una Diaria cuenta 1 en el mes, no ~25).
+// Por mes son las distintas de ese mes, y el `total` del año las distintas del año -- NO la suma
+// de los meses (una tarea mensual vigente todo el año es 1 tarea, no 12). La unidad tiene que
+// incluir la clave de la entidad, así ninguna unidad cae en dos entidades y los tramos de una
+// columna (y "Otras") se pueden sumar.
+//
+// `orden`, si viene, fija qué entidades son serie y en qué orden (las claves del gráfico de
+// instancias): así una empresa conserva su color en los dos gráficos de Evolución aunque por
+// tareas quede en otro puesto. El color sigue a la entidad, nunca al ranking.
+export function conteoMensualPorEntidad(instances, { claveDe, nombreDe = claveDe, top = 5, unidadDe = null, orden = null }) {
   const grupos = new Map();
   for (const inst of instances) {
     const referencia = inst.due_date ?? inst.start_date;
     if (!referencia) continue;
     const mes = new Date(referencia).getUTCMonth();
     const clave = claveDe(inst);
-    if (!grupos.has(clave)) grupos.set(clave, { clave, nombre: String(nombreDe(inst)), total: 0, meses: Array(12).fill(0) });
+    if (!grupos.has(clave)) {
+      grupos.set(clave, {
+        clave, nombre: String(nombreDe(inst)), total: 0, meses: Array(12).fill(0),
+        unidadesMes: Array.from({ length: 12 }, () => new Set()), unidadesAnio: new Set(),
+      });
+    }
     const g = grupos.get(clave);
-    g.meses[mes]++;
-    g.total++;
+    if (unidadDe) {
+      const u = unidadDe(inst);
+      g.unidadesMes[mes].add(u);
+      g.unidadesAnio.add(u);
+    } else {
+      g.meses[mes]++;
+      g.total++;
+    }
   }
-  const ordenadas = [...grupos.values()].sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));
-  const series = ordenadas.slice(0, top);
-  const resto = ordenadas.slice(top);
+  const todas = [...grupos.values()].map(({ unidadesMes, unidadesAnio, ...g }) => (unidadDe
+    ? { ...g, meses: unidadesMes.map((s) => s.size), total: unidadesAnio.size }
+    : g));
+  const porTotal = (a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre);
+  let series, resto;
+  if (orden) {
+    const porClave = new Map(todas.map((g) => [g.clave, g]));
+    series = orden.filter((c) => porClave.has(c)).map((c) => porClave.get(c));
+    const elegidas = new Set(orden);
+    resto = todas.filter((g) => !elegidas.has(g.clave)).sort(porTotal);
+  } else {
+    const ordenadas = todas.sort(porTotal);
+    series = ordenadas.slice(0, top);
+    resto = ordenadas.slice(top);
+  }
+  const ordenadas = [...series, ...resto];
   const otras = resto.length === 0 ? null : {
     cantidad: resto.length,
     total: resto.reduce((s, g) => s + g.total, 0),

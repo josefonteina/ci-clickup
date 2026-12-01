@@ -588,12 +588,28 @@ function volumenMensualHTML(base, { modo, anio, busqueda, ocultas }) {
   const claveDe = modo === "tarea" ? (i) => i.cod : (i) => i[CAMPO_POR_MODO[modo]];
   const q = (busqueda ?? "").toLowerCase();
   const visibles = q ? delAnio.filter((i) => nombreDe(i).toLowerCase().includes(q)) : delAnio;
-  const { series, otras } = conteoMensualPorEntidad(visibles, { claveDe, nombreDe });
+  const drillNivel = modo === "tarea" ? null : modo;
+  const instancias = conteoMensualPorEntidad(visibles, { claveDe, nombreDe });
+  // "Tarea" = un control distinto: empresa + sucursal + sector + cod. La Tarea 55 en 27
+  // sucursales son 27 tareas (27 controles que alguien ejecuta); una Diaria de una sucursal es 1
+  // en el mes, no ~25. Mismas series y en el mismo orden que el gráfico de instancias (`orden`),
+  // así cada entidad tiene el mismo color en los dos; la leyenda de uno apaga la serie en ambos.
+  const tareas = conteoMensualPorEntidad(visibles, {
+    claveDe, nombreDe,
+    unidadDe: (i) => JSON.stringify([i.empresa, i.sucursal, i.sector_lista, i.cod]),
+    orden: instancias.series.map((s) => s.clave),
+  });
+  const pie = `por mes de vencimiento y por ${ETIQUETA_NIVEL[modo].toLowerCase()} · incluye S/necesidad, que no entra al % · ${drillNivel ? "clic en un tramo para ver el detalle · " : ""}clic en la leyenda para ocultar o mostrar (en los dos gráficos)`;
   return `
     <section class="card evolucion-volumen">
       <h3>Cantidad de instancias por mes</h3>
-      <p class="evolucion-alcance">Cada período generado en ClickUp cuenta una vez (una Diaria suma ~25 por mes) · por mes de vencimiento y por ${ETIQUETA_NIVEL[modo].toLowerCase()} · incluye S/necesidad, que no entra al % · ${modo === "tarea" ? "" : "clic en un tramo para ver el detalle · "}clic en la leyenda para ocultar o mostrar</p>
-      ${columnasApiladasHTML({ series, otras, ocultas, drillNivel: modo === "tarea" ? null : modo })}
+      <p class="evolucion-alcance">Cada período generado en ClickUp cuenta una vez (una Diaria suma ~25 por mes) · ${pie}</p>
+      ${columnasApiladasHTML({ ...instancias, ocultas, drillNivel })}
+    </section>
+    <section class="card evolucion-volumen evolucion-volumen--tareas">
+      <h3>Cantidad de tareas por mes</h3>
+      <p class="evolucion-alcance">Cada control distinto (empresa + sucursal + sector + código) cuenta una vez en el mes, sin importar cuántas instancias generó: una Diaria suma 1, no ~25 · el total de la leyenda son las tareas distintas del año · ${pie}</p>
+      ${columnasApiladasHTML({ ...tareas, ocultas, drillNivel, unidad: "tareas", unidadSingular: "tarea" })}
     </section>`;
 }
 
