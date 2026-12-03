@@ -14,6 +14,20 @@ import {
   estadoPeriodo,
   diasAtraso,
   sucursalesDeEmpresa,
+  inconsistenciasDeCarga,
+  resumenInconsistencias,
+  compararConPeriodoAnterior,
+  serieTendencia,
+  desplazarAncla,
+  rankingEmpresasConDelta,
+  rankingSucursalesConDelta,
+  requiereAtencion,
+  bajaFrecuenciaVencida,
+  tareasBajaFrecuencia,
+  histogramaCierre,
+  atrasoAgregadoPorEstado,
+  conteoMensualPorEntidad,
+  conSucursalClave,
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
 import { etiquetaPeriodo } from "./render.js";
@@ -89,6 +103,40 @@ function resolverSucursales(universo, valor) {
     .filter(Boolean);
 }
 
+// El campo `responsable` del snapshot es la lista de asignados unida por coma (responsables_str
+// de exportar_tareas.py): una tarea de equipo trae "Cesar Gamarra, Maria Baez, Angela De
+// Villasantti". Tratarlo como un solo valor rompia todas las preguntas por auditor (2026-12-03):
+// agrupar daba filas de "equipos mixtos" aparte de cada persona, listar_valores devolvia las
+// combinaciones, y filtrar por "Maria Baez" no veia sus tareas de equipo -- o peor, el match
+// parcial encontraba varias combinaciones y devolvia un error de ambiguedad, y el modelo agotaba
+// las vueltas. Ahora cada persona es una unidad: una tarea de equipo cuenta para cada integrante.
+export const SIN_RESPONSABLE = "(sin responsable)";
+
+export function personasDe(valor) {
+  return String(valor ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+// Una copia de la instancia por cada persona asignada (o una con SIN_RESPONSABLE). Solo para
+// AGRUPAR por responsable: los totales por persona suman mas que el total general a proposito
+// (la tarea de equipo es de cada uno de ellos).
+export function porPersona(instances) {
+  return instances.flatMap((i) => {
+    const personas = personasDe(i.responsable);
+    return personas.length === 0
+      ? [{ ...i, responsable: SIN_RESPONSABLE }]
+      : personas.map((p) => ({ ...i, responsable: p }));
+  });
+}
+
+function personasUnicas(instances) {
+  return [...new Set(instances.flatMap((i) => personasDe(i.responsable)))].sort();
+}
+
+function resolverResponsable(universo, valor) {
+  if (!valor) return null;
+  return resolverNombre(personasUnicas(universo).map((p) => ({ responsable: p })), "responsable", valor);
+}
+
 // "instances" aca ya viene recortado por ventana/fecha (instanciasFiltradas filtra por
 // periodo ANTES de llamar a esta funcion) -- resolver nombres contra ese subconjunto haria que
 // una empresa real sin ninguna tarea en la ventana pedida (ej. cualquier consulta de un domingo)
@@ -99,7 +147,9 @@ function porEmpresaSucursalArea(instances, args, universo = instances) {
   const empresa = resolverNombre(universo, "empresa", args.empresa);
   const sucursales = resolverSucursales(universo, args.sucursal);
   const area = resolverNombre(universo, "area", args.area);
-  const responsable = resolverNombre(universo, "responsable", args.responsable);
+  const responsable = resolverResponsable(universo, args.responsable);
+  const sector = resolverNombre(universo, "sector_lista", args.sector);
+  const cod = args.cod == null || args.cod === "" ? null : Number(args.cod);
 
   if (sucursales.length && !empresa) {
     for (const sucursal of sucursales) {
@@ -117,7 +167,9 @@ function porEmpresaSucursalArea(instances, args, universo = instances) {
     if (empresa && normalizar(i.empresa) !== normalizar(empresa)) return false;
     if (elegidas.size && !elegidas.has(normalizar(i.sucursal))) return false;
     if (area && normalizar(i.area) !== normalizar(area)) return false;
-    if (responsable && normalizar(i.responsable) !== normalizar(responsable)) return false;
+    if (responsable && !personasDe(i.responsable).some((p) => normalizar(p) === normalizar(responsable))) return false;
+    if (sector && normalizar(i.sector_lista) !== normalizar(sector)) return false;
+    if (cod != null && Number(i.cod) !== cod) return false;
     return true;
   });
 }
@@ -295,6 +347,81 @@ function requerirSucursalSinAmbiguedad(instances, empresaPedida, universo = inst
 
 const ESTADOS_PERIODO = new Set(["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"]);
 
+// Agrupar por responsable = por persona (ver porPersona); cualquier otro campo, tal cual.
+function paraAgrupar(instances, campo) {
+  return campo === "responsable" ? porPersona(instances) : instances;
+}
+
+// Fecha ancla de una consulta que compara periodos (compararConPeriodoAnterior y los rankings con
+// delta trabajan con ventana + fecha, no con mes/anio sueltos). Misma precedencia que
+// instanciasFiltradas: la fecha explicita manda; si no, el mes o el anio pedidos.
+function anclaDe(args, ventana) {
+  if (args.fecha && FECHA_RE.test(args.fecha)) return args.fecha;
+  if (args.anio != null && ventana === "mes" && args.mes != null) {
+    return `${args.anio}-${String(args.mes).padStart(2, "0")}-01`;
+  }
+  if (args.anio != null && !VENTANAS_CON_ANCLA.has(ventana)) return `${args.anio}-01-01`;
+  throw new Error(`Se necesita 'fecha' (YYYY-MM-DD) o 'anio'/'mes' para comparar periodos con ventana='${ventana}'.`);
+}
+
+const SIGNIFICADO_PROBLEMAS = {
+  declara_con_sin_criterio: "Cerrada declarando CON ANOMALIAS pero sin ningun criterio tildado: la anomalia no se ve en el panel.",
+  anomalia_sin_evidencia: "Declara CON ANOMALIAS y el criterio tildado quedo con evidencia 0.",
+  declara_sin_con_criterio: "Declara SIN ANOMALIAS pero tiene un criterio tildado: contradice al auditor.",
+  sin_resultado: "Cerrada (EJECUTADO) sin cargar el campo 5 RESULTADO.",
+  sin_responsable: "La tarea no tiene responsable asignado en ClickUp.",
+};
+const PROBLEMAS_RESULTADO = new Set(Object.keys(SIGNIFICADO_PROBLEMAS).filter((p) => p !== "sin_responsable"));
+
+// Ranking de la pestaña Calidad. `afectadas`/`tasa` miran solo los problemas de carga de
+// RESULTADO/checklist, que existen solo en tareas cerradas: el denominador son las ejecuciones
+// (cerradas) del grupo, asi que comparar auditores de distinto volumen es honesto. "Sin
+// responsable" queda fuera de la tasa porque no es un error de quien ejecuto.
+function rankingCalidad(base, filas, campo) {
+  const ambiguas = new Set(conSucursalClave(base).filter((i) => i.sucursal_clave !== i.sucursal).map((i) => i.sucursal));
+  const clavesDe = (x) => {
+    if (campo === "responsable") {
+      const personas = personasDe(x.responsable);
+      return personas.length ? personas : [SIN_RESPONSABLE];
+    }
+    if (campo === "sucursal") return [ambiguas.has(x.sucursal) ? `${x.sucursal} · ${x.empresa}` : x.sucursal];
+    return [x[campo]];
+  };
+  const grupos = new Map();
+  const grupo = (k) => {
+    if (!grupos.has(k)) grupos.set(k, { total: 0, por_problema: {}, afectadas: new Set(), ejecuciones: 0, nombre: null });
+    return grupos.get(k);
+  };
+  for (const f of filas) {
+    for (const k of clavesDe(f)) {
+      const g = grupo(k);
+      g.total++;
+      g.por_problema[f.problema] = (g.por_problema[f.problema] ?? 0) + 1;
+      if (PROBLEMAS_RESULTADO.has(f.problema)) g.afectadas.add(claveNatural(f));
+      if (campo === "cod") g.nombre = f.nombre;
+    }
+  }
+  if (campo !== "problema") {
+    for (const i of base) {
+      if (i.status_type !== "closed") continue;
+      for (const k of clavesDe(i)) if (grupos.has(k)) grupos.get(k).ejecuciones++;
+    }
+  }
+  return [...grupos.entries()]
+    .map(([k, g]) => ({
+      [campo]: k,
+      ...(g.nombre ? { nombre: g.nombre } : {}),
+      total: g.total,
+      por_problema: g.por_problema,
+      ...(campo === "problema" ? {} : {
+        ejecuciones: g.ejecuciones,
+        ejecuciones_con_error: g.afectadas.size,
+        tasa: g.ejecuciones === 0 ? null : Math.round((g.afectadas.size / g.ejecuciones) * 100),
+      }),
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
 const TOOL_DISPATCH = {
   get_cumplimiento: (instances, args) => {
     const filtradas = instanciasFiltradas(instances, args);
@@ -306,7 +433,7 @@ const TOOL_DISPATCH = {
       args.campo === "sucursal" ? args.empresa : undefined,
       instances
     );
-    const filas = agruparYCalcular(filtradas, args.campo);
+    const filas = agruparYCalcular(paraAgrupar(filtradas, args.campo), args.campo);
     // El conteo por estado (para las tarjetas de resumen del chat) solo se agrega cuando se
     // agrupa por sucursal -- es el unico caso que la Parte 2 del diseño necesita; los demas
     // campos (area/frecuencia/cod/responsable) mantienen el shape original de agruparYCalcular.
@@ -322,7 +449,8 @@ const TOOL_DISPATCH = {
       args.campo === "sucursal" ? args.empresa : undefined,
       instances
     );
-    return agruparYCalcularAtraso(filtradas, args.campo);
+    return agruparYCalcularAtraso(paraAgrupar(filtradas, args.campo), args.campo)
+      .sort((a, b) => b.cantidad - a.cantidad);
   },
   get_anomalias: (instances, args) => {
     const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia));
@@ -341,14 +469,123 @@ const TOOL_DISPATCH = {
     };
   },
   get_ranking_anomalias: (instances, args) => {
-    const anomalias = anomaliasDe(instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia));
     // `count` son criterios tildados (el conteo de siempre); `tasa` es el % de las ejecuciones
     // del grupo que tuvieron la anomalia, que es lo que muestra la pestaña Anomalias. Sin esto
     // el modelo ve un porcentaje en pantalla que ninguna tool le da y lo re-deriva a ojo.
-    const ejecutadas = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia).filter(isCumplida);
-    return rankingAnomaliasConTasa(anomalias, ejecutadas, args.campo);
+    const delPeriodo = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
+    let base = paraAgrupar(delPeriodo, args.campo);
+    let campo = args.campo;
+    // Por sucursal agrupa por sucursal_clave, igual que el grafico de la pestaña: sin esto, con
+    // todas las empresas, "CDE" juntaba las CDE de tres empresas en una sola fila sin avisar.
+    if (campo === "sucursal") {
+      base = conSucursalClave(base);
+      campo = "sucursal_clave";
+    }
+    const filas = rankingAnomaliasConTasa(anomaliasDe(base), base.filter(isCumplida), campo, { orden: args.orden });
+    const nombres = campo === "cod" ? new Map(delPeriodo.map((i) => [i.cod, i.nombre])) : null;
+    return filas.map(({ sucursal_clave, ...f }) => ({
+      ...(sucursal_clave !== undefined ? { sucursal: sucursal_clave } : {}),
+      ...f,
+      ...(nombres ? { nombre: nombres.get(f.cod) } : {}),
+    }));
+  },
+  get_calidad: (instances, args) => {
+    // Pestaña Calidad: registros mal cargados (no anomalias). Mismo subconjunto que la pestaña:
+    // periodo en pantalla y sin filtro de frecuencia.
+    const base = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
+    let filas = inconsistenciasDeCarga(base);
+    if (args.problema) filas = filas.filter((f) => f.problema === args.problema);
+    const resultado = {
+      resumen: resumenInconsistencias(base),
+      ejecuciones: base.filter((i) => i.status_type === "closed").length,
+      significado: SIGNIFICADO_PROBLEMAS,
+    };
+    if (args.campo) resultado.ranking = rankingCalidad(base, filas, args.campo).slice(0, 40);
+    resultado.total_registros = filas.length;
+    resultado.registros = filas.slice(0, 30).map((f) => ({
+      empresa: f.empresa, sucursal: f.sucursal, sector: f.sector_lista, cod: f.cod, nombre: f.nombre,
+      periodo: f.periodo, problema: f.problema, declarado: f.declarado,
+      criterios: f.criteriosTildados, responsable: f.responsable,
+    }));
+    return resultado;
+  },
+  get_comparacion: (instances, args) => {
+    // Hero del Ejecutivo (% contra el periodo anterior + tendencia) y sus dos rankings con delta.
+    const ventana = ventanaEfectiva(args);
+    const fecha = anclaDe(args, ventana);
+    const alcance = porEmpresaSucursalArea(instances, args);
+    const periodo = etiquetaPeriodo(ventana, fecha);
+    const periodoAnterior = etiquetaPeriodo(ventana, desplazarAncla(fecha, ventana, -1));
+    if (args.campo === "empresa") {
+      return { periodo, periodo_anterior: periodoAnterior, ranking: rankingEmpresasConDelta(alcance, { ventana, fecha }) };
+    }
+    if (args.campo === "sucursal") {
+      return { periodo, periodo_anterior: periodoAnterior, ranking: rankingSucursalesConDelta(alcance, { ventana, fecha }) };
+    }
+    const { actual, anterior, deltaPuntos } = compararConPeriodoAnterior(alcance, { ventana, fecha });
+    // Los periodos sin datos se omiten: son huecos, no ceros, y solo gastan tokens.
+    const tendencia = serieTendencia(alcance, { ventana, fecha })
+      .filter((p) => p.esperadas > 0)
+      .map((p) => ({ periodo: etiquetaPeriodo(p.ventana, p.ancla), porcentaje: p.porcentaje, cumplidas: p.cumplidas, esperadas: p.esperadas }));
+    return { periodo, actual, periodo_anterior: periodoAnterior, anterior, deltaPuntos, tendencia };
+  },
+  get_requiere_atencion: (instances, args) => {
+    // Seccion "Requiere atencion" del Ejecutivo, con sus dos bloques.
+    const delPeriodo = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
+    const alcance = porEmpresaSucursalArea(instances, args);
+    return {
+      del_periodo: requiereAtencion(delPeriodo, { limite: 15 }),
+      baja_frecuencia_vencida_de_otros_periodos: bajaFrecuenciaVencida(alcance, {
+        limite: 15, excluir: new Set(delPeriodo.map(claveNatural)),
+      }),
+    };
+  },
+  get_baja_frecuencia: (instances, args) => {
+    // Kanban del Resumen: estado actual (la instancia mas reciente) de cada tarea Trimestral/
+    // Cuatrimestral/Semestral/Anual por sucursal. Siempre con la regla de la ventana "mes": en
+    // "anio" el panel no lo muestra porque esas tareas ya entran al %, pero la pregunta sigue
+    // teniendo respuesta.
+    const tareas = tareasBajaFrecuencia(porEmpresaSucursalArea(instances, args), "mes");
+    const conteo = { cumplida: 0, en_plazo: 0, vencida: 0 };
+    for (const t of tareas) for (const s of t.sucursales) conteo[s.estado]++;
+    return { conteo, tareas: tareas.slice(0, 40) };
+  },
+  get_cierre: (instances, args) => {
+    // "Cuando se cierra" + tiles de atraso del Ejecutivo, mismo subconjunto (con frecuencia).
+    const delPeriodo = instanciasFiltradas(instances, args);
+    return {
+      histograma: histogramaCierre(delPeriodo).map(({ etiqueta, cantidad }) => ({ etiqueta, cantidad })),
+      ...atrasoAgregadoPorEstado(delPeriodo),
+    };
   },
   get_evolucion: (instances, args) => {
+    // La matriz de Evolucion es anual: si la consulta dice de que año (anio, o la fecha ancla
+    // que inyecta la vista), se acota a ese año igual que la pestaña.
+    const anio = args.anio ?? (args.fecha && FECHA_RE.test(args.fecha) ? Number(args.fecha.slice(0, 4)) : null);
+    const medida = args.medida ?? "cumplimiento";
+    if (medida !== "cumplimiento") {
+      // Los dos graficos de columnas de la pestaña: "instancias" cuenta periodos generados (una
+      // Diaria suma ~25 por mes) y "tareas" cuenta controles distintos (empresa+sucursal+sector+
+      // cod; una Diaria suma 1). Sin filtro de frecuencia, igual que la pestaña.
+      const campo = args.campo === "sector_lista" ? "sector_lista" : args.campo;
+      let base = porEmpresaSucursalArea(instances, { empresa: args.empresa, sucursal: args.sucursal });
+      if (anio != null) base = filtrarPorVentanaSinFrecuencia(base, { ventana: "anio", anio });
+      if (campo === "sucursal") base = conSucursalClave(base);
+      const claveDe = campo === "cod" ? (i) => i.cod : campo === "sucursal" ? (i) => i.sucursal_clave : (i) => i[campo];
+      const nombreDe = campo === "cod" ? (i) => `Tarea ${i.cod}: ${i.nombre}` : claveDe;
+      const unidadDe = medida === "tareas" ? (i) => JSON.stringify([i.empresa, i.sucursal, i.sector_lista, i.cod]) : null;
+      const { series, totalesMes } = conteoMensualPorEntidad(base, { claveDe, nombreDe, unidadDe, top: 40 });
+      return {
+        medida,
+        anio,
+        totales_por_mes: totalesMes,
+        nota: medida === "tareas"
+          ? "total de cada serie = tareas distintas del año (no la suma de los meses)"
+          : "cada periodo generado cuenta una vez",
+        series: series.map(({ nombre, total, meses }) => ({ nombre, total, meses })),
+      };
+    }
+    if (anio != null) instances = filtrarPorVentana(instances, { ventana: "anio", anio });
     // campo="sucursal" agrupa por nombre de sucursal crudo -- sin acotar antes a una empresa,
     // mezclaria en una sola fila las sucursales de igual nombre de empresas distintas (mismo
     // riesgo que en porEmpresaSucursalArea; ej. "MATRIZ" existe en 14 empresas). El modo "Por
@@ -383,9 +620,12 @@ const TOOL_DISPATCH = {
       );
       return tendenciaMensualComparativa(base, args.campo);
     }
-    // campo="empresa" o "cod": sin restriccion adicional, mismo criterio que get_desglose/
-    // get_atraso con campo="cod" (no exigen sucursal/empresa tampoco).
-    return tendenciaMensualComparativa(instances, args.campo);
+    // campo="empresa": compara todas (aplicarVista no le inyecta filtros). "cod"/"frecuencia"/
+    // "area"/"tipo": no exigen empresa ni sucursal, pero si vienen (del modelo o de la vista) se
+    // respetan -- antes se ignoraban y la evolucion por tarea era la de todas las empresas juntas.
+    const alcance = args.campo === "empresa" ? instances
+      : porEmpresaSucursalArea(instances, { empresa: args.empresa, sucursal: args.sucursal });
+    return tendenciaMensualComparativa(alcance, args.campo);
   },
   listar_instancias: (instances, args) => {
     // Sin filtro de frecuencia a proposito: "cuales tareas vencen hoy / estan vencidas" es una
@@ -414,6 +654,11 @@ const TOOL_DISPATCH = {
     if (args.campo === "sucursal" && args.empresa) {
       const empresa = resolverNombre(instances, "empresa", args.empresa);
       return sucursalesDeEmpresa(instances, empresa);
+    }
+    if (args.campo === "responsable") return personasUnicas(instances);
+    if (args.campo === "sector_lista" && args.empresa) {
+      const empresa = resolverNombre(instances, "empresa", args.empresa);
+      return valoresUnicos(instances.filter((i) => normalizar(i.empresa) === normalizar(empresa)), "sector_lista");
     }
     return valoresUnicos(instances, args.campo);
   },
@@ -594,14 +839,18 @@ async function enviarPregunta(textoUsuario) {
   const cargando = renderMensaje("cargando", "Pensando…");
 
   let ultimaTarjeta = null;
-  let vueltas = 0;
-  while (vueltas < MAX_VUELTAS) {
+  // La ultima vuelta se pide SIN tools (forzarRespuesta -> toolConfig NONE en chat.py): antes, al
+  // agotar las vueltas, el usuario recibia "No pude completar la respuesta" aunque el modelo ya
+  // tuviera en el historial resultados suficientes para contestar (pregunta real del
+  // 2026-12-03: "en noviembre, quien fue el auditor con mas errores?").
+  for (let vueltas = 0; vueltas <= MAX_VUELTAS; vueltas++) {
+    const forzarRespuesta = vueltas === MAX_VUELTAS;
     let data;
     try {
       const resp = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: chatHistory, vista: getVista() }),
+        body: JSON.stringify({ contents: chatHistory, vista: getVista(), forzarRespuesta }),
       });
       data = await resp.json();
     } catch {
@@ -614,7 +863,10 @@ async function enviarPregunta(textoUsuario) {
     chatHistory.push({ role: "model", parts });
     const functionCall = parts.find((p) => p.functionCall)?.functionCall;
 
-    if (!functionCall) {
+    if (!functionCall || forzarRespuesta) {
+      // Un functionCall sin su functionResponse deja el historial invalido para Gemini y rompe la
+      // pregunta siguiente: si aun forzado vino uno, se descarta ese turno.
+      if (functionCall) chatHistory.pop();
       cargando.remove();
       if (ultimaTarjeta) renderTarjeta(ultimaTarjeta);
       renderMensaje("asistente", extraerTexto(parts) || "No pude responder, proba reformular la pregunta.");
@@ -637,10 +889,7 @@ async function enviarPregunta(textoUsuario) {
         },
       }],
     });
-    vueltas++;
   }
-  cargando.remove();
-  renderMensaje("asistente", "No pude completar la respuesta, proba reformular la pregunta.");
 }
 
 function abrirPanel(panel, burbuja, input) {

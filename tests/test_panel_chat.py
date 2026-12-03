@@ -359,3 +359,28 @@ def test_ranking_anomalias_documenta_la_tasa_que_muestra_el_panel():
 def test_pestanas_panel_explica_las_dos_medidas_de_anomalias():
     texto = chat.PESTANAS_PANEL.lower()
     assert "% de ejecuciones" in texto or "porcentaje de ejecuciones" in texto
+
+
+# --- 2026-12-03: "en noviembre, quien fue el auditor que tuvo mas errores?" quedo sin respuesta.
+
+def test_hay_una_tool_por_cada_seccion_del_panel():
+    nombres = {t["name"] for grupo in chat.TOOLS for t in grupo["functionDeclarations"]}
+    for esperada in ("get_calidad", "get_comparacion", "get_requiere_atencion", "get_baja_frecuencia", "get_cierre"):
+        assert esperada in nombres
+
+
+def test_ranking_anomalias_y_calidad_agrupan_por_responsable():
+    assert "responsable" in _enum_de_campo("get_ranking_anomalias")
+    assert "responsable" in _enum_de_campo("get_calidad")
+
+
+def test_la_guia_mapea_errores_de_carga_a_calidad_y_auditor_a_responsable():
+    prompt = chat._system_instruction({}).lower()
+    assert "errores de carga" in prompt and "get_calidad" in prompt
+    assert "auditor = responsable" in prompt
+    assert "nunca termines sin respuesta" in prompt
+
+
+def test_la_ultima_vuelta_se_pide_sin_tools():
+    assert chat._config_de_tools(False) == {}
+    assert chat._config_de_tools(True)["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"

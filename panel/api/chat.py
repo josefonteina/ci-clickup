@@ -29,15 +29,22 @@ PESTANAS_PANEL = (
     "proposito los filtros de empresa/sucursal, para poder compararlas entre si); y "
     "'Requiere atencion', el top 10 de pares sucursal+tarea, primero las vencidas "
     "ordenadas por dias de atraso y despues las de peor % de cumplimiento.\n"
-    "- Resumen: KPI general de % de cumplimiento, mas un kanban de tareas de baja "
+    "Ademas tiene los tiles 'Cumplidas con atraso', 'Baja frecuencia vencida' y "
+    "'Registros mal cargados', y el grafico 'Cuando se cierra' (cierres antes, el dia "
+    "del vencimiento o tarde, en dias).\n"
+    "- Resumen: KPI general de % de cumplimiento, % por sucursal, clasificacion de las "
+    "tareas en Alto/Medio/Bajo, mas un kanban de tareas de baja "
     "frecuencia (Trimestral/Cuatrimestral/Semestral/Anual).\n"
-    "- Desglose: % de cumplimiento agrupado por area de control, frecuencia o "
-    "codigo de tarea, en graficos de barras.\n"
+    "- Desglose: % de cumplimiento agrupado por area de control, frecuencia, "
+    "sucursal, responsable o tipo de tarea, con la tendencia de cada fila.\n"
     "- Evolucion: tabla-heatmap del % de cumplimiento mes a mes. Tiene 4 niveles "
     "encadenados, de clic en clic: 'Por Empresa' (compara todas las empresas entre "
     "si, ignora los filtros de empresa/sucursal) -> 'Por Sucursal' (sucursales de "
     "la empresa elegida) -> 'Por Sector' (sectores de la sucursal elegida) -> "
-    "'Por Tarea' (tareas de ese sector, nivel final sin mas drill-down).\n"
+    "'Por Tarea' (tareas de ese sector, nivel final sin mas drill-down). Debajo, dos "
+    "graficos de columnas: 'Cantidad de instancias por mes' (cada periodo generado, "
+    "una Diaria suma ~25 por mes) y 'Cantidad de tareas por mes' (controles distintos, "
+    "una Diaria suma 1).\n"
     "- Anomalias: listado de criterios del checklist de auditoria marcados con "
     "evidencia (tildados por el auditor porque encontro una anomalia). Los cuatro "
     "rankings (sucursal, area, sector, criterio) se pueden medir en cantidad o en "
@@ -56,6 +63,63 @@ PESTANAS_PANEL = (
     "las frecuencias cuyo periodo completo cabe dentro de ella (dia = solo Diario; "
     "semana = Diario y Semanal; y asi hasta anio, que incluye todas); S/necesidad "
     "nunca entra al %."
+)
+
+# Que tool responde cada forma de preguntar. Existe por una pregunta real que no tuvo respuesta
+# (2026-12-03): "en noviembre, quien fue el auditor que tuvo mas errores?" -- no habia tool para
+# la pestaña Calidad (los errores de carga), get_ranking_anomalias no agrupaba por responsable, y
+# el modelo agoto las vueltas probando tools que no servian. Cada entrada nombra UNA tool y sus
+# argumentos, para que una pregunta de ranking sea una sola llamada.
+GUIA_PREGUNTAS = (
+    "GUIA: QUE TOOL USAR SEGUN COMO PREGUNTA EL USUARIO (una sola llamada alcanza casi siempre):\n"
+    "- 'errores', 'errores de carga', 'mal cargado', 'registros mal cargados', 'carga "
+    "incorrecta', 'calidad de carga', 'inconsistencias' -> get_calidad (pestaña Calidad). "
+    "Para 'quien tuvo mas errores' / 'que auditor carga peor' -> get_calidad con "
+    "campo='responsable'; por sucursal o empresa, campo='sucursal'/'empresa'. Cita "
+    "'total' (cantidad de registros con problema) y, para comparar auditores de distinto "
+    "volumen, 'tasa' (% de sus ejecuciones con un error de carga). Si dicen solo "
+    "'errores' sin mas contexto, interpretalo como errores de carga (Calidad) y aclara en "
+    "una linea que si querian decir anomalias detectadas o atrasos tambien lo podes "
+    "responder.\n"
+    "- 'anomalias', 'hallazgos', 'observaciones', 'faltantes', 'sobrantes', 'diferencias', "
+    "'incumplimientos detectados' -> get_ranking_anomalias (contar/rankear, con campo= "
+    "'responsable', 'sucursal', 'empresa', 'area', 'sector_lista', 'criterio', 'cod', "
+    "'tipo' o 'frecuencia') o get_anomalias (ver el detalle con comentario).\n"
+    "- 'atrasos', 'mora', 'vencidas', 'pendientes', 'demoras', 'no ejecutadas' -> "
+    "get_atraso (cantidad y dias promedio por grupo) o listar_instancias con "
+    "estado='vencida_abierta' (cuales).\n"
+    "- '% de cumplimiento', 'como vamos', 'rendimiento', 'desempeño' -> get_cumplimiento "
+    "(total) o get_desglose (por grupo, incluido campo='responsable' para auditores).\n"
+    "- 'mejoro/empeoro', 'comparado con el mes/semana anterior', 'variacion', 'tendencia', "
+    "'ranking de empresas/sucursales' -> get_comparacion (campo='empresa'/'sucursal' para "
+    "el ranking con delta).\n"
+    "- 'que hay que atender', 'que es lo mas urgente', 'prioridades' -> "
+    "get_requiere_atencion.\n"
+    "- 'trimestrales', 'semestrales', 'anuales', 'baja frecuencia' -> get_baja_frecuencia.\n"
+    "- 'cuando se cierran', 'cierran a tiempo o tarde', 'el dia del vencimiento' -> "
+    "get_cierre.\n"
+    "- 'mes a mes', 'evolucion' -> get_evolucion; 'cuantas tareas/instancias por mes', "
+    "'por que subio la cantidad de tareas' -> get_evolucion con medida='tareas' o "
+    "'instancias' y campo='frecuencia' (para explicar el POR QUE compara los meses por "
+    "frecuencia y cita las que mas cambiaron; nunca expliques una variacion sin datos).\n"
+    "- 'que sucursales/auditores/sectores/areas hay' -> listar_valores.\n"
+    "AUDITOR = RESPONSABLE: 'auditor', 'auditora', 'responsable', 'quien' o el nombre de "
+    "una persona se mapean al campo/filtro 'responsable'. Las tareas de equipo (varias "
+    "personas asignadas) cuentan para CADA integrante: las tools ya devuelven una fila por "
+    "persona, nunca hay filas de 'equipos'. 'Quien tuvo mas X' es siempre UNA llamada con "
+    "campo='responsable', no una llamada por persona.\n"
+    "MESES: un mes nombrado ('noviembre', 'el mes pasado') va con ventana='mes' + mes + "
+    "anio explicitos. Una tarea se nombra por su codigo: 'tarea 55' -> cod=55.\n"
+    "TASAS CON POCAS EJECUCIONES: un 100% sobre 1 ejecucion no es 'la tasa mas alta'. Al "
+    "rankear por tasa, destaca solo grupos con 10 o mas ejecuciones y, si mencionas uno "
+    "con menos, aclara que la muestra es chica. Siempre que cites una tasa, di tambien "
+    "sobre cuantas ejecuciones.\n"
+    "LENGUAJE: nunca muestres al usuario los codigos internos (declara_con_sin_criterio, "
+    "vencida_abierta, sector_lista, etc.): traducilos con el 'significado' que trae la tool "
+    "o en palabras simples (ej. 'cerro con anomalias pero sin tildar el criterio', 'vencida "
+    "sin cerrar', 'sector').\n"
+    "Si una tool no alcanza para la pregunta exacta, responde con lo mas cercano que SI "
+    "tengas y deci que dato falta -- nunca termines sin respuesta.\n"
 )
 
 # Valores validos de la vista activa. Tienen que seguir a VENTANAS/TABS/AGRUPACIONES/
@@ -265,6 +329,7 @@ def _system_instruction(vista=None) -> str:
         "significa una frecuencia, como filtrar, que pestanas hay y que muestra "
         "cada una) -- respondelas directo, sin necesitar ninguna tool, basandote "
         f"UNICAMENTE en esta descripcion real de las pestanas:\n{PESTANAS_PANEL}\n"
+        f"{GUIA_PREGUNTAS}"
         "Si una tool devuelve un error, pedile al usuario que aclare en vez de "
         "adivinar. Respondes siempre en espanol, de forma breve y concreta. "
         "NUNCA recalcules, redondees ni deduzcas por tu cuenta los numeros de una tool: "
@@ -301,7 +366,20 @@ _HEREDA = (
     " Si se omite, se usa el filtro que el panel tenga activo (ver VISTA ACTIVA); manda "
     "'todas' para consultar a proposito sin ese filtro."
 )
-_RESPONSABLE_PROP = {"type": "string", "description": "Nombre exacto del auditor responsable (ver listar_valores)"}
+_RESPONSABLE_PROP = {
+    "type": "string",
+    "description": (
+        "Nombre del auditor responsable (admite nombre parcial, ej. 'Maria Baez'). Incluye "
+        "tambien las tareas de equipo donde esa persona figura entre varios asignados."
+    ),
+}
+_COD_PROP = {"type": "integer", "description": "Codigo de tarea ('tarea 55' -> 55)."}
+_SECTOR_PROP = {"type": "string", "description": "Sector (contenedora) dentro de la sucursal, ej. 'SALA VENTA'."}
+_FILTROS_COMUNES = {"responsable": _RESPONSABLE_PROP, "cod": _COD_PROP, "sector": _SECTOR_PROP}
+_MES_PROP = {
+    "type": "integer",
+    "description": "1-12, solo aplica si ventana=mes. Para el anio completo manda ventana='anio' explicito; si no mandas ninguna de ventana/mes/fecha se usa el periodo que el panel tiene en pantalla (ver VISTA ACTIVA).",
+}
 _EMPRESA_PARA_SUCURSAL_PROP = {
     "type": "string",
     "description": (
@@ -329,7 +407,7 @@ TOOLS = [
                     "properties": {
                         "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
                         "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
@@ -361,7 +439,7 @@ TOOLS = [
                         },
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {"type": "string"},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
@@ -386,7 +464,7 @@ TOOLS = [
                         "campo": {"type": "string", "enum": ["area", "frecuencia", "cod", "sucursal", "responsable"]},
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {"type": "string"},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
@@ -413,7 +491,7 @@ TOOLS = [
                         "empresa": {"type": "string"},
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},
                         "mes": {
@@ -444,13 +522,22 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["sucursal", "area", "sector_lista", "criterio"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["responsable", "sucursal", "empresa", "area", "sector_lista", "criterio", "cod", "tipo", "frecuencia"],
+                            "description": "'responsable' = por auditor (una fila por persona). 'cod' = por tarea (trae 'nombre').",
+                        },
+                        "orden": {
+                            "type": "string", "enum": ["cantidad", "tasa"],
+                            "description": "cantidad (default) = mas anomalias primero; tasa = mayor % de ejecuciones afectadas primero.",
+                        },
+                        "ventana": _VENTANA_PROP,
                         "empresa": {"type": "string"},
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "anio": {"type": "integer"},
-                        "mes": {"type": "integer", "description": "1-12. Si se omite, trae anomalias de todo el anio."},
+                        "mes": _MES_PROP,
                         "fecha": _FECHA_PROP,
                     },
                     "required": ["campo", "anio"],
@@ -470,7 +557,7 @@ TOOLS = [
                         "empresa": {"type": "string"},
                         "sucursal": {"type": "string"},
                         "area": {"type": "string"},
-                        "responsable": _RESPONSABLE_PROP,
+                        **_FILTROS_COMUNES,
                         "estado": {
                             "type": "string",
                             "enum": ["cumplida_a_tiempo", "cumplida_tarde", "en_plazo", "vencida_abierta"],
@@ -497,7 +584,20 @@ TOOLS = [
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "campo": {"type": "string", "enum": ["empresa", "sucursal", "sector_lista", "cod"]},
+                        "campo": {
+                            "type": "string",
+                            "enum": ["empresa", "sucursal", "sector_lista", "cod", "frecuencia", "area", "tipo"],
+                            "description": "Para EXPLICAR un cambio de cantidad entre meses, usar campo='frecuencia' (muestra que frecuencias explican la suba o baja).",
+                        },
+                        "medida": {
+                            "type": "string", "enum": ["cumplimiento", "instancias", "tareas"],
+                            "description": (
+                                "cumplimiento (default) = % mes a mes (heatmap). instancias = cantidad "
+                                "de periodos generados por mes (una Diaria suma ~25). tareas = cantidad "
+                                "de controles distintos por mes (una Diaria suma 1)."
+                            ),
+                        },
+                        "anio": {"type": "integer"},
                         "empresa": _EMPRESA_PARA_SUCURSAL_PROP,
                         "sucursal": {
                             "type": "string",
@@ -505,6 +605,135 @@ TOOLS = [
                         },
                     },
                     "required": ["campo"],
+                },
+            },
+            {
+                "name": "get_calidad",
+                "description": (
+                    "Pestaña Calidad: registros MAL CARGADOS (errores de carga), no anomalias. "
+                    "Detecta 5 problemas: declara_con_sin_criterio, anomalia_sin_evidencia, "
+                    "declara_sin_con_criterio, sin_resultado y sin_responsable (el resultado trae "
+                    "'significado' de cada uno). Devuelve 'resumen' (conteo por problema y total), "
+                    "'ejecuciones' del periodo, hasta 30 'registros' de detalle y, si se manda "
+                    "'campo', un 'ranking' por grupo con total, por_problema, ejecuciones y tasa "
+                    "(% de las ejecuciones del grupo con error de carga). Usar para 'errores', "
+                    "'mal cargado', 'que auditor carga peor'."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "campo": {
+                            "type": "string",
+                            "enum": ["responsable", "sucursal", "empresa", "cod", "problema"],
+                            "description": "Opcional. Agrupa el ranking: 'responsable' = por auditor (una fila por persona).",
+                        },
+                        "problema": {
+                            "type": "string",
+                            "enum": ["declara_con_sin_criterio", "anomalia_sin_evidencia", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"],
+                            "description": "Opcional, acota a un solo tipo de problema.",
+                        },
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_comparacion",
+                "description": (
+                    "Compara el % de cumplimiento del periodo contra el periodo anterior de la misma "
+                    "ventana (lo que muestra el KPI del Ejecutivo): devuelve actual, anterior, "
+                    "deltaPuntos (null si alguno no tiene datos, no es una caida a 0) y la tendencia "
+                    "de los ultimos 12 periodos. El mes/fecha que se manda es el periodo MAS RECIENTE de "
+                    "los dos: 'mejoro noviembre respecto a octubre' -> mes=11, y la tool lo compara sola "
+                    "contra octubre. Con campo='empresa' o 'sucursal' devuelve en cambio "
+                    "el ranking con el delta de cada una (el de empresas ignora el filtro de empresa "
+                    "a proposito, para compararlas)."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "campo": {"type": "string", "enum": ["empresa", "sucursal"], "description": "Opcional, para el ranking con delta."},
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_requiere_atencion",
+                "description": (
+                    "Seccion 'Requiere atencion' del Ejecutivo: 'del_periodo' = top de pares "
+                    "sucursal+tarea, primero las que tienen vencidas sin cerrar (por dias de "
+                    "atraso) y despues las de peor % de cumplimiento; "
+                    "'baja_frecuencia_vencida_de_otros_periodos' = Trimestral/Cuatrimestral/"
+                    "Semestral/Anual vencidas sin cerrar de cualquier periodo del año."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_baja_frecuencia",
+                "description": (
+                    "Kanban de baja frecuencia del Resumen: estado actual (cumplida / en_plazo / "
+                    "vencida) de cada tarea Trimestral, Cuatrimestral, Semestral o Anual en cada "
+                    "sucursal, tomando su instancia mas reciente. Devuelve 'conteo' y 'tareas'."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                    },
+                },
+            },
+            {
+                "name": "get_cierre",
+                "description": (
+                    "Grafico 'Cuando se cierra' del Ejecutivo: cuantas tareas se cerraron 8+ dias "
+                    "antes, 1-7 antes, el dia del vencimiento, 1-7 tarde, 8-30 tarde o mas de 30 "
+                    "tarde ('histograma'), mas los totales de vencidas, cumplidasTarde (cantidad y "
+                    "promedio de dias) y cumplidasATiempo."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
                 },
             },
             {
@@ -522,12 +751,12 @@ TOOLS = [
                     "properties": {
                         "campo": {
                             "type": "string",
-                            "enum": ["empresa", "sucursal", "area", "frecuencia", "cod", "responsable", "tipo"],
-                            "description": "'tipo' es el tipo de tarea: CAMPO, ANALISIS u OPERATIVA.",
+                            "enum": ["empresa", "sucursal", "sector_lista", "area", "frecuencia", "cod", "responsable", "tipo"],
+                            "description": "'tipo' es el tipo de tarea: CAMPO, ANALISIS u OPERATIVA. 'responsable' devuelve una persona por fila.",
                         },
                         "empresa": {
                             "type": "string",
-                            "description": "Opcional, solo tiene efecto si campo='sucursal' -- acota la lista a las sucursales de esa empresa en vez de mezclar las de todas.",
+                            "description": "Opcional, solo tiene efecto si campo='sucursal' o 'sector_lista' -- acota la lista a los de esa empresa en vez de mezclar las de todas.",
                         },
                     },
                     "required": ["campo"],
@@ -536,6 +765,16 @@ TOOLS = [
         ]
     }
 ]
+
+
+def _config_de_tools(forzar_respuesta: bool) -> dict:
+    """En la ultima vuelta del loop (chat.js) el modelo ya no puede pedir tools: tiene que
+    contestar con lo que ya tiene en el historial. Antes esa vuelta no existia y el usuario
+    recibia "No pude completar la respuesta" aunque hubiera datos de sobra para responder.
+    """
+    if not forzar_respuesta:
+        return {}
+    return {"toolConfig": {"functionCallingConfig": {"mode": "NONE"}}}
 
 
 def _parse_cookies(header_value: str) -> dict:
@@ -561,6 +800,7 @@ class handler(BaseHTTPRequestHandler):
         # Estado de vista del panel (pestana/ventana/fecha/filtros) -- opcional a proposito: si
         # el cliente no lo manda, el prompt queda como antes en vez de fallar.
         vista = body.get("vista")
+        forzar_respuesta = body.get("forzarRespuesta") is True
         if not contents:
             self._send_json(400, {"error": "Falta 'contents'"})
             return
@@ -573,6 +813,7 @@ class handler(BaseHTTPRequestHandler):
                     "contents": contents,
                     "systemInstruction": {"parts": [{"text": _system_instruction(vista)}]},
                     "tools": TOOLS,
+                    **_config_de_tools(forzar_respuesta),
                 },
                 timeout=30,
             )

@@ -994,3 +994,131 @@ test("ejecutarTool: get_anomalias informa sobre cuantas ejecuciones se detectaro
   assert.equal(typeof resultado.ejecuciones_con_anomalia, "number");
   assert.ok(resultado.ejecuciones_con_anomalia <= resultado.ejecuciones);
 });
+
+// --- Preguntas por auditor y por errores de carga (2026-12-03) --------------------------------
+// Pregunta real sin respuesta: "en noviembre, quien fue el auditor que tuvo mas errores?". El
+// responsable de una tarea de equipo llega unido por coma, no habia tool para la pestaña Calidad
+// y get_ranking_anomalias no agrupaba por responsable.
+
+const ejec = (over = {}) => ({
+  empresa: "APOLO IMPORT SA", sucursal: "CDE", sector_lista: "Finanzas", cod: 51, nombre: "Arqueo",
+  area: "Finanzas", frecuencia: "Diario", periodo: "2026-11-10",
+  start_date: "2026-11-10T00:00:00Z", due_date: "2026-11-10T23:59:59Z", date_closed: "2026-11-10T20:00:00Z",
+  status: "ejecutado", status_type: "closed", responsable: "Maria Baez", resultado: "SIN ANOMALÍAS",
+  criterios: [{ criterio: "Faltante", resuelto: false, evidencia: 0 }, { criterio: "Sin anomalías", resuelto: true }],
+  ...over,
+});
+const NOVIEMBRE = { ventana: "mes", anio: 2026, mes: 11 };
+
+test("porPersona/personasDe: una tarea de equipo cuenta para cada integrante", async () => {
+  const { personasDe, porPersona, SIN_RESPONSABLE } = await import("./chat.js");
+  assert.deepEqual(personasDe("Cesar Gamarra, Maria Baez ,Angela De Villasantti "), ["Cesar Gamarra", "Maria Baez", "Angela De Villasantti"]);
+  const copias = porPersona([ejec({ responsable: "A, B" }), ejec({ responsable: "" })]);
+  assert.deepEqual(copias.map((c) => c.responsable), ["A", "B", SIN_RESPONSABLE]);
+});
+
+test("ejecutarTool: filtrar por responsable incluye sus tareas de equipo y no es ambiguo", () => {
+  const instances = [
+    ejec({ periodo: "2026-11-10" }),
+    ejec({ periodo: "2026-11-11", responsable: "Cesar Gamarra, Maria Baez" }),
+    ejec({ periodo: "2026-11-12", responsable: "Nicolás Trinidad, Maria Baez, Angela De Villasantti" }),
+    ejec({ periodo: "2026-11-13", responsable: "Cesar Gamarra" }),
+  ];
+  const r = ejecutarTool(instances, "get_cumplimiento", { ...NOVIEMBRE, responsable: "maria baez" });
+  assert.equal(r.esperadas, 3);
+});
+
+test("ejecutarTool: agrupar por responsable da una fila por persona, nunca por equipo", () => {
+  const instances = [
+    ejec({ periodo: "2026-11-10" }),
+    ejec({ periodo: "2026-11-11", responsable: "Cesar Gamarra, Maria Baez" }),
+  ];
+  const desglose = ejecutarTool(instances, "get_desglose", { ...NOVIEMBRE, campo: "responsable" });
+  assert.deepEqual(desglose.map((f) => f.responsable).sort(), ["Cesar Gamarra", "Maria Baez"]);
+  assert.equal(desglose.find((f) => f.responsable === "Maria Baez").esperadas, 2);
+  assert.deepEqual(ejecutarTool(instances, "listar_valores", { campo: "responsable" }), ["Cesar Gamarra", "Maria Baez"]);
+});
+
+test("ejecutarTool: get_ranking_anomalias por responsable, con tasa sobre las ejecuciones de cada persona", () => {
+  const conAnomalia = { resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 3 }] };
+  const instances = [
+    ejec({ periodo: "2026-11-10", ...conAnomalia }),
+    ejec({ periodo: "2026-11-11" }),
+    ejec({ periodo: "2026-11-12", responsable: "Cesar Gamarra, Maria Baez", ...conAnomalia }),
+  ];
+  const ranking = ejecutarTool(instances, "get_ranking_anomalias", { ...NOVIEMBRE, campo: "responsable" });
+  const maria = ranking.find((f) => f.responsable === "Maria Baez");
+  assert.equal(maria.count, 2);
+  assert.equal(maria.ejecuciones, 3);
+  assert.equal(maria.tasa, 67);
+  assert.equal(ranking.find((f) => f.responsable === "Cesar Gamarra").count, 1);
+});
+
+test("ejecutarTool: get_ranking_anomalias por sucursal no junta sucursales homonimas de empresas distintas", () => {
+  const conAnomalia = { resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 3 }] };
+  const instances = [
+    ejec({ ...conAnomalia }),
+    ejec({ empresa: "DUCHEFF SA", ...conAnomalia }),
+  ];
+  const ranking = ejecutarTool(instances, "get_ranking_anomalias", { ...NOVIEMBRE, campo: "sucursal" });
+  assert.deepEqual(ranking.map((f) => f.sucursal).sort(), ["CDE · APOLO IMPORT SA", "CDE · DUCHEFF SA"]);
+});
+
+test("ejecutarTool: get_calidad cuenta los errores de carga y los rankea por auditor", () => {
+  const instances = [
+    // declara CON sin criterio tildado
+    ejec({ periodo: "2026-11-10", resultado: "CON ANOMALÍAS" }),
+    // anomalia sin evidencia
+    ejec({ periodo: "2026-11-11", resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 0 }] }),
+    // bien cargada
+    ejec({ periodo: "2026-11-12" }),
+    // sin resultado, de un equipo
+    ejec({ periodo: "2026-11-13", resultado: "", responsable: "Cesar Gamarra, Maria Baez" }),
+  ];
+  const r = ejecutarTool(instances, "get_calidad", { ...NOVIEMBRE, campo: "responsable" });
+  assert.equal(r.resumen.total, 3);
+  assert.equal(r.resumen.declaraConSinCriterio, 1);
+  assert.equal(r.resumen.anomaliaSinEvidencia, 1);
+  assert.equal(r.resumen.sinResultado, 1);
+  assert.equal(r.ejecuciones, 4);
+  const maria = r.ranking.find((f) => f.responsable === "Maria Baez");
+  assert.equal(maria.total, 3);
+  assert.equal(maria.ejecuciones, 4);
+  assert.equal(maria.tasa, 75);
+  assert.equal(r.ranking.find((f) => f.responsable === "Cesar Gamarra").total, 1);
+  assert.ok(r.significado.sin_resultado);
+});
+
+test("ejecutarTool: get_calidad respeta el periodo (no cuenta errores de otro mes)", () => {
+  const instances = [
+    ejec({ resultado: "CON ANOMALÍAS" }),
+    ejec({ periodo: "2026-10-10", start_date: "2026-10-10T00:00:00Z", due_date: "2026-10-10T23:59:59Z", resultado: "CON ANOMALÍAS" }),
+  ];
+  assert.equal(ejecutarTool(instances, "get_calidad", NOVIEMBRE).resumen.total, 1);
+});
+
+test("ejecutarTool: get_comparacion compara contra el periodo anterior y nombra los dos periodos", () => {
+  const instances = [
+    ejec(),
+    ejec({ periodo: "2026-10-10", start_date: "2026-10-10T00:00:00Z", due_date: "2026-10-10T23:59:59Z", status_type: "open", date_closed: null }),
+  ];
+  const r = ejecutarTool(instances, "get_comparacion", NOVIEMBRE);
+  assert.equal(r.periodo, etiquetaPeriodo("mes", "2026-11-01"));
+  assert.equal(r.periodo_anterior, etiquetaPeriodo("mes", "2026-10-01"));
+  assert.equal(r.actual.porcentaje, 100);
+  assert.equal(r.anterior.porcentaje, 0);
+  assert.equal(r.deltaPuntos, 100);
+});
+
+test("ejecutarTool: filtro por cod", () => {
+  const instances = [ejec(), ejec({ cod: 61, periodo: "2026-11-11" })];
+  assert.equal(ejecutarTool(instances, "get_cumplimiento", { ...NOVIEMBRE, cod: 61 }).esperadas, 1);
+});
+
+test("ejecutarTool: get_evolucion medida='tareas' cuenta controles distintos, no periodos", () => {
+  const instances = [ejec({ periodo: "2026-11-10" }), ejec({ periodo: "2026-11-11", due_date: "2026-11-11T23:59:59Z" })];
+  const tareas = ejecutarTool(instances, "get_evolucion", { campo: "empresa", medida: "tareas", anio: 2026 });
+  const instanciasR = ejecutarTool(instances, "get_evolucion", { campo: "empresa", medida: "instancias", anio: 2026 });
+  assert.equal(tareas.series[0].meses[10], 1);
+  assert.equal(instanciasR.series[0].meses[10], 2);
+});
