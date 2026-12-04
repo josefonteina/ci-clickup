@@ -384,3 +384,28 @@ def test_la_guia_mapea_errores_de_carga_a_calidad_y_auditor_a_responsable():
 def test_la_ultima_vuelta_se_pide_sin_tools():
     assert chat._config_de_tools(False) == {}
     assert chat._config_de_tools(True)["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
+
+
+# --- 2026-12-04: vista Magnitud de Anomalias (cuanto, no cuantas) --------------------------------
+
+def test_hay_tool_de_magnitud_de_anomalias_con_sus_categorias():
+    tool = _tool("get_magnitud_anomalias")
+    props = tool["parameters"]["properties"]
+    assert set(props["categoria"]["enum"]) == {"gs_faltante", "gs_sobrante", "incumplimiento", "mercaderia", "vencidos"}
+    assert "sucursal" in props["campo"]["enum"] and "responsable" in props["campo"]["enum"]
+    # Mismo enum de ventana que el resto (lo exige test_todas_las_tools_con_ventana_usan_el_mismo_enum).
+    assert "ventana" in props
+
+
+def test_la_guia_manda_los_montos_a_magnitud_y_no_al_conteo():
+    # "cuanta plata falto" contado con get_ranking_anomalias da cantidad de anomalias, no Gs:
+    # un numero que no responde la pregunta.
+    prompt = chat._system_instruction({}).lower()
+    assert "get_magnitud_anomalias" in prompt
+    assert "cuanta plata" in prompt or "guaranies" in prompt
+
+
+def test_pestanas_panel_describe_la_vista_magnitud():
+    texto = chat.PESTANAS_PANEL.lower()
+    assert "magnitud" in texto
+    assert "no se compensan" in texto

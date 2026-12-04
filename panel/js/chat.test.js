@@ -1136,3 +1136,63 @@ test("ejecutarTool: get_evolucion medida='tareas' cuenta controles distintos, no
   assert.equal(tareas.series[0].meses[10], 1);
   assert.equal(instanciasR.series[0].meses[10], 2);
 });
+
+// --- get_magnitud_anomalias (vista Magnitud de Anomalias) -----------------------------------
+const TABLA_MAGNITUD = {
+  grupos: { "APOLO IMPORT SA": "GRUPO APOLO", "DUCHEFF SA": "GRUPO APOLO" },
+  unidades: {
+    "GRUPO APOLO|51|faltante": "gs",
+    "GRUPO APOLO|51|sobrante": "gs",
+    "GRUPO APOLO|51|incumplimiento de procedimientos": "cantidad",
+  },
+};
+const conCriterio = (criterio, evidencia, over = {}) => ejec({
+  resultado: "CON ANOMALÍAS", criterios: [{ criterio, resuelto: true, evidencia }], ...over,
+});
+
+test("ejecutarTool: get_magnitud_anomalias sin tabla de unidades devuelve un error legible", () => {
+  const r = ejecutarTool([conCriterio("Faltante", 1000)], "get_magnitud_anomalias", NOVIEMBRE);
+  assert.match(r.error, /unidad/);
+});
+
+test("ejecutarTool: get_magnitud_anomalias suma Gs faltante y sobrante por separado y excluye lo imposible", () => {
+  const instances = [
+    conCriterio("Faltante", 1500000, { periodo: "2026-11-10" }),
+    conCriterio("Sobrante", 250000, { periodo: "2026-11-11" }),
+    conCriterio("Sobrante", 462149103147, { periodo: "2026-11-12" }),
+  ];
+  const r = ejecutarTool(instances, "get_magnitud_anomalias", NOVIEMBRE, { tabla: TABLA_MAGNITUD });
+  assert.deepEqual(r.resumen.gs_faltante, { total: 1500000, registros: 1 });
+  assert.deepEqual(r.resumen.gs_sobrante, { total: 250000, registros: 1 });
+  assert.equal(r.excluidos.length, 1);
+  assert.equal(r.excluidos[0].valor, 462149103147);
+  assert.deepEqual(r.mayores_gs.map((e) => e.valor), [1500000, 250000]);
+  assert.ok(r.significado);
+});
+
+test("ejecutarTool: get_magnitud_anomalias por sucursal no junta homonimas de empresas distintas", () => {
+  const instances = [
+    conCriterio("Faltante", 1000),
+    conCriterio("Faltante", 3000, { empresa: "DUCHEFF SA" }),
+  ];
+  const r = ejecutarTool(instances, "get_magnitud_anomalias", { ...NOVIEMBRE, campo: "sucursal" }, { tabla: TABLA_MAGNITUD });
+  assert.deepEqual(r.ranking.map((f) => [f.sucursal, f.gs_faltante]), [
+    ["CDE · DUCHEFF SA", 3000], ["CDE · APOLO IMPORT SA", 1000],
+  ]);
+});
+
+test("ejecutarTool: get_magnitud_anomalias de incumplimientos trae el promedio por ejecucion", () => {
+  const limpia = ejec({ criterios: [{ criterio: "Incumplimiento de procedimientos", resuelto: false, evidencia: 0 }] });
+  const instances = [conCriterio("Incumplimiento de procedimiento", 6), limpia, limpia, limpia];
+  const r = ejecutarTool(instances, "get_magnitud_anomalias",
+    { ...NOVIEMBRE, campo: "sucursal", categoria: "incumplimiento" }, { tabla: TABLA_MAGNITUD });
+  assert.equal(r.ranking[0].incumplimiento, 6);
+  assert.equal(r.ranking[0].ejecuciones, 4);
+  assert.equal(r.ranking[0].promedio_por_ejecucion, 1.5);
+});
+
+test("ejecutarTool: get_magnitud_anomalias por responsable da una fila por persona", () => {
+  const r = ejecutarTool([conCriterio("Faltante", 1000, { responsable: "Cesar Gamarra, Maria Baez" })],
+    "get_magnitud_anomalias", { ...NOVIEMBRE, campo: "responsable" }, { tabla: TABLA_MAGNITUD });
+  assert.deepEqual(r.ranking.map((f) => f.responsable).sort(), ["Cesar Gamarra", "Maria Baez"]);
+});

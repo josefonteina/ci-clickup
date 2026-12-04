@@ -49,7 +49,12 @@ PESTANAS_PANEL = (
     "evidencia (tildados por el auditor porque encontro una anomalia). Los cuatro "
     "rankings (sucursal, area, sector, criterio) se pueden medir en cantidad o en "
     "% de ejecuciones afectadas: la tasa es sobre las tareas EJECUTADAS del grupo, "
-    "y es la unica medida comparable entre sucursales de distinto volumen.\n"
+    "y es la unica medida comparable entre sucursales de distinto volumen. Tiene "
+    "tres vistas: Agrupadas, Detalle y Magnitud. Magnitud muestra CUANTO se detecto "
+    "en la unidad de cada criterio: Gs faltantes y Gs sobrantes (por separado: no se "
+    "compensan), incumplimientos de procedimiento (en total o por ejecucion), unidades "
+    "de mercaderia y vencidos, mas una tabla por criterio para lo que no se suma entre "
+    "si; los valores imposibles para su unidad quedan afuera de todos los totales.\n"
     "- Calidad: los registros mal cargados, no las anomalias. Cruza el campo "
     "'5 RESULTADO' contra el checklist CRITERIOS y lista seis problemas: declara "
     "CON ANOMALIAS sin ningun criterio tildado (la anomalia no se ve en el panel), "
@@ -86,6 +91,11 @@ GUIA_PREGUNTAS = (
     "'incumplimientos detectados' -> get_ranking_anomalias (contar/rankear, con campo= "
     "'responsable', 'sucursal', 'empresa', 'area', 'sector_lista', 'criterio', 'cod', "
     "'tipo' o 'frecuencia') o get_anomalias (ver el detalle con comentario).\n"
+    "- 'cuanta plata falto/sobro', 'cuantos guaranies', 'monto faltante', 'montos', "
+    "'cuantos incumplimientos de procedimiento', 'cuantas unidades', 'cuantos vencidos' "
+    "-> get_magnitud_anomalias (suma la evidencia en su unidad: Gs, casos, unidades). "
+    "get_ranking_anomalias cuenta ANOMALIAS, no guaranies: no lo uses para montos. "
+    "Faltante y sobrante se citan por separado, nunca restados entre si.\n"
     "- 'atrasos', 'mora', 'vencidas', 'pendientes', 'demoras', 'no ejecutadas' -> "
     "get_atraso (cantidad y dias promedio por grupo) o listar_instancias con "
     "estado='vencida_abierta' (cuales).\n"
@@ -503,6 +513,44 @@ TOOLS = [
                                 "(ver VISTA ACTIVA); para todo el anio manda ventana='anio'."
                             ),
                         },
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_magnitud_anomalias",
+                "description": (
+                    "Vista Magnitud de la pestaña Anomalias: CUANTO se detecto, sumando la evidencia de "
+                    "cada criterio en su unidad. Devuelve 'resumen' (gs_faltante, gs_sobrante, "
+                    "incumplimiento, mercaderia, vencidos: cada uno con total y registros), "
+                    "'mayores_gs' (los 10 faltantes/sobrantes mas grandes, con sucursal, periodo y "
+                    "comentario), 'otras_mediciones' (por criterio, con su unidad: lo que no se suma "
+                    "entre si), 'excluidos' (valores imposibles que no entran en ningun total) y, si "
+                    "se manda 'campo', un 'ranking' por grupo. Faltante y sobrante NO se compensan: "
+                    "citarlos por separado. Con categoria='incumplimiento' el ranking trae "
+                    "'promedio_por_ejecucion', la medida comparable entre grupos de distinto volumen."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "campo": {
+                            "type": "string",
+                            "enum": ["sucursal", "empresa", "cod", "responsable", "area", "criterio"],
+                            "description": "Opcional. Agrupa el ranking. 'responsable' = por auditor (una fila por persona); 'cod' = por tarea (trae 'nombre').",
+                        },
+                        "categoria": {
+                            "type": "string",
+                            "enum": ["gs_faltante", "gs_sobrante", "incumplimiento", "mercaderia", "vencidos"],
+                            "description": "Opcional, que se rankea. Sin categoria el ranking trae gs_faltante y gs_sobrante juntos (en columnas separadas).",
+                        },
+                        "ventana": _VENTANA_PROP,
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
                         "fecha": _FECHA_PROP,
                     },
                     "required": ["anio"],

@@ -30,6 +30,7 @@ import {
   conSucursalClave,
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
+import { medicionesDe, resumenMagnitud, magnitudPorGrupo, promedioPorEjecucion, eventosTop, porCriterio } from "./magnitud.js";
 import { etiquetaPeriodo } from "./render.js";
 
 const DIACRITICOS = new RegExp(`[${String.fromCharCode(0x0300)}-${String.fromCharCode(0x036f)}]`, "g");
@@ -489,6 +490,69 @@ const TOOL_DISPATCH = {
       ...f,
       ...(nombres ? { nombre: nombres.get(f.cod) } : {}),
     }));
+  },
+  get_magnitud_anomalias: (instances, args, { tabla = null } = {}) => {
+    // Vista Magnitud de Anomalias: CUANTO se detecto (Gs, casos, unidades), no cuantas anomalias.
+    // Mismo subconjunto que la vista (periodo sin filtro de frecuencia) y mismas reglas: faltante
+    // y sobrante por separado, valores imposibles excluidos (medianas sobre el año entero).
+    if (!tabla?.unidades) {
+      return { error: "El snapshot todavia no trae la unidad de cada criterio (unidades_evidencia): no se pueden sumar montos. Aparece con la proxima actualizacion de datos." };
+    }
+    const delPeriodo = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
+    let campo = args.campo;
+    let base = paraAgrupar(delPeriodo, campo);
+    // Igual que get_ranking_anomalias: por sucursal agrupa por sucursal_clave, o "CDE" sumaria las
+    // CDE de tres empresas.
+    base = conSucursalClave(base);
+    if (campo === "sucursal") campo = "sucursal_clave";
+    if (campo === "criterio") campo = "criterio_clave";
+    const { validas, atipicas, sinUnidad } = medicionesDe(anomaliasDe(base), tabla, { referencia: anomaliasDe(instances) });
+    const r = resumenMagnitud(validas);
+    const resumen = Object.fromEntries(["gs_faltante", "gs_sobrante", "incumplimiento", "mercaderia", "vencidos"]
+      .map((c) => [c, { total: r[c].total, registros: r[c].eventos }]));
+    const resultado = {
+      resumen,
+      significado: {
+        gs_faltante: "Guaranies faltantes (arqueos, inventarios valorizados). Nunca se compensan con los sobrantes.",
+        gs_sobrante: "Guaranies sobrantes. Tambien es una falla de control.",
+        incumplimiento: "Cantidad de incumplimientos de procedimiento (casos).",
+        mercaderia: "Unidades de mercaderia faltantes, sobrantes, averiadas o invertidas.",
+        vencidos: "Productos vencidos o proximos a vencer detectados (unidades).",
+        excluidos: "Valores imposibles para su unidad: no entran en ningun total y se corrigen en la pestaña Calidad.",
+      },
+      excluidos: atipicas.slice(0, 10).map((a) => ({
+        empresa: a.empresa, sucursal: a.sucursal_clave, cod: a.cod, nombre: a.nombre, periodo: a.periodo,
+        criterio: a.criterio, valor: a.valor,
+      })),
+      sin_unidad: sinUnidad,
+      mayores_gs: eventosTop(validas, ["gs_faltante", "gs_sobrante"], 10).map((e) => ({
+        empresa: e.empresa, sucursal: e.sucursal_clave, cod: e.cod, nombre: e.nombre, periodo: e.periodo,
+        tipo: e.categoria === "gs_faltante" ? "faltante" : "sobrante", valor: e.valor,
+        // El comentario recortado: entero, los 10 eventos inflaban la respuesta a ~16 KB.
+        responsable: e.responsable, comentario: String(e.comentario ?? "").slice(0, 200),
+      })),
+      otras_mediciones: porCriterio(validas, ["gs_otro", "otro"]).slice(0, 20).map((f) => ({
+        cod: f.cod, nombre: f.nombre, criterio: f.criterio, unidad: f.unidad, total: f.total, registros: f.eventos,
+      })),
+    };
+    if (campo) {
+      const categorias = args.categoria ? [args.categoria] : ["gs_faltante", "gs_sobrante"];
+      const nombreCampo = { sucursal_clave: "sucursal", criterio_clave: "criterio" }[campo] ?? campo;
+      const promedios = args.categoria
+        ? new Map(promedioPorEjecucion(validas, base.filter(isCumplida), campo, args.categoria, tabla).map((f) => [f.clave, f]))
+        : null;
+      resultado.ranking = magnitudPorGrupo(validas, campo, categorias).slice(0, 25).map((g) => ({
+        [nombreCampo]: campo === "criterio_clave" ? g.criterio : g.clave,
+        ...(campo === "cod" ? { nombre: g.nombre } : {}),
+        ...g.valores,
+        registros: g.eventos,
+        ...(promedios ? {
+          ejecuciones: promedios.get(g.clave)?.ejecuciones ?? 0,
+          promedio_por_ejecucion: promedios.get(g.clave)?.promedio ?? null,
+        } : {}),
+      }));
+    }
+    return resultado;
   },
   get_calidad: (instances, args, { tabla = null } = {}) => {
     // Pestaña Calidad: registros mal cargados (no anomalias). Mismo subconjunto que la pestaña:
