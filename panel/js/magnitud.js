@@ -223,8 +223,9 @@ export function eventosTop(mediciones, categorias, limite = 15) {
 // Una fila por tarea + criterio + unidad, para lo que no se puede sumar entre si: la categoria
 // "otro" mezcla unidades (casos de limpieza, legajos, dias, kg) y "gs_otro" son saldos de
 // conciliacion y perdidas reales, que no son faltantes. Ordenada por tarea y criterio, como se lee
-// el Excel. `sucursales` = cuantas sucursales distintas lo registraron.
-export function porCriterio(mediciones, categorias) {
+// el Excel. `sucursales` = cuantas sucursales distintas lo registraron. Con `mayores` > 0 cada fila
+// trae tambien sus `mayores` registros mas grandes (el detalle de la vista Magnitud).
+export function porCriterio(mediciones, categorias, { mayores = 0 } = {}) {
   const pedidas = new Set(categorias);
   const grupos = new Map();
   for (const m of mediciones) {
@@ -233,15 +234,19 @@ export function porCriterio(mediciones, categorias) {
     if (!grupos.has(k)) {
       grupos.set(k, {
         cod: m.cod, nombre: m.nombre, criterio: m.criterio, criterio_clave: m.criterio_clave,
-        unidad: m.unidad, categoria: m.categoria, total: 0, eventos: 0, _sucursales: new Set(),
+        unidad: m.unidad, categoria: m.categoria, total: 0, eventos: 0, _sucursales: new Set(), _items: [],
       });
     }
     const g = grupos.get(k);
     g.total += m.valor;
     g.eventos += 1;
     g._sucursales.add(m.sucursal_clave ?? m.sucursal);
+    if (mayores > 0) g._items.push(m);
   }
   return [...grupos.values()]
-    .map(({ _sucursales, ...g }) => ({ ...g, sucursales: _sucursales.size }))
+    .map(({ _sucursales, _items, ...g }) => ({
+      ...g, sucursales: _sucursales.size,
+      ...(mayores > 0 ? { mayores: _items.sort((a, b) => b.valor - a.valor).slice(0, mayores) } : {}),
+    }))
     .sort((a, b) => Number(a.cod) - Number(b.cod) || a.criterio_clave.localeCompare(b.criterio_clave));
 }

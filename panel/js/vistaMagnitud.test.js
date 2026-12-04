@@ -10,6 +10,7 @@ const TABLA = {
     "BOX|50|incumplimiento de procedimientos": "cantidad",
     "BOX|159|con saldo": "gs",
     "BOX|58|limpieza/ orden/ exhibicion sala": "cantidad",
+    "BOX|58|vencidos/prox. a vencer": "unidades",
   },
 };
 const OPCIONES = { ventana: "mes", anio: 2026, mes: 11, fecha: "2026-11-15", filtros: [], tabla: TABLA };
@@ -116,4 +117,31 @@ test("magnitudHTML: sin anomalias muestra estados vacios, no graficos rotos", ()
   const html = magnitudHTML([inst({ resultado: "SIN ANOMALÍAS", criterios: [] })], OPCIONES);
   assert.match(html, /No hay montos en Gs para esta selección/);
   assert.match(html, /No hay incumplimientos para esta selección/);
+});
+
+test("magnitudHTML: lista los mayores incumplimientos con su tarea y sucursal", () => {
+  const html = magnitudHTML([
+    inst({ sucursal: "A", criterios: [tilde("Incumplimiento de procedimientos", 2)] }),
+    inst({ sucursal: "B", periodo: "Noviembre", criterios: [tilde("Incumplimiento de procedimientos", 9)] }),
+  ], OPCIONES);
+  const seccion = html.slice(html.indexOf("Mayores incumplimientos de procedimiento"));
+  assert.match(seccion, /<th scope="col" class="num">Casos<\/th>/);
+  assert.match(seccion, /<strong>9<\/strong><\/td><td>Tarea 50: Tarea 50<\/td>\s*<td>B<\/td>\s*<td>Noviembre<\/td>/);
+  assert.ok(seccion.indexOf("<strong>9</strong>") < seccion.indexOf("<strong>2</strong>"));
+});
+
+test("magnitudHTML: un desplegable por criterio de las otras mediciones, con sus mayores registros en su unidad", () => {
+  const html = magnitudHTML([
+    inst({ cod: 58, sucursal: "A", criterios: [tilde("Vencidos/Prox. A vencer", 4)] }),
+    inst({ cod: 58, sucursal: "B", criterios: [tilde("Vencidos/Prox. A vencer", 11)] }),
+    inst({ cod: 159, criterios: [tilde("Con saldo", 500000000)] }),
+  ], OPCIONES);
+  const seccion = html.slice(html.indexOf("Mayores registros de las otras mediciones"));
+  assert.equal((seccion.match(/<details class="magnitud-excluidos">/g) ?? []).length, 2);
+  assert.match(seccion, /Vencidos\/Prox\. A vencer ·\s+15 unidades en 2 registros<\/summary>/);
+  assert.match(seccion, /<th scope="col" class="num">Unidades<\/th>/);
+  assert.match(seccion, /<th scope="col" class="num">Gs<\/th>/);
+  assert.ok(seccion.indexOf("<strong>11</strong>") < seccion.indexOf("<strong>4</strong>"));
+  // La tarea ya esta en el titulo del desplegable: la tabla no la repite.
+  assert.doesNotMatch(seccion, /<th scope="col">Tarea<\/th>/);
 });

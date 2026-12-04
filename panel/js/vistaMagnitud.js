@@ -119,20 +119,56 @@ function tablaPorCriterio(filas) {
     </tr>`).join("")}</tbody></table></div>`;
 }
 
-function tablaEventos(eventos) {
-  if (eventos.length === 0) return `<p class="estado-vacio">No hay montos en Gs para esta selección.</p>`;
+// Columnas comunes de las tablas "mayores registros": de donde salio cada valor. `encabezado` y
+// `celdas` son las columnas propias de cada tabla (monto y tipo, o casos) y van primero.
+function tablaRegistros(eventos, { encabezado, celdas, vacio, conTarea = true }) {
+  if (eventos.length === 0) return `<p class="estado-vacio">${vacio}</p>`;
   return `<div class="tabla-scroll"><table><thead><tr>
-      <th scope="col" class="num">Monto (Gs)</th><th scope="col">Tipo</th><th scope="col">Tarea</th>
+      ${encabezado}${conTarea ? `<th scope="col">Tarea</th>` : ""}
       <th scope="col">Sucursal</th><th scope="col">Período</th><th scope="col">Responsable</th><th scope="col">Comentario</th>
     </tr></thead><tbody>${eventos.map((e) => `<tr>
-      <td class="num"><strong>${formatEvidencia(e.valor)}</strong></td>
-      <td><span class="apiladas-muestra ${e.categoria === FALTANTE.clave ? FALTANTE.clase : SOBRANTE.clase}" aria-hidden="true"></span>${e.categoria === FALTANTE.clave ? "Faltante" : "Sobrante"}</td>
-      <td>Tarea ${e.cod}: ${escapeHtml(e.nombre ?? "")}</td>
+      ${celdas(e)}${conTarea ? `<td>Tarea ${e.cod}: ${escapeHtml(e.nombre ?? "")}</td>` : ""}
       <td>${escapeHtml(e.sucursal_clave ?? e.sucursal)}</td>
       <td>${escapeHtml(e.periodo ?? "")}</td>
       <td>${escapeHtml(e.responsable ?? "")}</td>
       <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(e.comentario ?? "")}</td>
     </tr>`).join("")}</tbody></table></div>`;
+}
+
+function tablaEventos(eventos) {
+  return tablaRegistros(eventos, {
+    vacio: "No hay montos en Gs para esta selección.",
+    encabezado: `<th scope="col" class="num">Monto (Gs)</th><th scope="col">Tipo</th>`,
+    celdas: (e) => `<td class="num"><strong>${formatEvidencia(e.valor)}</strong></td>
+      <td><span class="apiladas-muestra ${e.categoria === FALTANTE.clave ? FALTANTE.clase : SOBRANTE.clase}" aria-hidden="true"></span>${e.categoria === FALTANTE.clave ? "Faltante" : "Sobrante"}</td>`,
+  });
+}
+
+function tablaIncumplimientos(eventos) {
+  return tablaRegistros(eventos, {
+    vacio: "No hay incumplimientos para esta selección.",
+    encabezado: `<th scope="col" class="num">Casos</th>`,
+    celdas: (e) => `<td class="num"><strong>${formatEvidencia(e.valor)}</strong></td>`,
+  });
+}
+
+// Un desplegable por fila de la tabla "Otras mediciones": cada criterio tiene su propia unidad, asi
+// que sus mayores registros solo se comparan entre si, nunca en una tabla unica.
+function mayoresPorCriterio(filas) {
+  return `<div class="magnitud-por-criterio">${filas.map((f) => {
+    const unidad = ETIQUETA_UNIDAD[f.unidad] ?? f.unidad;
+    return `<details class="magnitud-excluidos">
+      <summary>Tarea ${f.cod}: ${escapeHtml(f.nombre ?? "")} · ${escapeHtml(f.criterio)} ·
+        ${formatEvidencia(Math.round(f.total * 100) / 100)} ${escapeHtml(unidad)} en ${f.eventos} registro${f.eventos === 1 ? "" : "s"}</summary>
+      ${tablaRegistros(f.mayores, {
+        vacio: "",
+        conTarea: false, // ya esta en el titulo del desplegable
+        encabezado: `<th scope="col" class="num">${escapeHtml(unidad.charAt(0).toUpperCase() + unidad.slice(1))}</th>`,
+        celdas: (e) => `<td class="num"><strong>${formatEvidencia(e.valor)}</strong></td>`,
+      })}
+      ${f.eventos > f.mayores.length ? `<p class="ejec-nota">Se muestran los ${f.mayores.length} mayores de ${f.eventos}.</p>` : ""}
+    </details>`;
+  }).join("")}</div>`;
 }
 
 function detalleAtipicas(atipicas) {
@@ -208,6 +244,7 @@ export function magnitudHTML(instances, {
   }
 
   const cantidadMercaderia = r.mercaderia.total.toLocaleString("es-PY");
+  const otrasMediciones = porCriterio(filtrado.validas, CATEGORIAS_POR_CRITERIO, { mayores: TOPE_FILAS });
   return `
     <p class="ejec-nota">Cuánto se detectó, en la unidad en que se carga la evidencia de cada criterio.
       Faltante y sobrante se muestran por separado: no se compensan. Solo cuentan los criterios con evidencia mayor a 0.</p>
@@ -249,9 +286,15 @@ export function magnitudHTML(instances, {
     <h3>Otras mediciones, por criterio</h3>
     <p class="ejec-nota">Lo que no se puede sumar entre sí porque cada criterio se mide en su propia unidad
       (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real).</p>
-    ${tablaPorCriterio(porCriterio(filtrado.validas, CATEGORIAS_POR_CRITERIO))}
+    ${tablaPorCriterio(otrasMediciones)}
     <h3>Mayores diferencias en Gs</h3>
     ${tablaEventos(eventosTop(filtrado.validas, CATEGORIAS_GS, TOPE_FILAS))}
+    <h3>Mayores incumplimientos de procedimiento</h3>
+    ${tablaIncumplimientos(eventosTop(filtrado.validas, ["incumplimiento"], TOPE_FILAS))}
+    <h3>Mayores registros de las otras mediciones, por criterio</h3>
+    <p class="ejec-nota">Abrí un criterio para ver de dónde salió su total. Cada uno se compara solo
+      consigo mismo, porque se mide en su propia unidad.</p>
+    ${otrasMediciones.length === 0 ? `<p class="estado-vacio">No hay otras mediciones para esta selección.</p>` : mayoresPorCriterio(otrasMediciones)}
     ${detalleAtipicas(filtrado.atipicas)}
   `;
 }

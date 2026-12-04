@@ -292,3 +292,15 @@ test("porCriterio: una fila por tarea+criterio+unidad, con total, eventos y sucu
     [100, "incumplimiento de procedimientos", "kg", 36.5, 1, 1],
   ]);
 });
+
+test("porCriterio: con `mayores` trae los registros mas grandes de cada fila, de mayor a menor", () => {
+  const { validas } = medicionesDe([
+    fila({ cod: 58, criterio: "Vencidos/Prox. A vencer", evidencia: 5, sucursal: "A" }),
+    fila({ cod: 58, criterio: "Vencidos/Prox. A vencer", evidencia: 9, sucursal: "B" }),
+    fila({ cod: 58, criterio: "Vencidos/Prox. A vencer", evidencia: 7, sucursal: "C" }),
+  ], TABLA);
+  const [f] = porCriterio(validas, ["vencidos"], { mayores: 2 });
+  assert.deepEqual(f.mayores.map((m) => [m.valor, m.sucursal]), [[9, "B"], [7, "C"]]);
+  assert.equal(f.total, 21);
+  assert.equal(porCriterio(validas, ["vencidos"])[0].mayores, undefined);
+});

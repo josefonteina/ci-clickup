@@ -1239,6 +1239,9 @@ kbd {
 .magnitud-aviso { border-left: 3px solid var(--color-medio); padding-left: 10px; }
 .magnitud-excluidos { margin: 16px 0 24px; }
 .magnitud-excluidos summary { cursor: pointer; font-weight: 600; font-size: var(--txt-sm); padding: 6px 0; }
+.magnitud-por-criterio { margin-bottom: 24px; }
+.magnitud-por-criterio .magnitud-excluidos { margin: 0; border-bottom: 1px solid var(--color-borde); }
+.magnitud-por-criterio .magnitud-excluidos summary { font-weight: 500; }
 /* La muestra de color va al lado del nombre (identidad), nunca en el número: el texto lleva la tinta de texto. */
 .tile-etiqueta .apiladas-muestra, td .apiladas-muestra { display: inline-block; margin-right: 6px; vertical-align: baseline; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
