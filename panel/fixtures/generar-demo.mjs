@@ -16,7 +16,17 @@ const AREAS = ["INVENTARIO", "TESORERIA", "COMPRAS", "RRHH"];
 const FRECUENCIAS = ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual", "S/necesidad"];
 const RESPONSABLES = ["José Fonteina", "María Acosta", "Luis Benítez", "Ana Villalba"];
 // Criterio con caracteres que rompen HTML si no se escapan -- guard contra regresiones de escapeHtml
-const CRITERIOS = ["Faltante de stock", "Diferencia de arqueo", 'Comprobante <sin> firma & "sello"', "Sin anomalías"];
+// Faltante/Sobrante/Incumplimiento/Vencidos llevan nombres reales del Excel para que la vista
+// Magnitud de Anomalias tenga montos en Gs, casos y unidades (ver UNIDADES_EVIDENCIA abajo).
+const CRITERIOS = ["Faltante", "Sobrante", "Incumplimiento de procedimientos", 'Comprobante <sin> firma & "sello"',
+  "Vencidos/Prox. A vencer", "Sin anomalías"];
+// Evidencia determinista y creible por unidad: Gs en multiplos de 5.000 (5 mil a 450 mil), casos
+// de 1 a 4, unidades de 1 a 12.
+function evidenciaDe(criterio, n) {
+  if (criterio === "Faltante" || criterio === "Sobrante") return (((n * 7919) % 90) + 1) * 5000;
+  if (criterio === "Vencidos/Prox. A vencer") return (n % 12) + 1;
+  return (n % 4) + 1;
+}
 
 const ANIO = 2026;
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}T00:00:00.000Z`;
@@ -94,7 +104,7 @@ for (const empresa of EMPRESAS) {
             comentario: conAnomalia ? `Se detectó una diferencia relevante en el control ${cod} y se informó al encargado del sector.` : "",
             responsable,
             criterios: [
-              { criterio, evidencia: conAnomalia ? 27.52 : null, resuelto: conAnomalia },
+              { criterio, evidencia: conAnomalia ? evidenciaDe(criterio, n) : 0, resuelto: conAnomalia },
               { criterio: "Sin anomalías", evidencia: null, resuelto: !conAnomalia },
             ],
           });
@@ -122,9 +132,39 @@ if (plantilla) {
     { ...plantilla, cod: 905, nombre: "QA anomalia sin evidencia", resultado: "CON ANOMALÍAS",
       criterios: [{ criterio: "Faltante de stock", resuelto: true, evidencia: 0 },
                   { criterio: "Vencimiento", resuelto: true, evidencia: 4 }] },
+    // Dos valores imposibles (los dos casos reales de produccion): la vista Magnitud los excluye
+    // de los totales y Calidad los lista como evidencia_atipica.
+    { ...plantilla, cod: 906, nombre: "QA sobrante imposible", resultado: "CON ANOMALÍAS",
+      criterios: [{ criterio: "Sobrante", resuelto: true, evidencia: 462149103147 }] },
+    { ...plantilla, cod: 907, nombre: "QA incumplimiento imposible", resultado: "CON ANOMALÍAS",
+      criterios: [{ criterio: "Incumplimiento de procedimientos", resuelto: true, evidencia: 6022889 }] },
+    // Un saldo de conciliacion: Gs que NO son faltante, van solo a la tabla por criterio.
+    { ...plantilla, cod: 908, nombre: "QA conciliacion con saldo", resultado: "CON ANOMALÍAS",
+      criterios: [{ criterio: "Con saldo", resuelto: true, evidencia: 2484836 }] },
   );
 }
 
-const snapshot = { generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(), instances };
+// Misma forma que publica generar_snapshot_panel.py (unidades_evidencia.tabla_para_snapshot). El
+// "Faltante de stock" de las QA 901-905 queda sin unidad a proposito: ejercita el aviso de
+// "criterios sin unidad declarada".
+const normalizar = (t) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase()
+  .replace(/\.+$/, "").trim().replace(/procedimiento/g, "procedimientos");
+const UNIDAD_CRITERIO = {
+  Faltante: "gs", Sobrante: "gs", "Incumplimiento de procedimientos": "cantidad",
+  'Comprobante <sin> firma & "sello"': "cantidad", "Vencidos/Prox. A vencer": "unidades", "Con saldo": "gs",
+};
+const grupos = Object.fromEntries(EMPRESAS.map((e) => [e, e === "NEOMARKET SA" ? "BOX" : "GRUPO APOLO"]));
+const unidades = {};
+for (const i of instances) {
+  for (const [criterio, unidad] of Object.entries(UNIDAD_CRITERIO)) {
+    unidades[`${grupos[i.empresa]}|${i.cod}|${normalizar(criterio)}`] = unidad;
+  }
+}
+
+const snapshot = {
+  generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(),
+  instances,
+  unidades_evidencia: { grupos, unidades },
+};
 writeFileSync(new URL("./snapshot-demo.json", import.meta.url), JSON.stringify(snapshot));
 console.log(`snapshot-demo.json: ${instances.length} instancias`);

@@ -19,6 +19,58 @@ export function formatEvidencia(valor) {
   return new Intl.NumberFormat("es-PY", { maximumFractionDigits: 20 }).format(valor);
 }
 
+// Forma corta para ejes y etiquetas de montos en Gs: "38,7 M" en vez de "38.660.115", que no entra
+// en la columna de un grafico. Nunca es la unica forma de leer un monto: el tooltip y las tablas
+// llevan el numero exacto.
+const UN_DECIMAL = new Intl.NumberFormat("es-PY", { maximumFractionDigits: 1 });
+export function formatCompacto(valor) {
+  const v = Number(valor) || 0;
+  if (v >= 1e9) return `${UN_DECIMAL.format(v / 1e9)} mil M`;
+  if (v >= 1e6) return `${UN_DECIMAL.format(v / 1e6)} M`;
+  if (v >= 1e3) return `${Math.round(v / 1e3).toLocaleString("es-PY")} mil`;
+  return UN_DECIMAL.format(v);
+}
+
+// Barras divergentes: dos medidas que NO se compensan (faltante y sobrante), una a cada lado de un
+// eje central, con la misma escala para los dos lados -- el mayor valor de cualquier lado es el
+// 100%. La posicion dice el lado y el color la identidad, y la leyenda los nombra (la identidad
+// nunca va solo en el color). Cada fila entera es el blanco del clic (filtra por su clave, igual
+// que las barras de ranking) y del tooltip, con los dos montos exactos.
+export function barrasDivergentesHTML(filas, {
+  izquierda, derecha, idPrefijo, filtroCampo = null, valorActivo = null,
+  etiquetaDe = (f) => String(f.clave), formatear = formatCompacto,
+}) {
+  if (filas.length === 0) return "";
+  const max = Math.max(...filas.flatMap((f) => [f.valores[izquierda.clave], f.valores[derecha.clave]]));
+  const ancho = (v) => (max > 0 ? Number(((v / max) * 100).toFixed(2)) : 0);
+  const lado = (v, cfg, pos) => {
+    if (!(v > 0)) return `<div class="divergente-lado divergente-${pos}"></div>`;
+    const barra = `<div class="divergente-barra ${cfg.clase}" style="width: ${ancho(v)}%"></div>`;
+    const valor = `<span class="divergente-valor">${escapeHtml(formatear(v))}</span>`;
+    return `<div class="divergente-lado divergente-${pos}">${pos === "izq" ? valor + barra : barra + valor}</div>`;
+  };
+  const leyenda = `<div class="divergente-leyenda" aria-hidden="true">
+      <span></span>
+      <span class="divergente-leyenda-izq"><span class="apiladas-muestra ${izquierda.clase}"></span>← ${escapeHtml(izquierda.etiqueta)}</span>
+      <span class="divergente-leyenda-der">${escapeHtml(derecha.etiqueta)} →<span class="apiladas-muestra ${derecha.clase}"></span></span>
+    </div>`;
+  const cuerpo = filas.map((f, idx) => {
+    const vi = f.valores[izquierda.clave], vd = f.valores[derecha.clave];
+    const etiqueta = etiquetaDe(f);
+    const exactos = `${izquierda.etiqueta} ${(vi || 0).toLocaleString("es-PY")} · ${derecha.etiqueta} ${(vd || 0).toLocaleString("es-PY")}`;
+    const clickeable = filtroCampo != null;
+    const activa = valorActivo != null && String(f.clave) === String(valorActivo);
+    const attrs = clickeable
+      ? ` role="button" tabindex="0" data-filtro-campo="${escapeHtml(filtroCampo)}" data-filtro-valor="${escapeHtml(String(f.clave))}"`
+      : "";
+    return `<div class="divergente-fila${clickeable ? " barra-clickeable" : ""}${activa ? " divergente-fila--activa" : ""}" id="${escapeHtml(`${idPrefijo}-${idx}`)}"${attrs} data-tooltip="${escapeHtml(exactos)}" aria-label="${escapeHtml(`${etiqueta}: ${exactos}`)}">
+      <span class="divergente-label" title="${escapeHtml(etiqueta)}">${escapeHtml(etiqueta)}</span>
+      ${lado(vi, izquierda, "izq")}${lado(vd, derecha, "der")}
+    </div>`;
+  }).join("");
+  return `<div class="divergente">${leyenda}${cuerpo}</div>`;
+}
+
 export function animarNumero({
   elemento, desde, hasta, duracionMs = 600,
   formatear = (n) => `${Math.round(n)}%`,
@@ -266,9 +318,15 @@ export const COLORES_SERIE = 5; // --serie-1 .. --serie-5 en styles.css (validad
 //   escala, así una serie dominante apagada deja ver a las chicas.
 // - `drillNivel`: si viene, cada tramo (salvo "Otras") perfora con el mismo data-evolucion-drill
 //   que las filas del heatmap -- un solo handler en app.js para los dos.
-export function columnasApiladasHTML({ series, otras = null, ocultas = new Set(), drillNivel = null, unidad = "instancias", unidadSingular = "instancia" }) {
+//
+// Opciones agregadas para la vista Magnitud de Anomalias (montos en Gs):
+// - `clase` en una serie pisa el color por posicion (faltante y sobrante tienen color fijo).
+// - `leyendaInteractiva: false` dibuja la leyenda sin botones: los de Evolucion llevan
+//   data-evolucion-serie, y fuera de Evolucion ese handler apagaria una serie de otro grafico.
+// - `formatear` da forma a ejes, totales y leyenda; el tooltip conserva siempre el numero exacto.
+export function columnasApiladasHTML({ series, otras = null, ocultas = new Set(), drillNivel = null, unidad = "instancias", unidadSingular = "instancia", leyendaInteractiva = true, formatear = (v) => v.toLocaleString("es-PY") }) {
   const todas = [
-    ...series.map((s, i) => ({ ...s, claveTexto: String(s.clave), clase: `serie-${(i % COLORES_SERIE) + 1}`, drill: drillNivel != null })),
+    ...series.map((s, i) => ({ ...s, claveTexto: String(s.clave), clase: s.clase ?? `serie-${(i % COLORES_SERIE) + 1}`, drill: drillNivel != null })),
     ...(otras ? [{ clave: CLAVE_OTRAS, claveTexto: CLAVE_OTRAS, nombre: `Otras (${otras.cantidad})`, total: otras.total, meses: otras.meses, clase: "serie-otras", drill: false }] : []),
   ];
   if (todas.length === 0 || todas.every((s) => s.total === 0)) {
@@ -281,7 +339,7 @@ export function columnasApiladasHTML({ series, otras = null, ocultas = new Set()
 
   const marcas = paso > 0 ? Array.from({ length: max / paso + 1 }, (_, k) => k * paso) : [0];
   const grilla = marcas.map((v) => `
-      <div class="apiladas-marca" style="bottom: ${max > 0 ? Number(((v / max) * 100).toFixed(2)) : 0}%"><span>${v.toLocaleString("es-PY")}</span></div>`).join("");
+      <div class="apiladas-marca" style="bottom: ${max > 0 ? Number(((v / max) * 100).toFixed(2)) : 0}%"><span>${escapeHtml(formatear(v))}</span></div>`).join("");
 
   const columnas = totalesMes.map((totalMes, m) => {
     // column-reverse: el primer tramo (la serie más grande del año) queda abajo, pegado al eje,
@@ -302,7 +360,7 @@ export function columnasApiladasHTML({ series, otras = null, ocultas = new Set()
     return `
       <div class="apiladas-col${borde}">
         <div class="apiladas-pila" style="height: ${altura}%">
-          ${totalMes > 0 ? `<span class="apiladas-total">${totalMes.toLocaleString("es-PY")}</span>` : ""}
+          ${totalMes > 0 ? `<span class="apiladas-total">${escapeHtml(formatear(totalMes))}</span>` : ""}
           ${tramos}
         </div>
         <span class="apiladas-mes"><span class="apiladas-mes-largo">${MESES_CORTOS[m]}</span><span class="apiladas-mes-inicial" aria-hidden="true">${MESES_CORTOS[m][0]}</span></span>
@@ -310,9 +368,12 @@ export function columnasApiladasHTML({ series, otras = null, ocultas = new Set()
   }).join("");
 
   const leyenda = todas.map((s) => {
+    if (!leyendaInteractiva) {
+      return `<span class="apiladas-leyenda-item"><span class="apiladas-muestra ${s.clase}"></span>${escapeHtml(s.nombre)} <strong>${escapeHtml(formatear(s.total))}</strong></span>`;
+    }
     const oculta = ocultas.has(s.claveTexto);
     return `<button type="button" class="apiladas-leyenda-item${oculta ? " apiladas-leyenda-item--oculta" : ""}" data-evolucion-serie="${escapeHtml(s.claveTexto)}" aria-pressed="${!oculta}" title="${oculta ? "Mostrar" : "Ocultar"} en el gráfico">
-        <span class="apiladas-muestra ${s.clase}"></span>${escapeHtml(s.nombre)} <strong>${s.total.toLocaleString("es-PY")}</strong>
+        <span class="apiladas-muestra ${s.clase}"></span>${escapeHtml(s.nombre)} <strong>${escapeHtml(formatear(s.total))}</strong>
       </button>`;
   }).join("");
 

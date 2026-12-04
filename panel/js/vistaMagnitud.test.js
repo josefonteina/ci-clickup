@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { magnitudHTML } from "./vistaMagnitud.js";
+
+const TABLA = {
+  grupos: { "NEOMARKET SA": "BOX" },
+  unidades: {
+    "BOX|50|faltante": "gs",
+    "BOX|50|sobrante": "gs",
+    "BOX|50|incumplimiento de procedimientos": "cantidad",
+    "BOX|159|con saldo": "gs",
+    "BOX|58|limpieza/ orden/ exhibicion sala": "cantidad",
+  },
+};
+const OPCIONES = { ventana: "mes", anio: 2026, mes: 11, fecha: "2026-11-15", filtros: [], rankingModo: "tasa", tabla: TABLA };
+
+let n = 0;
+function inst({ sucursal = "BOX LUQUE", cod = 50, criterios, ...over } = {}) {
+  n += 1;
+  return {
+    empresa: "NEOMARKET SA", sucursal, sector_lista: "CAJA", cod, nombre: `Tarea ${cod}`, periodo: `P${n}`,
+    area: "Finanzas", frecuencia: "Diario", responsable: "Ana", comentario: "",
+    start_date: "2026-11-10T00:00:00+00:00", due_date: "2026-11-10T23:59:59+00:00",
+    status_type: "closed", status: "ejecutado", date_closed: "2026-11-10T20:00:00+00:00",
+    resultado: "CON ANOMALÍAS", criterios, ...over,
+  };
+}
+const tilde = (criterio, evidencia) => ({ criterio, resuelto: true, evidencia });
+
+test("magnitudHTML: sin tabla de unidades no suma nada y lo explica", () => {
+  const html = magnitudHTML([inst({ criterios: [tilde("Faltante", 1000)] })], { ...OPCIONES, tabla: null });
+  assert.match(html, /todavía no lo trae/);
+  assert.doesNotMatch(html, /Gs faltantes/);
+});
+
+test("magnitudHTML: tiles de faltante y sobrante por separado, con el monto exacto", () => {
+  const html = magnitudHTML([
+    inst({ criterios: [tilde("Faltante", 1500000)] }),
+    inst({ criterios: [tilde("Sobrante", 250000)] }),
+  ], OPCIONES);
+  assert.match(html, /<span class="tile-valor">1\.500\.000<\/span>/);
+  assert.match(html, /<span class="tile-valor">250\.000<\/span>/);
+});
+
+test("magnitudHTML: los saldos de conciliacion (otros Gs) no suman a faltantes; van a la tabla por criterio", () => {
+  const html = magnitudHTML([
+    inst({ criterios: [tilde("Faltante", 1000)] }),
+    inst({ cod: 159, criterios: [tilde("Con saldo", 500000000)] }),
+  ], OPCIONES);
+  assert.match(html, /<span class="tile-valor">1\.000<\/span>/);
+  assert.doesNotMatch(html, /tile-valor">500\.001\.000/);
+  assert.match(html, /<td>Con saldo<\/td>\s*<td>Gs<\/td>\s*<td class="num">500\.000\.000<\/td>/);
+});
+
+test("magnitudHTML: un valor imposible queda fuera, se avisa y se lista", () => {
+  const html = magnitudHTML([
+    inst({ criterios: [tilde("Faltante", 1000)] }),
+    inst({ criterios: [tilde("Sobrante", 462149103147)] }),
+  ], OPCIONES);
+  assert.match(html, /1 valor imposible para su unidad\s+queda afuera/);
+  assert.match(html, /Valores excluidos de los totales \(1\)/);
+  assert.match(html, /462\.149\.103\.147/);
+  // El sobrante imposible no llega al tile.
+  assert.match(html, /<span class="tile-valor">0<\/span>\s*<span class="tile-etiqueta"><span class="apiladas-muestra serie-1"/);
+});
+
+test("magnitudHTML: los chips filtran tiles y tablas; el grafico del propio campo los ignora", () => {
+  const html = magnitudHTML([
+    inst({ sucursal: "A", criterios: [tilde("Faltante", 1000)] }),
+    inst({ sucursal: "B", criterios: [tilde("Faltante", 7000)] }),
+  ], { ...OPCIONES, filtros: [{ campo: "sucursal_clave", valor: "A" }] });
+  // Tile: solo A.
+  assert.match(html, /<span class="tile-valor">1\.000<\/span>/);
+  // El grafico por sucursal sigue mostrando B (para poder cambiar de sucursal) y marca A activa.
+  assert.match(html, /data-filtro-campo="sucursal_clave" data-filtro-valor="B"/);
+  assert.match(html, /divergente-fila--activa[^>]*data-filtro-valor="A"/);
+});
+
+test("magnitudHTML: incumplimientos por ejecucion usan solo las ejecuciones que los miden", () => {
+  const incumple = (sucursal, ev) => inst({ sucursal, criterios: [tilde("Incumplimiento de procedimientos", ev)] });
+  const limpia = (sucursal) => inst({ sucursal, resultado: "SIN ANOMALÍAS",
+    criterios: [{ criterio: "Incumplimiento de procedimientos", resuelto: false, evidencia: 0 }] });
+  const html = magnitudHTML([incumple("A", 6), limpia("A"), limpia("A"), limpia("A")], OPCIONES);
+  // 6 incumplimientos en 4 ejecuciones = 1,5 por ejecucion.
+  assert.match(html, /<span class="barra-valor">1,5<\/span>/);
+  assert.match(html, /6 incumplimientos en 4 ejecuciones/);
+});
+
+test("magnitudHTML: el grafico mensual es del año aunque la ventana sea un mes", () => {
+  const html = magnitudHTML([
+    inst({ criterios: [tilde("Faltante", 1000)] }),
+    inst({ due_date: "2026-03-31T23:59:59+00:00", start_date: "2026-03-01T00:00:00+00:00", criterios: [tilde("Faltante", 9000)] }),
+  ], OPCIONES);
+  assert.match(html, /Faltante · Marzo: 9\.000 Gs/);
+  // La leyenda del mensual suma el año (10 mil), no la ventana.
+  assert.match(html, /Faltante <strong>10 mil<\/strong>/);
+});
+
+test("magnitudHTML: la leyenda del mensual no lleva el handler de Evolucion", () => {
+  const html = magnitudHTML([inst({ criterios: [tilde("Faltante", 1000)] })], OPCIONES);
+  assert.doesNotMatch(html, /data-evolucion-serie/);
+});
+
+test("magnitudHTML: escapa el texto libre (sucursal, comentario)", () => {
+  const html = magnitudHTML([inst({ sucursal: "BOX <X>", comentario: "a & b", criterios: [tilde("Faltante", 1000)] })], OPCIONES);
+  assert.doesNotMatch(html, /BOX <X>/);
+  assert.match(html, /BOX &lt;X&gt;/);
+  assert.match(html, /a &amp; b/);
+});
+
+test("magnitudHTML: sin anomalias muestra estados vacios, no graficos rotos", () => {
+  const html = magnitudHTML([inst({ resultado: "SIN ANOMALÍAS", criterios: [] })], OPCIONES);
+  assert.match(html, /No hay montos en Gs para esta selección/);
+  assert.match(html, /No hay incumplimientos para esta selección/);
+});

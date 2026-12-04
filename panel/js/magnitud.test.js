@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizarCriterio, unidadDe, categoriaDe, medicionesDe, resumenMagnitud, magnitudPorGrupo,
-  serieMensual, promedioPorEjecucion, eventosTop, TOPES_ATIPICO,
+  serieMensual, promedioPorEjecucion, eventosTop, porCriterio, TOPES_ATIPICO,
 } from "./magnitud.js";
 
 // Tabla con la misma forma que publica generar_snapshot_panel.py (unidades_evidencia.tabla_para_snapshot).
@@ -273,4 +273,22 @@ test("eventosTop: los mas grandes primero, acotado al limite y a las categorias 
   ], TABLA);
   const top = eventosTop(validas, ["gs_faltante", "gs_sobrante"], 2);
   assert.deepEqual(top.map((e) => e.valor), [900, 500]);
+});
+
+// --- porCriterio (tabla "Otras mediciones") ----------------------------------------------------
+
+test("porCriterio: una fila por tarea+criterio+unidad, con total, eventos y sucursales distintas", () => {
+  const { validas } = medicionesDe([
+    fila({ cod: 58, criterio: "Vencidos/Prox. A vencer", evidencia: 5, sucursal: "A" }),
+    fila({ cod: 58, criterio: "Vencidos/Prox. A vencer", evidencia: 7, sucursal: "B" }),
+    fila({ cod: 58, criterio: "Limpieza/ Orden/ Exhibición SALA", evidencia: 2, sucursal: "A" }),
+    fila({ cod: 100, criterio: "Incumplimiento de procedimientos", evidencia: 36.5, sucursal: "A" }),
+    fila({ evidencia: 1000 }),
+  ], TABLA);
+  const filas = porCriterio(validas, ["vencidos", "otro"]);
+  assert.deepEqual(filas.map((f) => [f.cod, f.criterio_clave, f.unidad, f.total, f.eventos, f.sucursales]), [
+    [58, "limpieza/ orden/ exhibicion sala", "cantidad", 2, 1, 1],
+    [58, "vencidos/prox. a vencer", "unidades", 12, 2, 2],
+    [100, "incumplimiento de procedimientos", "kg", 36.5, 1, 1],
+  ]);
 });

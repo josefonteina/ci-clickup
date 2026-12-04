@@ -675,3 +675,37 @@ test("renderEvolucion: agrega el gráfico de tareas, con las mismas series que e
   assert.deepEqual(leyenda(tareas), leyenda(instancias), "mismas series y mismo orden = mismo color");
   assert.equal(leyenda(tareas).length, 2);
 });
+
+test("renderAnomalias: el modo magnitud muestra la vista de montos y conserva toggle y chips", () => {
+  const container = {};
+  const inst = instanciaBase({
+    empresa: "E1", cod: 50, status_type: "closed", status: "ejecutado",
+    due_date: "2026-07-31", date_closed: "2026-07-30",
+    criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 45000 }],
+  });
+  renderAnomalias(container, [inst], {
+    ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-15",
+    filtros: [{ campo: "cod", valor: "50" }], orden: null, busqueda: "",
+    modo: "magnitud", rankingModo: "tasa",
+    tabla: { grupos: { E1: "BOX" }, unidades: { "BOX|50|faltante": "gs" } },
+  });
+  assert.match(container.innerHTML, /data-anomalias-modo="magnitud"/);
+  assert.match(container.innerHTML, /toggle-activo" data-anomalias-modo="magnitud"/);
+  assert.match(container.innerHTML, /Tarea: 50/);
+  assert.match(container.innerHTML, /<span class="tile-valor">45\.000<\/span>/);
+  // No arrastra la tabla de "Problemas recurrentes" de las otras vistas.
+  assert.doesNotMatch(container.innerHTML, /Problemas recurrentes/);
+});
+
+test("renderAnomalias: el chip de un filtro por sucursal_clave dice 'Sucursal', no el nombre del campo", () => {
+  const container = {};
+  renderAnomalias(container, [instanciaBase({
+    status_type: "closed", date_closed: "2026-07-02",
+    criterios: [{ criterio: "Faltante", evidencia: 3, resuelto: true }],
+  })], {
+    ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-15",
+    filtros: [{ campo: "sucursal_clave", valor: "A" }], orden: null, busqueda: "", modo: "agrupadas",
+  });
+  assert.match(container.innerHTML, /chip-filtro-activo">Sucursal: A/);
+  assert.doesNotMatch(container.innerHTML, /sucursal_clave:/);
+});

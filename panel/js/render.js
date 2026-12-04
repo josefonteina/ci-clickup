@@ -5,6 +5,7 @@ import {
   atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad, conSucursalClave, coincideSucursalClave,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieTendencia,
 } from "./metrics.js";
+import { magnitudHTML } from "./vistaMagnitud.js";
 import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento, columnasApiladasHTML } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -378,9 +379,14 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
 
 const ETIQUETA_CAMPO_ANOMALIA = {
   sucursal: "Sucursal",
+  // El ranking "Por Sucursal" filtra por sucursal_clave (separa las homonimas de distintas
+  // empresas); sin esta entrada el chip mostraba el nombre interno del campo.
+  sucursal_clave: "Sucursal",
   area: "Área de Control",
   sector_lista: "Sector",
   criterio: "Criterio",
+  // Solo lo emite la vista Magnitud (grafico de Gs por tarea).
+  cod: "Tarea",
 };
 
 // Cantidad vs. tasa: el conteo crudo premia a la sucursal que mas tareas ejecuta. El toggle NO
@@ -397,7 +403,7 @@ function toggleAnomaliasModoHTML(modo) {
   const btn = (valor, texto) =>
     `<button type="button" class="toggle-btn${modo === valor ? " toggle-activo" : ""}" data-anomalias-modo="${valor}">${texto}</button>`;
   return `<div class="toggle" id="toggle-anomalias-modo" role="group" aria-label="Vista de anomalías">
-    ${btn("agrupadas", "Agrupadas")}${btn("detalle", "Detalle")}
+    ${btn("agrupadas", "Agrupadas")}${btn("detalle", "Detalle")}${btn("magnitud", "Magnitud")}
   </div>`;
 }
 
@@ -423,7 +429,9 @@ function filaIssueHTML(iss) {
   </tr>`;
 }
 
-export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas", rankingModo = "cantidad" }) {
+// `tabla` (unidades_evidencia del snapshot) y `referencia` (el snapshot entero, para las medianas de
+// los valores atipicos) solo los usa la vista Magnitud.
+export function renderAnomalias(container, instances, { ventana, anio, mes, fecha, filtros, orden, busqueda, modo = "agrupadas", rankingModo = "cantidad", tabla = null, referencia = instances }) {
   // Filtro solo por fecha (no por frecuencia): a diferencia del % de cumplimiento,
   // las anomalías de tareas S/necesidad también deben verse acá — de lo contrario
   // quedan invisibles en todo el panel.
@@ -463,6 +471,18 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   // Ejecutiva: el recorte por periodo ya lo hizo filtrarPorVentanaSinFrecuencia arriba, asi que
   // no debe llegar a aplicarFiltros (ningun campo de la instancia se llama asi -> cero filas).
   const filtrosReales = filtros.filter((f) => f.campo !== "periodoActual");
+  const chipsHTML = filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
+      <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : "";
+
+  // Magnitud: otra pregunta (cuanto, no cuantas), con sus propios graficos. Comparte con las otras
+  // dos vistas el periodo, los chips y el toggle de medida, asi que cambiar de vista no pierde nada.
+  if (modo === "magnitud") {
+    container.innerHTML = `
+      ${toggleAnomaliasModoHTML(modo)}
+      ${chipsHTML}
+      ${magnitudHTML(instances, { ventana, anio, mes, fecha, filtros: filtrosReales, rankingModo, tabla, referencia })}`;
+    return;
+  }
 
   let anomalias = aplicarFiltros(anomaliasBase, filtrosReales);
 
@@ -489,8 +509,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
 
   container.innerHTML = `
     ${toggleAnomaliasModoHTML(modo)}
-    ${filtrosReales.length > 0 ? `<div class="chips-filtro-activos">${filtrosReales.map((f) => `
-      <div class="chip-filtro-activo">${escapeHtml(ETIQUETA_CAMPO_ANOMALIA[f.campo] ?? f.campo)}: ${escapeHtml(f.valor)} <button data-limpiar-filtro data-campo="${escapeHtml(f.campo)}" aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>`).join("")}</div>` : ""}
+    ${chipsHTML}
     <div class="rankings-encabezado">
       <p class="ejec-nota">${rankingModo === "tasa"
         ? "Porcentaje de las ejecuciones de cada grupo que tuvo la anomalía, de mayor a menor. Pasá el mouse por una barra para ver sobre cuántas ejecuciones está calculada: un 100% puede ser 1 de 1."

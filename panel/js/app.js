@@ -434,6 +434,8 @@ function renderizarTab(tab) {
       ...opcionesVentana,
       filtros: state.anomaliasFiltros, orden: state.anomaliasOrden, busqueda: state.anomaliasBusqueda,
       modo: state.anomaliasModo, rankingModo: state.anomaliasRankingModo,
+      tabla: state.snapshot.unidades_evidencia ?? null,
+      referencia: state.snapshot.instances,
     });
   } else if (tab === "calidad") {
     renderCalidad(document.getElementById("tab-calidad"), filtradas, {

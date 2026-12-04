@@ -18,7 +18,7 @@ export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
 // El ranking de la pestaña Ejecutivo tiene dos niveles, no cuatro: responde "a quien llamo hoy",
 // y para eso empresa -> sucursal alcanza. Los niveles sector/tarea viven en Evolucion.
 export const MODOS_EJECUTIVO = ["empresa", "sucursal"];
-export const MODOS_ANOMALIAS = ["agrupadas", "detalle"];
+export const MODOS_ANOMALIAS = ["agrupadas", "detalle", "magnitud"];
 export const MODOS_RANKING_ANOMALIAS = ["cantidad", "tasa"];
 const DIRECCIONES = ["asc", "desc"];
 

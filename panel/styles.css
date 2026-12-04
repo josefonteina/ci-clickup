@@ -1169,7 +1169,7 @@ kbd {
 .apiladas-area { position: relative; height: 240px; margin: 28px 0 32px 44px; }
 .apiladas-marca { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--color-borde); }
 .apiladas-marca span {
-  position: absolute; right: 100%; top: 0; transform: translateY(-50%); padding-right: 8px;
+  position: absolute; right: 100%; top: 0; transform: translateY(-50%); padding-right: 8px; white-space: nowrap;
   font-size: var(--txt-xs); color: var(--color-texto-secundario); font-variant-numeric: tabular-nums;
 }
 .apiladas-columnas { position: absolute; inset: 0; display: flex; gap: 8px; }
@@ -1224,4 +1224,54 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .apiladas-pila, .apiladas-tramo { transition: none; }
+}
+
+/* --- Anomalías › Magnitud ---------------------------------------------------------------------
+   Dos gráficos lado a lado (Gs por sucursal / por tarea, incumplimientos por sucursal / por tarea);
+   uno debajo del otro en pantallas angostas. */
+.magnitud-pares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
+@media (max-width: 1000px) { .magnitud-pares { grid-template-columns: 1fr; } }
+/* Las marcas del eje en Gs ("1,5 mil M") son más anchas que los conteos de Evolución: más margen
+   para que no se salgan de la tarjeta, y aire antes del bloque de incumplimientos que sigue. */
+.magnitud-mensual { margin-bottom: 32px; }
+.magnitud-mensual .apiladas-area { margin-left: 68px; }
+@media (max-width: 640px) { .magnitud-mensual .apiladas-area { margin-left: 56px; } }
+.magnitud-aviso { border-left: 3px solid var(--color-medio); padding-left: 10px; }
+.magnitud-excluidos { margin: 16px 0 24px; }
+.magnitud-excluidos summary { cursor: pointer; font-weight: 600; font-size: var(--txt-sm); padding: 6px 0; }
+/* La muestra de color va al lado del nombre (identidad), nunca en el número: el texto lleva la tinta de texto. */
+.tile-etiqueta .apiladas-muestra, td .apiladas-muestra { display: inline-block; margin-right: 6px; vertical-align: baseline; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apiladas-leyenda span.apiladas-leyenda-item { cursor: default; }
+.apiladas-leyenda span.apiladas-leyenda-item:hover { background: none; border-color: transparent; }
+
+/* Barras divergentes: etiqueta | faltante (crece hacia la izquierda desde el eje) | sobrante (crece
+   hacia la derecha). Las dos mitades tienen el mismo ancho, así que la escala es la misma a los dos
+   lados. Barras finas con el extremo de datos redondeado y el lado del eje recto. */
+.divergente { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 16px; }
+.divergente-leyenda, .divergente-fila {
+  display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 0;
+}
+.divergente-leyenda { font-size: var(--txt-xs); color: var(--color-texto-secundario); margin-bottom: 4px; }
+.divergente-leyenda-izq { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; padding-right: 8px; }
+.divergente-leyenda-der { display: inline-flex; align-items: center; gap: 6px; flex-direction: row-reverse; justify-content: flex-end; padding-left: 8px; }
+.divergente-fila { padding: 4px; border-radius: 6px; min-height: 28px; }
+.divergente-fila--activa { outline: 2px solid var(--color-acento); }
+.divergente-label { font-size: var(--txt-sm); text-align: right; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.divergente-lado { display: flex; align-items: center; gap: 6px; height: 12px; }
+.divergente-izq { justify-content: flex-end; border-right: 1px solid var(--color-borde); padding-right: 1px; }
+.divergente-der { justify-content: flex-start; padding-left: 1px; }
+.divergente-barra { height: 12px; min-width: 2px; transition: width var(--dur-media) var(--ease-entra); }
+.divergente-izq .divergente-barra { border-radius: 4px 0 0 4px; }
+.divergente-der .divergente-barra { border-radius: 0 4px 4px 0; }
+.divergente-valor { font-size: var(--txt-xs); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-texto); }
+/* En un teléfono la etiqueta pasa arriba y las dos mitades ocupan todo el ancho. */
+@media (max-width: 640px) {
+  .divergente-leyenda, .divergente-fila { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .divergente-leyenda > span:first-child { display: none; }
+  .divergente-label { grid-column: 1 / -1; text-align: left; padding: 0 0 2px; }
+}
+@media print {
+  .divergente-barra { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .magnitud-excluidos:not([open]) > *:not(summary) { display: block; }
 }

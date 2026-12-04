@@ -4,6 +4,7 @@ import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
   tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento, escalaAgradable, columnasApiladasHTML, CLAVE_OTRAS,
+  formatCompacto, barrasDivergentesHTML,
 } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
@@ -580,4 +581,93 @@ test("histogramaHTML: el tono de un bin se refleja en su columna; sin tono queda
   const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 1 }, { etiqueta: "b", cantidad: 2, tono: "bajo" }] });
   assert.match(html, /class="histo-barra histo-barra--bajo"/);
   assert.match(html, /class="histo-barra" /);
+});
+
+
+// --- formatCompacto (ejes y etiquetas de montos en Gs) ----------------------------------------
+
+test("formatCompacto: miles, millones y miles de millones con coma decimal", () => {
+  assert.equal(formatCompacto(0), "0");
+  assert.equal(formatCompacto(950), "950");
+  assert.equal(formatCompacto(45000), "45 mil");
+  assert.equal(formatCompacto(38660115), "38,7 M");
+  assert.equal(formatCompacto(40000000), "40 M");
+  assert.equal(formatCompacto(1052073927), "1,1 mil M");
+});
+
+// --- columnasApiladasHTML: opciones de la vista Magnitud ------------------------------------
+
+test("columnasApiladasHTML: `clase` por serie pisa el color por posicion", () => {
+  const html = columnasApiladasHTML({ series: [
+    { clave: "f", nombre: "Faltante", total: 5, clase: "serie-4", meses: [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ] });
+  assert.match(html, /apiladas-tramo serie-4/);
+  assert.doesNotMatch(html, /apiladas-tramo serie-1/);
+});
+
+test("columnasApiladasHTML: con leyendaInteractiva=false la leyenda no apaga series", () => {
+  // La leyenda de Evolucion es un boton con data-evolucion-serie, cableado a state.evolucionOcultas:
+  // fuera de Evolucion ese handler apagaria una serie de OTRO grafico.
+  const html = columnasApiladasHTML({ leyendaInteractiva: false, series: [
+    { clave: "f", nombre: "Faltante", total: 5, meses: [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ] });
+  assert.doesNotMatch(html, /data-evolucion-serie/);
+  assert.match(html, /apiladas-leyenda-item/);
+});
+
+test("columnasApiladasHTML: `formatear` se usa en ejes, totales y leyenda", () => {
+  const html = columnasApiladasHTML({ formatear: formatCompacto, unidad: "Gs", unidadSingular: "Gs", series: [
+    { clave: "f", nombre: "Faltante", total: 38660115, meses: [38660115, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ] });
+  assert.match(html, /<span class="apiladas-total">38,7 M<\/span>/);
+  assert.match(html, /<strong>38,7 M<\/strong>/);
+  // El tooltip conserva el monto exacto: la forma compacta es para que entre, no para leerlo.
+  assert.match(html, /38\.660\.115 Gs/);
+});
+
+// --- barrasDivergentesHTML (faltante a la izquierda, sobrante a la derecha) ----------------
+
+const LADOS = {
+  izquierda: { clave: "gs_faltante", etiqueta: "Faltante", clase: "serie-4" },
+  derecha: { clave: "gs_sobrante", etiqueta: "Sobrante", clase: "serie-1" },
+};
+const filaDiv = (clave, f, s) => ({ clave, valores: { gs_faltante: f, gs_sobrante: s }, total: f + s, eventos: 2 });
+
+test("barrasDivergentesHTML: los dos lados comparten la escala del mayor valor de cualquier lado", () => {
+  const html = barrasDivergentesHTML([filaDiv("A", 1000, 250), filaDiv("B", 0, 500)], { ...LADOS, idPrefijo: "dv" });
+  assert.match(html, /serie-4" style="width: 100%"/);
+  assert.match(html, /serie-1" style="width: 25%"/);
+  assert.match(html, /serie-1" style="width: 50%"/);
+});
+
+test("barrasDivergentesHTML: un lado en cero no dibuja barra ni valor", () => {
+  const html = barrasDivergentesHTML([filaDiv("B", 0, 500)], { ...LADOS, idPrefijo: "dv" });
+  assert.doesNotMatch(html, /serie-4" style/);
+});
+
+test("barrasDivergentesHTML: el tooltip lleva los dos montos exactos y la fila filtra por su clave", () => {
+  const html = barrasDivergentesHTML([filaDiv("BOX <SAN> JOSE", 37975650, 19566144)], {
+    ...LADOS, idPrefijo: "dv", filtroCampo: "sucursal_clave",
+  });
+  assert.match(html, /Faltante 37\.975\.650 · Sobrante 19\.566\.144/);
+  assert.match(html, /data-filtro-campo="sucursal_clave" data-filtro-valor="BOX &lt;SAN&gt; JOSE"/);
+  assert.match(html, /role="button" tabindex="0"/);
+});
+
+test("barrasDivergentesHTML: la leyenda nombra los dos lados (la identidad nunca es solo color)", () => {
+  const html = barrasDivergentesHTML([filaDiv("A", 1, 1)], { ...LADOS, idPrefijo: "dv" });
+  assert.match(html, /Faltante/);
+  assert.match(html, /Sobrante/);
+});
+
+test("barrasDivergentesHTML: etiqueta propia por fila y marca la fila activa", () => {
+  const html = barrasDivergentesHTML([filaDiv(130, 5, 0)], {
+    ...LADOS, idPrefijo: "dv", filtroCampo: "cod", valorActivo: "130", etiquetaDe: (f) => `T${f.clave} Conteo`,
+  });
+  assert.match(html, /T130 Conteo/);
+  assert.match(html, /divergente-fila--activa/);
+});
+
+test("barrasDivergentesHTML: sin filas devuelve cadena vacia (el caller muestra el estado vacio)", () => {
+  assert.equal(barrasDivergentesHTML([], { ...LADOS, idPrefijo: "dv" }), "");
 });
