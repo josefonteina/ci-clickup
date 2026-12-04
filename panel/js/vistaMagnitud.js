@@ -73,28 +73,24 @@ function seccionDivergente(titulo, nota, filas, opts) {
     </div>`;
 }
 
-// Incumplimientos de procedimiento por grupo. "cantidad" = total de casos; "tasa" = casos por
-// ejecucion de las tareas que miden incumplimiento (el mismo toggle que los rankings de las otras
-// vistas: el total premia al que menos ejecuta).
-function seccionIncumplimientos(titulo, med, ejecutadas, { campo, idPrefijo, modo, activo, tabla, etiquetaDe }) {
-  const porEjecucion = modo === "tasa";
-  const filas = porEjecucion
-    ? promedioPorEjecucion(med, ejecutadas, campo, "incumplimiento", tabla)
-    : magnitudPorGrupo(med, campo, ["incumplimiento"]);
-  const valorDe = (f) => (porEjecucion ? (f.promedio ?? 0) : f.total);
-  const max = Math.max(0, ...filas.map(valorDe));
+// Incumplimientos de procedimiento por grupo: siempre la suma de casos (es la vista de magnitud,
+// "cuantos hubo"). El promedio por ejecucion de las tareas que miden incumplimiento va en el
+// tooltip, para no perder la comparacion entre grupos de distinto volumen.
+function seccionIncumplimientos(titulo, med, ejecutadas, { campo, idPrefijo, activo, tabla, etiquetaDe }) {
+  const filas = promedioPorEjecucion(med, ejecutadas, campo, "incumplimiento", tabla)
+    .sort((x, y) => y.total - x.total || String(x.clave).localeCompare(String(y.clave)));
+  const max = Math.max(0, ...filas.map((f) => f.total));
   const barras = filas.slice(0, TOPE_FILAS).map((f, idx) => {
-    const ejec = f.ejecuciones != null
+    const ejec = f.ejecuciones > 0
       ? ` en ${f.ejecuciones} ejecuci${f.ejecuciones === 1 ? "ón" : "ones"} de tareas que miden incumplimiento`
+        + ` (${f.promedio.toLocaleString("es-PY", { maximumFractionDigits: 2 })} por ejecución)`
       : "";
     return barraHorizontalHTML({
       id: `${idPrefijo}-${idx}`,
       label: etiquetaDe(f),
-      porcentaje: max > 0 ? (valorDe(f) / max) * 100 : 0,
+      porcentaje: max > 0 ? (f.total / max) * 100 : 0,
       color: "accent",
-      valorTexto: porEjecucion
-        ? (f.promedio == null ? "—" : f.promedio.toLocaleString("es-PY", { maximumFractionDigits: 2 }))
-        : f.total.toLocaleString("es-PY"),
+      valorTexto: f.total.toLocaleString("es-PY"),
       tooltip: `${f.total.toLocaleString("es-PY")} incumplimiento${f.total === 1 ? "" : "s"}${ejec}`,
       filtroCampo: campo,
       filtroValor: f.clave,
@@ -164,7 +160,7 @@ function detalleAtipicas(atipicas) {
 // sale el grafico mensual, que es siempre del año. `referencia`: el snapshot entero, para las
 // medianas de los valores atipicos (mismo criterio que Calidad).
 export function magnitudHTML(instances, {
-  ventana, anio, mes, fecha, filtros = [], rankingModo = "tasa", tabla = null, referencia = instances,
+  ventana, anio, mes, fecha, filtros = [], tabla = null, referencia = instances,
 }) {
   if (!tabla?.unidades) {
     return `<p class="estado-vacio">Esta vista necesita saber en qué unidad se carga cada criterio, y el
@@ -238,21 +234,15 @@ export function magnitudHTML(instances, {
         series: columnasSerie, leyendaInteractiva: false, formatear: formatCompacto, unidad: "Gs", unidadSingular: "Gs",
       })}
     </div>
-    <div class="rankings-encabezado">
-      <p class="ejec-nota">${rankingModo === "tasa"
-        ? "Incumplimientos por ejecución de las tareas que miden incumplimiento: compara grupos de distinto volumen. Pasá el mouse por una barra para ver el total."
-        : "Total de incumplimientos de procedimiento registrados. Pasá a «Por ejecución» para comparar grupos de distinto volumen."}</p>
-      <div class="toggle" id="toggle-anomalias-ranking" role="group" aria-label="Medida de los incumplimientos">
-        <button type="button" class="toggle-btn${rankingModo === "cantidad" ? " toggle-activo" : ""}" data-anomalias-ranking="cantidad">Total</button><button type="button" class="toggle-btn${rankingModo === "tasa" ? " toggle-activo" : ""}" data-anomalias-ranking="tasa">Por ejecución</button>
-      </div>
-    </div>
+    <p class="ejec-nota">Suma de los incumplimientos de procedimiento registrados. Pasá el mouse por una barra
+      para ver en cuántas ejecuciones se midieron y el promedio por ejecución.</p>
     <div class="magnitud-pares">
       ${seccionIncumplimientos("Incumplimientos por sucursal", porSucursal.med, porSucursal.ejec, {
-        campo: "sucursal_clave", idPrefijo: "mg-inc-suc", modo: rankingModo, activo: porSucursal.activo, tabla,
+        campo: "sucursal_clave", idPrefijo: "mg-inc-suc", activo: porSucursal.activo, tabla,
         etiquetaDe: (f) => String(f.clave),
       })}
       ${seccionIncumplimientos("Incumplimientos por tarea", porTarea.med, porTarea.ejec, {
-        campo: "cod", idPrefijo: "mg-inc-cod", modo: rankingModo, activo: porTarea.activo, tabla,
+        campo: "cod", idPrefijo: "mg-inc-cod", activo: porTarea.activo, tabla,
         etiquetaDe: etiquetaTarea,
       })}
     </div>

@@ -12,7 +12,7 @@ const TABLA = {
     "BOX|58|limpieza/ orden/ exhibicion sala": "cantidad",
   },
 };
-const OPCIONES = { ventana: "mes", anio: 2026, mes: 11, fecha: "2026-11-15", filtros: [], rankingModo: "tasa", tabla: TABLA };
+const OPCIONES = { ventana: "mes", anio: 2026, mes: 11, fecha: "2026-11-15", filtros: [], tabla: TABLA };
 
 let n = 0;
 function inst({ sucursal = "BOX LUQUE", cod = 50, criterios, ...over } = {}) {
@@ -76,14 +76,18 @@ test("magnitudHTML: los chips filtran tiles y tablas; el grafico del propio camp
   assert.match(html, /divergente-fila--activa[^>]*data-filtro-valor="A"/);
 });
 
-test("magnitudHTML: incumplimientos por ejecucion usan solo las ejecuciones que los miden", () => {
+test("magnitudHTML: incumplimientos por sucursal suman casos; el promedio por ejecucion va en el tooltip", () => {
   const incumple = (sucursal, ev) => inst({ sucursal, criterios: [tilde("Incumplimiento de procedimientos", ev)] });
   const limpia = (sucursal) => inst({ sucursal, resultado: "SIN ANOMALÍAS",
     criterios: [{ criterio: "Incumplimiento de procedimientos", resuelto: false, evidencia: 0 }] });
-  const html = magnitudHTML([incumple("A", 6), limpia("A"), limpia("A"), limpia("A")], OPCIONES);
-  // 6 incumplimientos en 4 ejecuciones = 1,5 por ejecucion.
-  assert.match(html, /<span class="barra-valor">1,5<\/span>/);
-  assert.match(html, /6 incumplimientos en 4 ejecuciones/);
+  // A: 6 casos en 4 ejecuciones (1,5 c/u). B: 2 casos en 1 ejecucion (2 c/u) -- por promedio B iria
+  // primero; por suma va A.
+  const html = magnitudHTML([incumple("A", 6), limpia("A"), limpia("A"), limpia("A"), incumple("B", 2)], OPCIONES);
+  assert.match(html, /<span class="barra-valor">6<\/span>/);
+  assert.match(html, /6 incumplimientos en 4 ejecuciones de tareas que miden incumplimiento \(1,5 por ejecución\)/);
+  const seccion = html.slice(html.indexOf("Incumplimientos por sucursal"));
+  assert.ok(seccion.indexOf('data-filtro-valor="A"') < seccion.indexOf('data-filtro-valor="B"'));
+  assert.doesNotMatch(html, /data-anomalias-ranking/);
 });
 
 test("magnitudHTML: el grafico mensual es del año aunque la ventana sea un mes", () => {

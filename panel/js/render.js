@@ -480,7 +480,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     container.innerHTML = `
       ${toggleAnomaliasModoHTML(modo)}
       ${chipsHTML}
-      ${magnitudHTML(instances, { ventana, anio, mes, fecha, filtros: filtrosReales, rankingModo, tabla, referencia })}`;
+      ${magnitudHTML(instances, { ventana, anio, mes, fecha, filtros: filtrosReales, tabla, referencia })}`;
     return;
   }
 

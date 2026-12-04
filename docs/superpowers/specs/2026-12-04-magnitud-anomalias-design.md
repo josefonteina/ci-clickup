@@ -46,7 +46,9 @@ procedimiento tuvo una tarea, etc., revisando todos los tipos de evidencia de ca
    en la 76 de VE, mediana 12). Con 1000× + topes quedan exactamente los 3 errores.
 5. Los atípicos se excluyen de los totales, se listan en la vista y son un problema de Calidad
    (`evidencia_atipica`), que el barrido diario de Python refetchea sin la ventana de 45 días.
-6. Incumplimientos por ejecución con denominador = ejecuciones de tareas que miden incumplimiento.
+6. Incumplimientos por sucursal y por tarea = suma de casos (cambiado el mismo día a pedido del usuario;
+   antes había un toggle Total / Por ejecución con default por ejecución). El promedio por ejecución,
+   con denominador = ejecuciones de tareas que miden incumplimiento, queda en el tooltip.
 
 ## Resultado con el año 2026 (al 2026-12-04)
 
