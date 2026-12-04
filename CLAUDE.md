@@ -31,6 +31,7 @@ limpiar_tareas.py                      → elimina todas las listas (y tareas en
 exportar_tareas.py                     → exporta a CSV todas las tareas de todas las empresas (reporte gerencial)
 reasignar_auditor.py                   → sincroniza el auditor responsable de tareas abiertas contra ci_clickup.xlsx
 generar_snapshot_panel.py              → genera el snapshot de datos del Panel de Control y lo publica en Upstash
+unidades_evidencia.py                  → unidad (Gs, casos, unidades, kg...) en que se carga la evidencia de cada criterio; viaja en el snapshot
 archivar_no_ejecutadas.py              → archivado mensual de tareas vencidas Diario/Semanal/Quincenal/Mensual al status NO EJECUTADO
 purgar_instancias_antiguas.py          → purga mensual de tareas NO EJECUTADO con 60+ días, persistiendo su detalle en Upstash antes de borrarlas
 informe_ejecutivo_mensual.py           → (solo local, en .gitignore junto con su test; requiere `pip install python-docx`) genera el INFORME EJECUTIVO MENSUAL (Word) desde panel:snapshot
@@ -678,3 +679,10 @@ Estos correos no están en el workspace y sus tareas quedaron sin asignar. Invit
 | METODOLOGÍA ACTUALIZADA 2026 | Descripción: sección Metodología |
 | PREMISAS | Descripción: sección Premisas |
 | EVIDENCIA | Descripción: sección Evidencia requerida |
+
+⚠️ **Todo criterio nuevo del Excel necesita su unidad en `unidades_evidencia.py`** (`UNIDADES`, o
+`OVERRIDES_POR_GRUPO` si cambia entre GRUPO APOLO y BOX): sin ella el panel no sabe si sumar su
+evidencia como guaraníes, casos o unidades, y la vista Magnitud de Anomalías lo deja afuera.
+`test_todo_criterio_del_excel_tiene_unidad_declarada` falla hasta que se declare. El mapa es manual
+a propósito: el texto de la columna `EVIDENCIA` tiene copias de otras tareas y tareas sin texto.
+Detalle en `panel/CLAUDE.md` ("Magnitud de anomalías").
