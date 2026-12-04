@@ -283,14 +283,14 @@ export function magnitudHTML(instances, {
         etiquetaDe: etiquetaTarea,
       })}
     </div>
-    <h3>Otras mediciones, por criterio</h3>
-    <p class="ejec-nota">Lo que no se puede sumar entre sí porque cada criterio se mide en su propia unidad
-      (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real).</p>
-    ${tablaPorCriterio(otrasMediciones)}
     <h3>Mayores diferencias en Gs</h3>
     ${tablaEventos(eventosTop(filtrado.validas, CATEGORIAS_GS, TOPE_FILAS))}
     <h3>Mayores incumplimientos de procedimiento</h3>
     ${tablaIncumplimientos(eventosTop(filtrado.validas, ["incumplimiento"], TOPE_FILAS))}
+    <h3>Otras mediciones, por criterio</h3>
+    <p class="ejec-nota">Lo que no se puede sumar entre sí porque cada criterio se mide en su propia unidad
+      (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real).</p>
+    ${tablaPorCriterio(otrasMediciones)}
     <h3>Mayores registros de las otras mediciones, por criterio</h3>
     <p class="ejec-nota">Abrí un criterio para ver de dónde salió su total. Cada uno se compara solo
       consigo mismo, porque se mide en su propia unidad.</p>
