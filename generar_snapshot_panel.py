@@ -25,7 +25,7 @@ from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
     build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
-from unidades_evidencia import tabla_para_snapshot
+from unidades_evidencia import medianas_de_evidencia, tabla_para_snapshot, tiene_evidencia_atipica
 from upstash_json import comprimir, descomprimir
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
@@ -98,7 +98,7 @@ def cargar_instancias_archivadas(año: int, upstash_url: str, upstash_token: str
     return [a for a in archivadas if _año_de_instancia(a) == año]
 
 
-def necesita_revision_de_calidad(inst: dict) -> bool:
+def necesita_revision_de_calidad(inst: dict, medianas: dict = None) -> bool:
     """True si la instancia es de las que alguien va a corregir a mano en ClickUp
     despues de cerrada: las que el panel marca en la pestaña Calidad.
 
@@ -119,7 +119,13 @@ def necesita_revision_de_calidad(inst: dict) -> bool:
 
     Queda afuera sin_responsable, el quinto detector: no se corrige tocando el
     checklist sino con reasignar_auditor.py, que hace un PUT sobre la tarea y por
-    lo tanto SI mueve date_updated -- el cache lo detecta solo."""
+    lo tanto SI mueve date_updated -- el cache lo detecta solo.
+
+    evidencia_atipica (un valor imposible para su unidad, ver unidades_evidencia.py) se evalua
+    ANTES del filtro de cerradas: el panel lo lista en Calidad sea cual sea el estado. `medianas`
+    son las del año entero (medianas_de_evidencia sobre el cache); sin ellas rige solo el tope."""
+    if tiene_evidencia_atipica(inst, medianas):
+        return True
     if inst.get("status_type") != "closed":
         return False
     declarado = str(inst.get("resultado") or "").strip().upper()
@@ -153,9 +159,15 @@ def ids_a_revisar_por_calidad(cache: dict, dias: int = DIAS_REVISION_CALIDAD,
     no tienen due_date."""
     ahora = ahora or datetime.now(timezone.utc)
     corte = ahora - timedelta(days=dias)
+    instancias = {task_id: (entry or {}).get("instance") or {} for task_id, entry in (cache or {}).items()}
+    medianas = medianas_de_evidencia(instancias.values())
     ids = set()
-    for task_id, entry in (cache or {}).items():
-        inst = (entry or {}).get("instance") or {}
+    for task_id, inst in instancias.items():
+        # La evidencia imposible se refetchea sin ventana: son pocas (3 en todo el año el
+        # 2026-12-04) y las conocidas son mas viejas que DIAS_REVISION_CALIDAD.
+        if tiene_evidencia_atipica(inst, medianas):
+            ids.add(task_id)
+            continue
         referencia = inst.get("due_date") or inst.get("start_date")
         if not referencia:
             continue
@@ -163,7 +175,7 @@ def ids_a_revisar_por_calidad(cache: dict, dias: int = DIAS_REVISION_CALIDAD,
             vencimiento = datetime.fromisoformat(referencia)
         except (TypeError, ValueError):
             continue
-        if vencimiento >= corte and necesita_revision_de_calidad(inst):
+        if vencimiento >= corte and necesita_revision_de_calidad(inst, medianas):
             ids.add(task_id)
     return ids
 

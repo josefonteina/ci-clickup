@@ -25,7 +25,7 @@ test("renderCalidad: sin inconsistencias felicita en vez de mostrar una tabla va
   assert.doesNotMatch(container.innerHTML, /<table/);
 });
 
-test("renderCalidad: los cinco tiles muestran el conteo por problema", () => {
+test("renderCalidad: los seis tiles muestran el conteo por problema", () => {
   const container = {};
   renderCalidad(container, [
     cerrada({ resultado: "CON ANOMALÍAS" }),
@@ -33,7 +33,7 @@ test("renderCalidad: los cinco tiles muestran el conteo por problema", () => {
     cerrada({ responsable: "" }),
   ], OPCIONES);
   for (const clave of ["declara_con_sin_criterio", "anomalia_sin_evidencia",
-                       "declara_sin_con_criterio", "sin_resultado", "sin_responsable"]) {
+                       "declara_sin_con_criterio", "sin_resultado", "sin_responsable", "evidencia_atipica"]) {
     assert.match(container.innerHTML, new RegExp(`data-calidad-problema="${clave}"`), `falta el tile ${clave}`);
   }
 });
@@ -149,4 +149,25 @@ test("renderCalidad: una tildada con evidencia 0 que declara SIN ANOMALÍAS sale
   })], OPCIONES);
   assert.match(container.innerHTML, /Declara SIN ANOMALÍAS con criterio tildado/);
   assert.match(container.innerHTML, /Mal conteo/);
+});
+
+test("renderCalidad: una evidencia imposible se lista con su valor, si hay tabla de unidades", () => {
+  const tabla = { grupos: { E1: "BOX" }, unidades: { "BOX|7|sobrante": "gs" } };
+  const inst = cerrada({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Sobrante", resuelto: true, evidencia: 462149103147 }],
+  });
+  const container = {};
+  renderCalidad(container, [inst], { ...OPCIONES, tabla });
+  assert.match(container.innerHTML, /Evidencia con un valor imposible/);
+  assert.match(container.innerHTML, /Sobrante: 462\.149\.103\.147/);
+});
+
+test("renderCalidad: sin tabla de unidades el tile de evidencia imposible queda en 0", () => {
+  const container = {};
+  renderCalidad(container, [cerrada({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Sobrante", resuelto: true, evidencia: 462149103147 }],
+  })], OPCIONES);
+  assert.doesNotMatch(container.innerHTML, /462\.149/);
 });

@@ -140,7 +140,7 @@ function filaArrastradaHTML(f) {
 
 export function renderEjecutivo(container, instances, {
   ventana, anio, mes, fecha, todasLasInstancias = [], now = new Date(),
-  ejecutivoModo = "empresa", ejecutivoEmpresa = null,
+  ejecutivoModo = "empresa", ejecutivoEmpresa = null, tabla = null,
 }) {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
@@ -182,7 +182,9 @@ export function renderEjecutivo(container, instances, {
   // Del MISMO subconjunto que las anomalias de arriba, y calculado aca adentro en vez de recibirlo
   // por parametro: los dos tiles estan uno al lado del otro, y recibirlo ya listo era como venian
   // las cuentas del año entero mientras el resto de la pestaña hablaba del periodo en pantalla.
-  const inconsistencias = resumenInconsistencias(delPeriodoSinFrecuencia);
+  // Con la tabla de unidades y el año entero como referencia, igual que la pestaña Calidad: si no,
+  // el tile y la pestaña a la que lleva contarian distinto la evidencia imposible.
+  const inconsistencias = resumenInconsistencias(delPeriodoSinFrecuencia, { tabla, referencia: todasLasInstancias });
   // Acotada al periodo en pantalla, igual que todo el resto de la pestaña. Con el año entero, una
   // vez cerrado el mes las Diario/Semanal/Quincenal/Mensual vencidas ahi ya no se van a ejecutar
   // nunca, pero seguian encabezando la lista por ser las de mayor atraso -- empujando fuera del

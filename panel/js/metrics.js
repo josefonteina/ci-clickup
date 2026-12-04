@@ -1,3 +1,5 @@
+import { medicionesDe } from "./magnitud.js";
+
 export function isResuelta(instance, now = new Date()) {
   if (instance.date_closed) return true;
   if (!instance.due_date) return false;
@@ -982,8 +984,26 @@ function criteriosSinEvidenciaDe(inst) {
     .map((c) => c.criterio);
 }
 
-export function inconsistenciasDeCarga(instancias) {
+// Valor de evidencia imposible para su unidad (tope fijo o 1000x la mediana anual de su grupo,
+// ver magnitud.js): Magnitud lo excluye de sus totales, y aca se lista para que alguien lo corrija
+// en ClickUp -- si no, el total excluiria algo que no figura en ninguna parte. Solo con la tabla de
+// unidades del snapshot: sin ella no se sabe si 462 mil millones son Gs o cajas.
+// `referencia` son las instancias de donde salen las medianas (el año entero, no el recorte).
+function atipicasPorInstancia(instancias, tabla, referencia) {
+  if (!tabla) return new Map();
+  const { atipicas } = medicionesDe(anomaliasDe(instancias), tabla, { referencia: anomaliasDe(referencia) });
+  const porInstancia = new Map();
+  for (const a of atipicas) {
+    const k = claveNatural(a);
+    if (!porInstancia.has(k)) porInstancia.set(k, []);
+    porInstancia.get(k).push(`${a.criterio}: ${Math.round(a.valor).toLocaleString("es-PY")}`);
+  }
+  return porInstancia;
+}
+
+export function inconsistenciasDeCarga(instancias, { tabla = null, referencia = instancias } = {}) {
   const filas = [];
+  const atipicas = atipicasPorInstancia(instancias, tabla, referencia);
   const armar = (i, problema, declarado, tildados) => ({
     empresa: i.empresa, sucursal: i.sucursal, sector_lista: i.sector_lista ?? "",
     cod: i.cod, nombre: i.nombre, periodo: i.periodo, frecuencia: i.frecuencia ?? "",
@@ -1024,12 +1044,17 @@ export function inconsistenciasDeCarga(instancias) {
     if (String(i.responsable ?? "").trim() === "") {
       filas.push(armar(i, "sin_responsable", declarado, tildados));
     }
+
+    // Independiente de los problemas de RESULTADO (es otro arreglo: corregir el numero) y sobre
+    // cualquier estado, porque Magnitud excluye el valor de sus totales sea cual sea el estado.
+    const valoresAtipicos = atipicas.get(claveNatural(i));
+    if (valoresAtipicos) filas.push(armar(i, "evidencia_atipica", declarado, valoresAtipicos));
   }
   return filas;
 }
 
-export function resumenInconsistencias(instancias) {
-  const filas = inconsistenciasDeCarga(instancias);
+export function resumenInconsistencias(instancias, opciones = {}) {
+  const filas = inconsistenciasDeCarga(instancias, opciones);
   const cuenta = (p) => filas.reduce((n, f) => n + (f.problema === p ? 1 : 0), 0);
   return {
     declaraConSinCriterio: cuenta("declara_con_sin_criterio"),
@@ -1037,6 +1062,7 @@ export function resumenInconsistencias(instancias) {
     declaraSinConCriterio: cuenta("declara_sin_con_criterio"),
     sinResultado: cuenta("sin_resultado"),
     sinResponsable: cuenta("sin_responsable"),
+    evidenciaAtipica: cuenta("evidencia_atipica"),
     total: filas.length,
   };
 }

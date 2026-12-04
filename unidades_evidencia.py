@@ -223,3 +223,59 @@ def tabla_para_snapshot(filas_excel: list) -> dict:
             if unidad:
                 unidades[f"{grupo}|{int(fila['cod'])}|{normalizar_criterio(criterio)}"] = unidad
     return {"grupos": grupos, "unidades": unidades}
+
+
+# --- Valores atipicos ------------------------------------------------------------------------
+# Mismas reglas que panel/js/magnitud.js (un test compara las constantes): el panel decide ahi que
+# valor excluir de los totales y listar en Calidad; aca se decide que instancia refetchear para que
+# la correccion hecha en ClickUp llegue al panel (ver necesita_revision_de_calidad).
+
+TOPES_ATIPICO = {
+    "gs": 10_000_000_000,
+    "cantidad": 10_000,
+    "unidades": 1_000_000,
+    "kg": 100_000,
+    "litros": 1_000_000,
+    "dias": 3_650,
+}
+FACTOR_MEDIANA = 1000
+MINIMO_PARA_MEDIANA = 5
+
+
+def es_atipica(valor, unidad: str, mediana=None) -> bool:
+    tope = TOPES_ATIPICO.get(unidad)
+    if tope is not None and valor > tope:
+        return True
+    return mediana is not None and valor > FACTOR_MEDIANA * mediana
+
+
+def mediciones_de(inst: dict):
+    """(cod, criterio normalizado, unidad, valor) de cada criterio tildado con evidencia > 0 y unidad
+    sumable de la instancia -- el mismo universo que medicionesDe en magnitud.js."""
+    grupo = grupo_de(inst.get("empresa", ""))
+    for c in inst.get("criterios") or []:
+        evidencia = c.get("evidencia")
+        if not c.get("resuelto") or es_sin_anomalias(c.get("criterio", "")):
+            continue
+        if not isinstance(evidencia, (int, float)) or evidencia <= 0:
+            continue
+        unidad = unidad_de(inst.get("cod"), c.get("criterio", ""), grupo)
+        if not unidad or unidad == "porcentaje":
+            continue
+        yield int(inst["cod"]), normalizar_criterio(c["criterio"]), unidad, evidencia
+
+
+def medianas_de_evidencia(instancias) -> dict:
+    """{(cod, criterio, unidad): mediana} de los grupos con MINIMO_PARA_MEDIANA valores o mas."""
+    from statistics import median
+    grupos = {}
+    for inst in instancias:
+        for cod, criterio, unidad, valor in mediciones_de(inst):
+            grupos.setdefault((cod, criterio, unidad), []).append(valor)
+    return {k: median(v) for k, v in grupos.items() if len(v) >= MINIMO_PARA_MEDIANA}
+
+
+def tiene_evidencia_atipica(inst: dict, medianas: dict = None) -> bool:
+    medianas = medianas or {}
+    return any(es_atipica(valor, unidad, medianas.get((cod, criterio, unidad)))
+               for cod, criterio, unidad, valor in mediciones_de(inst))

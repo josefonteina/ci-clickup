@@ -1490,14 +1490,14 @@ test("resumenInconsistencias: cuenta cada problema por separado y el total", () 
   ]);
   assert.deepEqual(r, {
     declaraConSinCriterio: 1, anomaliaSinEvidencia: 0, declaraSinConCriterio: 1,
-    sinResultado: 1, sinResponsable: 1, total: 4,
+    sinResultado: 1, sinResponsable: 1, evidenciaAtipica: 0, total: 4,
   });
 });
 
 test("resumenInconsistencias: sin instancias devuelve ceros, no null", () => {
   assert.deepEqual(resumenInconsistencias([]), {
     declaraConSinCriterio: 0, anomaliaSinEvidencia: 0, declaraSinConCriterio: 0,
-    sinResultado: 0, sinResponsable: 0, total: 0,
+    sinResultado: 0, sinResponsable: 0, evidenciaAtipica: 0, total: 0,
   });
 });
 
@@ -1881,4 +1881,75 @@ test("conteoMensualPorEntidad con orden: respeta las series y su orden aunque el
   assert.deepEqual(r.series.map((s) => s.clave), ["A", "B"], "A sigue primera (mismo color) aunque B tenga más");
   assert.deepEqual({ cantidad: r.otras.cantidad, total: r.otras.total }, { cantidad: 1, total: 1 });
   assert.equal(r.totalesMes[0], 9);
+});
+
+// --- evidencia_atipica (Calidad) -------------------------------------------------------------------
+// Tabla con la forma que publica el snapshot (unidades_evidencia). E1 -> grupo BOX.
+const TABLA_UNIDADES = {
+  grupos: { E1: "BOX" },
+  unidades: { "BOX|7|faltante": "gs", "BOX|7|sobrante": "gs", "BOX|7|incumplimiento de procedimientos": "cantidad" },
+};
+
+test("inconsistenciasDeCarga: evidencia por encima del tope de su unidad -> evidencia_atipica", () => {
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Sobrante", resuelto: true, evidencia: 462149103147 }],
+  })], { tabla: TABLA_UNIDADES });
+  assert.deepEqual(filas.map((f) => f.problema), ["evidencia_atipica"]);
+  // La fila dice el valor, que es lo que hay que ir a corregir.
+  assert.deepEqual(filas[0].criteriosTildados, ["Sobrante: 462.149.103.147"]);
+});
+
+test("inconsistenciasDeCarga: sin tabla de unidades no se evalua evidencia_atipica", () => {
+  // Un snapshot viejo (sin unidades_evidencia) no puede saber si 462 mil millones es Gs o cajas.
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Sobrante", resuelto: true, evidencia: 462149103147 }],
+  })]);
+  assert.deepEqual(filas, []);
+});
+
+test("inconsistenciasDeCarga: evidencia_atipica por mediana usa la referencia, no el recorte", () => {
+  const normal = (evidencia, periodo) => cerradaCon({
+    periodo, resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Incumplimiento de procedimientos", resuelto: true, evidencia }],
+  });
+  const referencia = [1, 1, 2, 1, 3].map((ev, i) => normal(ev, `P${i}`));
+  const rara = normal(5000, "P9");
+  const filas = inconsistenciasDeCarga([rara], { tabla: TABLA_UNIDADES, referencia: [...referencia, rara] });
+  assert.deepEqual(filas.map((f) => f.problema), ["evidencia_atipica"]);
+});
+
+test("inconsistenciasDeCarga: evidencia_atipica es independiente de los problemas de RESULTADO", () => {
+  // Declara SIN con un criterio tildado (contradiccion) Y ademas ese criterio tiene un valor
+  // imposible: son dos arreglos distintos y la fila sale dos veces, una por problema.
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    resultado: "SIN ANOMALÍAS",
+    criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 20_000_000_000 }],
+  })], { tabla: TABLA_UNIDADES });
+  assert.deepEqual(filas.map((f) => f.problema).sort(), ["declara_sin_con_criterio", "evidencia_atipica"]);
+});
+
+test("inconsistenciasDeCarga: evidencia_atipica tambien en tareas abiertas", () => {
+  // El valor se excluye de los totales de Magnitud cualquiera sea el estado de la tarea, asi que
+  // tiene que listarse igual: si no, el total excluiria algo que no figura en ninguna parte.
+  const filas = inconsistenciasDeCarga([cerradaCon({
+    status_type: "open", status: "pendiente", date_closed: null, resultado: "",
+    criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 20_000_000_000 }],
+  })], { tabla: TABLA_UNIDADES });
+  assert.deepEqual(filas.map((f) => f.problema), ["evidencia_atipica"]);
+});
+
+test("inconsistenciasDeCarga: un valor normal no es atipico", () => {
+  assert.deepEqual(inconsistenciasDeCarga([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 45000 }],
+  })], { tabla: TABLA_UNIDADES }), []);
+});
+
+test("resumenInconsistencias: cuenta evidencia_atipica y la suma al total", () => {
+  const r = resumenInconsistencias([cerradaCon({
+    resultado: "CON ANOMALÍAS", criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 20_000_000_000 }],
+  })], { tabla: TABLA_UNIDADES });
+  assert.equal(r.evidenciaAtipica, 1);
+  assert.equal(r.total, 1);
 });

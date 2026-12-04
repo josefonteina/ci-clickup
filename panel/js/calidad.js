@@ -44,6 +44,16 @@ const PROBLEMAS = [
     clase: "medio",
   },
   {
+    clave: "evidencia_atipica",
+    etiqueta: "Evidencia con un valor imposible",
+    // Medio y no bajo: la anomalia se ve, lo que esta mal es el numero. Pero ese numero queda
+    // afuera de los totales de Gs/unidades de la vista Magnitud de Anomalias, asi que mientras no
+    // se corrija esos totales estan incompletos.
+    detalle: "Queda afuera de los totales de Magnitud",
+    campoResumen: "evidenciaAtipica",
+    clase: "medio",
+  },
+  {
     clave: "sin_responsable",
     etiqueta: "Sin responsable asignado",
     detalle: "Síntoma del fallo silencioso de asignación",
@@ -83,16 +93,19 @@ function filaHTML(f) {
   </tr>`;
 }
 
+// `tabla` (unidades_evidencia del snapshot) y `referencia` (todas las instancias del año) solo los
+// usa el detector evidencia_atipica: la unidad de cada criterio y las medianas contra las que se
+// juzga un valor salen del año entero, no del recorte en pantalla.
 export function renderCalidad(container, instances, {
-  ventana, anio, mes, fecha, orden, busqueda, filtroProblema,
+  ventana, anio, mes, fecha, orden, busqueda, filtroProblema, tabla = null, referencia = instances,
 }) {
   // Acotada al periodo en pantalla, igual que las otras seis pestañas. Sin frecuencia (la variante
   // "SinFrecuencia") por el mismo motivo que las secciones operativas del Ejecutivo: un registro
   // mal cargado lo esta igual sea Mensual o Diario, y filtrar por frecuencia escondería una
   // Mensual mal cargada al mirar una quincena. Para ver el acumulado, la ventana "Año".
   const delPeriodo = filtrarPorVentanaSinFrecuencia(instances, { ventana, anio, mes, fecha });
-  const resumen = resumenInconsistencias(delPeriodo);
-  let filas = inconsistenciasDeCarga(delPeriodo);
+  const resumen = resumenInconsistencias(delPeriodo, { tabla, referencia });
+  let filas = inconsistenciasDeCarga(delPeriodo, { tabla, referencia });
 
   if (filtroProblema) filas = filas.filter((f) => f.problema === filtroProblema);
 
@@ -120,7 +133,7 @@ export function renderCalidad(container, instances, {
 
   container.innerHTML = `
     <p class="ejec-nota">Registros donde el campo <strong>5 RESULTADO</strong> y el checklist
-      CRITERIOS no coinciden, o que quedaron sin responsable. No afectan el % de cumplimiento ni
+      CRITERIOS no coinciden, con una evidencia imposible para su unidad, o que quedaron sin responsable. No afectan el % de cumplimiento ni
       el conteo de anomalías: son cargas que hay que corregir en ClickUp.
       Solo del período en pantalla — para ver el acumulado, elegí la ventana «Año».</p>
     <div class="tiles">${tiles}</div>

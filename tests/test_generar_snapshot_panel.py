@@ -1218,6 +1218,54 @@ def test_ids_a_revisar_con_cache_vacio():
     assert generar_snapshot_panel.ids_a_revisar_por_calidad({}, ahora=AHORA_CALIDAD) == set()
 
 
+# --- evidencia_atipica: el gemelo Python del detector de Calidad -------------------------
+# Un valor imposible (ej. 462 mil millones de Gs en un Sobrante) se excluye de los totales de
+# la vista Magnitud y se lista en Calidad. Cuando alguien lo corrige en ClickUp sobre una tarea
+# cerrada, date_updated no se mueve: sin refetch el panel lo seguiria mostrando para siempre.
+
+def _atipica(**over):
+    # NEOMARKET SA -> grupo BOX; cod 50 Faltante -> gs (unidades_evidencia.py).
+    base = {"empresa": "NEOMARKET SA", "cod": 50, "resultado": "CON ANOMALÍAS", "criterios": [
+        {"criterio": "Faltante", "resuelto": True, "evidencia": 20_000_000_000}]}
+    return _inst_calidad(**{**base, **over})
+
+
+def test_necesita_revision_evidencia_por_encima_del_tope():
+    assert generar_snapshot_panel.necesita_revision_de_calidad(_atipica()) is True
+
+
+def test_necesita_revision_evidencia_atipica_tambien_en_tareas_abiertas():
+    """Magnitud excluye el valor cualquiera sea el estado, y Calidad lo lista igual
+    (inconsistenciasDeCarga en metrics.js): el refetch tiene que cubrir lo mismo."""
+    inst = _atipica(status_type="open", resultado="")
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_evidencia_atipica_por_mediana():
+    inst = _inst_calidad(empresa="NEOMARKET SA", cod=50, resultado="CON ANOMALÍAS", criterios=[
+        {"criterio": "Incumplimiento de procedimientos", "resuelto": True, "evidencia": 5000}])
+    medianas = {(50, "incumplimiento de procedimientos", "cantidad"): 1}
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst, medianas) is True
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst, {}) is False
+
+
+def test_ids_a_revisar_evidencia_atipica_ignora_la_ventana():
+    """Son 3 instancias en todo el año (2026-12-04), y las conocidas (Tareas 10, 61, 128)
+    pueden ser mas viejas que los 45 dias: acotarlas dejaria la correccion invisible."""
+    cache = {"t_vieja": {"date_updated": "1", "instance": _atipica(due_date="2026-04-01T23:59:59+00:00")}}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == {"t_vieja"}
+
+
+def test_ids_a_revisar_calcula_las_medianas_sobre_todo_el_cache():
+    def inc(ev, due="2026-04-01T23:59:59+00:00"):
+        return _inst_calidad(empresa="NEOMARKET SA", cod=50, resultado="CON ANOMALÍAS", due_date=due,
+                             criterios=[{"criterio": "Incumplimiento de procedimientos",
+                                         "resuelto": True, "evidencia": ev}])
+    cache = {f"t{i}": {"date_updated": "1", "instance": inc(ev)} for i, ev in enumerate([1, 1, 2, 1, 3])}
+    cache["t_rara"] = {"date_updated": "1", "instance": inc(5000)}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == {"t_rara"}
+
+
 def _generate_con_cache_de_calidad(monkeypatch, marca_previa):
     _generate_env(monkeypatch)
     excel_tasks = [{"empresa": "APOLO IMPORT SA", "cod": 12, "sucursal": "CDE",

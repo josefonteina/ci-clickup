@@ -11,7 +11,9 @@
 //
 // Funciones puras, sin DOM, igual que metrics.js. Reciben filas de anomaliasDe (instancia +
 // criterio + evidencia), ya recortadas por periodo y con sucursal_clave.
-import { isCumplida } from "./metrics.js";
+//
+// No importa nada de metrics.js, a proposito: metrics.js importa de aca (el detector
+// evidencia_atipica de Calidad) y un import en las dos direcciones es un ciclo.
 
 // Valores imposibles para su unidad, medidos contra produccion el 2026-12-04: el maximo legitimo
 // en Gs era 500.000.000 (Tarea 159, Con saldo) y los cargados por error 120.264.000.000 (Tarea
@@ -188,6 +190,7 @@ export function serieMensual(mediciones, categorias) {
 // (la misma injusticia que motivo la tasa de anomalias). El denominador son solo las ejecuciones
 // cuyo checklist INCLUYE un criterio de esa categoria, tildado o no -- contra todas las
 // ejecuciones, una sucursal con muchas tareas que no miden incumplimiento se veria mejor de lo que es.
+// `ejecutadas` llega ya filtrada por isCumplida (como en rankingAnomaliasConTasa).
 export function promedioPorEjecucion(mediciones, ejecutadas, campo, categoria, tabla) {
   const mide = (inst) => (inst.criterios || []).some((c) => {
     const unidad = unidadDe(inst, tabla, c.criterio);
@@ -195,7 +198,7 @@ export function promedioPorEjecucion(mediciones, ejecutadas, campo, categoria, t
   });
   const denominadores = new Map();
   for (const inst of ejecutadas) {
-    if (!isCumplida(inst) || !mide(inst)) continue;
+    if (!mide(inst)) continue;
     denominadores.set(inst[campo], (denominadores.get(inst[campo]) ?? 0) + 1);
   }
   return magnitudPorGrupo(mediciones, campo, [categoria])

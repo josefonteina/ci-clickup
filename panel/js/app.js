@@ -402,6 +402,7 @@ function renderizarTab(tab) {
     renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
       ...opcionesVentana,
       todasLasInstancias: state.snapshot.instances,
+      tabla: state.snapshot.unidades_evidencia ?? null,
       ejecutivoModo: state.ejecutivoModo,
       ejecutivoEmpresa: state.ejecutivoEmpresa,
     });
@@ -440,6 +441,8 @@ function renderizarTab(tab) {
       orden: state.calidadOrden,
       busqueda: state.calidadBusqueda,
       filtroProblema: state.calidadFiltroProblema,
+      tabla: state.snapshot.unidades_evidencia ?? null,
+      referencia: state.snapshot.instances,
     });
   }
 
@@ -1193,6 +1196,7 @@ async function iniciarDashboard() {
         filtro: state.filtro,
         anomaliasFiltros: state.anomaliasFiltros,
       }),
+      () => state.snapshot.unidades_evidencia ?? null,
     );
     dashboardInitialized = true;
   }

@@ -1089,6 +1089,20 @@ test("ejecutarTool: get_calidad cuenta los errores de carga y los rankea por aud
   assert.ok(r.significado.sin_resultado);
 });
 
+test("ejecutarTool: get_calidad detecta evidencia_atipica con la tabla de unidades del contexto", () => {
+  const instances = [ejec({
+    resultado: "CON ANOMALÍAS",
+    criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 20_000_000_000 }],
+  })];
+  const tabla = { grupos: { "APOLO IMPORT SA": "GRUPO APOLO" }, unidades: { "GRUPO APOLO|51|faltante": "gs" } };
+  const conTabla = ejecutarTool(instances, "get_calidad", NOVIEMBRE, { tabla });
+  assert.equal(conTabla.resumen.evidenciaAtipica, 1);
+  assert.equal(conTabla.registros[0].problema, "evidencia_atipica");
+  assert.ok(conTabla.significado.evidencia_atipica);
+  // Sin tabla (snapshot viejo) no inventa: no sabe en que unidad esta ese numero.
+  assert.equal(ejecutarTool(instances, "get_calidad", NOVIEMBRE).resumen.evidenciaAtipica, 0);
+});
+
 test("ejecutarTool: get_calidad respeta el periodo (no cuenta errores de otro mes)", () => {
   const instances = [
     ejec({ resultado: "CON ANOMALÍAS" }),

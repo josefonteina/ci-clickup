@@ -51,12 +51,13 @@ PESTANAS_PANEL = (
     "% de ejecuciones afectadas: la tasa es sobre las tareas EJECUTADAS del grupo, "
     "y es la unica medida comparable entre sucursales de distinto volumen.\n"
     "- Calidad: los registros mal cargados, no las anomalias. Cruza el campo "
-    "'5 RESULTADO' contra el checklist CRITERIOS y lista cinco problemas: declara "
+    "'5 RESULTADO' contra el checklist CRITERIOS y lista seis problemas: declara "
     "CON ANOMALIAS sin ningun criterio tildado (la anomalia no se ve en el panel), "
     "anomalia con el criterio tildado pero la evidencia en 0 (no dice cuanta se "
     "reviso), "
     "declara SIN ANOMALIAS con un criterio tildado (contradice al auditor), cerrada "
-    "sin cargar 5 RESULTADO, y sin responsable asignado. Cubre el periodo en "
+    "sin cargar 5 RESULTADO, evidencia con un valor imposible para su unidad (queda "
+    "afuera de los totales de Gs), y sin responsable asignado. Cubre el periodo en "
     "pantalla, igual que el resto del panel, y NO afecta el % ni las anomalias.\n"
     "El periodo se elige con una de 6 ventanas de tiempo (dia, semana, quincena, "
     "mes, trimestre, anio) mas una fecha ancla. El % de cada ventana solo cuenta "
@@ -611,8 +612,8 @@ TOOLS = [
                 "name": "get_calidad",
                 "description": (
                     "Pestaña Calidad: registros MAL CARGADOS (errores de carga), no anomalias. "
-                    "Detecta 5 problemas: declara_con_sin_criterio, anomalia_sin_evidencia, "
-                    "declara_sin_con_criterio, sin_resultado y sin_responsable (el resultado trae "
+                    "Detecta 6 problemas: declara_con_sin_criterio, anomalia_sin_evidencia, "
+                    "declara_sin_con_criterio, sin_resultado, evidencia_atipica y sin_responsable (el resultado trae "
                     "'significado' de cada uno). Devuelve 'resumen' (conteo por problema y total), "
                     "'ejecuciones' del periodo, hasta 30 'registros' de detalle y, si se manda "
                     "'campo', un 'ranking' por grupo con total, por_problema, ejecuciones y tasa "
@@ -629,7 +630,7 @@ TOOLS = [
                         },
                         "problema": {
                             "type": "string",
-                            "enum": ["declara_con_sin_criterio", "anomalia_sin_evidencia", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"],
+                            "enum": ["declara_con_sin_criterio", "anomalia_sin_evidencia", "declara_sin_con_criterio", "sin_resultado", "evidencia_atipica", "sin_responsable"],
                             "description": "Opcional, acota a un solo tipo de problema.",
                         },
                         "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},

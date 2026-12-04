@@ -127,3 +127,47 @@ def test_no_hay_entradas_muertas_en_el_mapa():
     declaradas |= {(cod, crit) for (cod, _), crits in ue.OVERRIDES_POR_GRUPO.items()
                    for crit in ue._normalizados(crits)}
     assert not (declaradas - en_excel), f"Entradas sin criterio en el Excel: {sorted(declaradas - en_excel)}"
+
+
+# --- valores atipicos: mismas reglas que panel/js/magnitud.js --------------------------------
+
+def test_atipica_por_tope_de_su_unidad():
+    assert ue.es_atipica(20_000_000_000, "gs") is True
+    assert ue.es_atipica(500_000_000, "gs") is False
+    assert ue.es_atipica(6_022_889, "cantidad") is True
+
+
+def test_atipica_por_mediana_solo_si_hay_mediana():
+    assert ue.es_atipica(5000, "cantidad", mediana=1) is True
+    assert ue.es_atipica(5000, "cantidad", mediana=None) is False
+    assert ue.es_atipica(900, "cantidad", mediana=1) is False
+
+
+def test_medianas_de_evidencia_exige_cinco_valores_por_grupo():
+    def inst(ev):
+        return {"empresa": "NEOMARKET SA", "cod": 50, "criterios": [
+            {"criterio": "Incumplimiento de procedimiento", "resuelto": True, "evidencia": ev}]}
+    assert ue.medianas_de_evidencia([inst(v) for v in (1, 2, 3, 4)]) == {}
+    assert ue.medianas_de_evidencia([inst(v) for v in (1, 2, 3, 4, 100)]) == {
+        (50, "incumplimiento de procedimientos", "cantidad"): 3}
+
+
+def test_medianas_ignoran_sin_tildar_cero_y_porcentaje():
+    def inst(cod, criterio, ev, resuelto=True):
+        return {"empresa": "NEOMARKET SA", "cod": cod,
+                "criterios": [{"criterio": criterio, "resuelto": resuelto, "evidencia": ev}]}
+    filas = [inst(50, "Faltante", 0)] * 5 + [inst(50, "Faltante", 9, resuelto=False)] * 5         + [inst(97, "Excelente", 90)] * 5
+    assert ue.medianas_de_evidencia(filas) == {}
+
+
+def test_topes_y_factor_coinciden_con_magnitud_js():
+    """El panel (magnitud.js) decide que es atipico para excluirlo de los totales y listarlo
+    en Calidad; este modulo decide que refetchear. Si las reglas se separan, el panel muestra
+    un valor ya corregido en ClickUp como si siguiera mal (o al reves)."""
+    import re
+    js = (Path(__file__).resolve().parent.parent / "panel" / "js" / "magnitud.js").read_text(encoding="utf-8")
+    bloque = re.search(r"TOPES_ATIPICO = \{(.*?)\};", js, re.S).group(1)
+    topes_js = {k: int(v.replace("_", "")) for k, v in re.findall(r"(\w+): ([\d_]+)", bloque)}
+    assert topes_js == ue.TOPES_ATIPICO
+    assert int(re.search(r"FACTOR_MEDIANA = (\d+)", js).group(1)) == ue.FACTOR_MEDIANA
+    assert int(re.search(r"MINIMO_PARA_MEDIANA = (\d+)", js).group(1)) == ue.MINIMO_PARA_MEDIANA

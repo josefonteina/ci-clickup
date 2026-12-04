@@ -370,6 +370,7 @@ const SIGNIFICADO_PROBLEMAS = {
   declara_sin_con_criterio: "Declara SIN ANOMALIAS pero tiene un criterio tildado: contradice al auditor.",
   sin_resultado: "Cerrada (EJECUTADO) sin cargar el campo 5 RESULTADO.",
   sin_responsable: "La tarea no tiene responsable asignado en ClickUp.",
+  evidencia_atipica: "Un criterio tildado tiene una evidencia imposible para su unidad (ej. 462 mil millones de Gs): queda afuera de los totales de Gs/unidades y hay que corregir el numero en ClickUp.",
 };
 const PROBLEMAS_RESULTADO = new Set(Object.keys(SIGNIFICADO_PROBLEMAS).filter((p) => p !== "sin_responsable"));
 
@@ -489,14 +490,16 @@ const TOOL_DISPATCH = {
       ...(nombres ? { nombre: nombres.get(f.cod) } : {}),
     }));
   },
-  get_calidad: (instances, args) => {
+  get_calidad: (instances, args, { tabla = null } = {}) => {
     // Pestaña Calidad: registros mal cargados (no anomalias). Mismo subconjunto que la pestaña:
-    // periodo en pantalla y sin filtro de frecuencia.
+    // periodo en pantalla y sin filtro de frecuencia. `instances` es el año entero: es la misma
+    // referencia de medianas que usa la pestaña para evidencia_atipica.
     const base = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
-    let filas = inconsistenciasDeCarga(base);
+    const opcionesCalidad = { tabla, referencia: instances };
+    let filas = inconsistenciasDeCarga(base, opcionesCalidad);
     if (args.problema) filas = filas.filter((f) => f.problema === args.problema);
     const resultado = {
-      resumen: resumenInconsistencias(base),
+      resumen: resumenInconsistencias(base, opcionesCalidad),
       ejecuciones: base.filter((i) => i.status_type === "closed").length,
       significado: SIGNIFICADO_PROBLEMAS,
     };
@@ -664,11 +667,13 @@ const TOOL_DISPATCH = {
   },
 };
 
-export function ejecutarTool(instances, name, args) {
+// `contexto` lleva lo que viaja en el snapshot fuera de las instancias (hoy, la tabla de unidades
+// de la evidencia). Opcional: las tools que no lo usan lo ignoran.
+export function ejecutarTool(instances, name, args, contexto = {}) {
   const fn = TOOL_DISPATCH[name];
   if (!fn) return { error: `Tool desconocida: ${name}` };
   try {
-    return fn(instances, args ?? {});
+    return fn(instances, args ?? {}, contexto);
   } catch (e) {
     return { error: `No se pudo ejecutar ${name}: ${e.message}` };
   }
@@ -681,6 +686,8 @@ let getInstances = () => [];
 // para que el modelo pueda responder sobre lo que el usuario tiene en pantalla en vez de caer
 // en su default del anio completo (ver _describir_vista en api/chat.py).
 let getVista = () => null;
+// Tabla de unidades de la evidencia (snapshot.unidades_evidencia), para get_calidad.
+let getTablaUnidades = () => null;
 
 function aplicarNegrita(texto) {
   return texto.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
@@ -877,7 +884,7 @@ async function enviarPregunta(textoUsuario) {
     // aplicarVista). "filtros_aplicados" viaja fuera de "result" para que el modelo pueda decir
     // con que se consulto de verdad sin cambiarle el shape a ninguna tool.
     const args = aplicarVista(functionCall.args || {}, getVista());
-    const resultado = ejecutarTool(getInstances(), functionCall.name, args);
+    const resultado = ejecutarTool(getInstances(), functionCall.name, args, { tabla: getTablaUnidades() });
     const tarjeta = construirTarjetaResumen(functionCall.name, args, resultado);
     if (tarjeta) ultimaTarjeta = tarjeta;
     chatHistory.push({
@@ -909,9 +916,10 @@ function cerrarPanel(panel, burbuja) {
   setTimeout(ocultar, 200);
 }
 
-export function initChat(obtenerInstances, obtenerVista = () => null) {
+export function initChat(obtenerInstances, obtenerVista = () => null, obtenerTablaUnidades = () => null) {
   getInstances = obtenerInstances;
   getVista = obtenerVista;
+  getTablaUnidades = obtenerTablaUnidades;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {
     if (panel.hidden) abrirPanel(panel, burbuja, input);
