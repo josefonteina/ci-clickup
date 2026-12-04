@@ -25,6 +25,7 @@ from exportar_tareas import (
     parse_checklist_item, parse_task_name, _dropdown_option_name, _custom_field_value,
     build_excel_lookup, resolve_excel_def, responsables_str, PARAGUAY_TZ,
 )
+from unidades_evidencia import tabla_para_snapshot
 from upstash_json import comprimir, descomprimir
 from renovar_tareas import (
     CLICKUP_SPACE_NAME, container_names_for_list,
@@ -401,8 +402,13 @@ def _extraer_task_id(referencia: str) -> str:
     return referencia
 
 
-def build_snapshot(instances: list) -> dict:
+def build_snapshot(instances: list, unidades_evidencia: dict = None) -> dict:
     """Construye el snapshot con timestamp de generación e instancias.
+
+    unidades_evidencia (unidades_evidencia.tabla_para_snapshot) dice en qué unidad se cargó
+    la evidencia de cada criterio (Gs, unidades, cantidad...). Viaja aparte de las
+    instancias y no pasa por panel:instances_cache, a propósito: es un dato del Excel, y
+    el cache solo se invalida por cambios en ClickUp.
 
     Ya no embebe panel:historico_no_ejecutadas: la pestaña "Histórico" se quitó
     del panel el 2026-11-26. Esa clave la sigue escribiendo
@@ -410,6 +416,7 @@ def build_snapshot(instances: list) -> dict:
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instances": instances,
+        "unidades_evidencia": unidades_evidencia or {"grupos": {}, "unidades": {}},
     }
 
 
@@ -500,7 +507,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 
-    snapshot = build_snapshot(instances)
+    snapshot = build_snapshot(instances, tabla_para_snapshot(all_tasks))
     publish_snapshot(snapshot, upstash_url, upstash_token)
     try:
         _upstash_set(

@@ -509,6 +509,14 @@ def test_build_snapshot_has_generated_at_and_instances():
     assert "generated_at" in snapshot
     # parseable como ISO 8601
     datetime.fromisoformat(snapshot["generated_at"])
+    # Sin tabla de unidades el panel igual recibe la clave, vacía (nunca ausente).
+    assert snapshot["unidades_evidencia"] == {"grupos": {}, "unidades": {}}
+
+
+def test_build_snapshot_publica_la_tabla_de_unidades_de_evidencia():
+    tabla = {"grupos": {"NEOMARKET SA": "BOX"}, "unidades": {"BOX|50|faltante": "gs"}}
+    snapshot = generar_snapshot_panel.build_snapshot([{"cod": 50}], tabla)
+    assert snapshot["unidades_evidencia"] == tabla
 
 
 def test_publish_snapshot_sends_post_with_bearer_token_and_json_body():
