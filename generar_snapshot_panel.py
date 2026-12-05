@@ -14,7 +14,7 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import requests
 from dotenv import load_dotenv
@@ -61,7 +61,10 @@ SNAPSHOT_VERSION_KEY = "panel:snapshot_generated_at"
 # Claves que se guardan comprimidas (ver upstash_json.py): las grandes. Las chicas, como
 # SNAPSHOT_VERSION_KEY, siguen en JSON plano porque el endpoint del panel las lee tal cual.
 CLAVES_COMPRIMIDAS = {"panel:snapshot", "panel:instances_cache"}
-DIAS_REVISION_CALIDAD = 45
+# Mismo literal que CRITERIO_SIN_ANOMALIAS de panel/js/metrics.js, y comparado igual (exacto):
+# el barrido tiene que excluir como mucho lo que excluye el panel, nunca mas, o dejaria de ser
+# un superconjunto de inconsistenciasDeCarga.
+CRITERIO_SIN_ANOMALIAS = "Sin anomalías"
 
 
 def _epoch_ms_to_iso(ms_str) -> str | None:
@@ -131,53 +134,34 @@ def necesita_revision_de_calidad(inst: dict, medianas: dict = None) -> bool:
     declarado = str(inst.get("resultado") or "").strip().upper()
     if not declarado:
         return True
-    tildados = [c for c in (inst.get("criterios") or []) if c.get("resuelto")]
+    # "Sin anomalias" tildado es como se cierra bien una tarea SIN ANOMALIAS en ClickUp, no un
+    # criterio: metrics.js lo excluye igual. Contarlo metia ~760 tareas sanas en el barrido
+    # (medido 2026-12-05) y obligaba a acotarlo a 45 dias.
+    tildados = [c for c in (inst.get("criterios") or [])
+                if c.get("resuelto") and c.get("criterio") != CRITERIO_SIN_ANOMALIAS]
     if declarado.startswith("SIN"):
         return bool(tildados)
     return not tildados or any(not c.get("evidencia") for c in tildados)
 
 
-def ids_a_revisar_por_calidad(cache: dict, dias: int = DIAS_REVISION_CALIDAD,
-                               ahora: datetime = None) -> set:
-    """task_id del cache que hay que refetchear si o si en esta corrida: los
-    candidatos de calidad vencidos dentro de la ventana. El cache es la fuente y
-    no el snapshot porque el snapshot no guarda el task_id de ClickUp.
+def ids_a_revisar_por_calidad(cache: dict) -> set:
+    """task_id del cache que hay que refetchear si o si en esta corrida: todas las
+    candidatas de calidad, sin importar cuando vencieron. El cache es la fuente y no el
+    snapshot porque el snapshot no guarda el task_id de ClickUp.
 
-    La ventana acota el costo: sin ella el barrido crece con el año entero, y
-    nadie corrige a mano una tarea de hace tres meses. Medido el 05/09/2026: 908
-    candidatas en total contra 749 dentro de los 45 dias.
-
-    La fecha de referencia cae de vuelta al start_date cuando no hay due_date --
-    mismo fallback que filtrarInstanciasPorRango (panel/js/metrics.js) y por la
-    misma razon: las S/necesidad no tienen due_date (renovar_tareas.py las crea
-    solo con start_date). Saltearlas dejaba a esa frecuencia entera fuera del
-    barrido, y como su date_updated tampoco se mueve al corregir el checklist de
-    una tarea ya cerrada, la correccion quedaba invisible PARA SIEMPRE -- que es
-    justo el agujero que esta funcion existe para tapar. Medido el 07/09/2026 en
-    la Tarea 76 de BOX CAPIATA R1/ADMINISTRACION (corregida en ClickUp el 04/09,
-    el panel seguia mostrando el dato del 01/09): 470 de 5029 entradas del cache
-    no tienen due_date."""
-    ahora = ahora or datetime.now(timezone.utc)
-    corte = ahora - timedelta(days=dias)
+    Sin ventana de tiempo, a proposito. Hasta el 2026-12-05 solo miraba lo vencido en
+    los ultimos 45 dias ("nadie corrige a mano una tarea de hace tres meses"), y el caso
+    real lo desmintio: la Tarea 158 de CASAGRANDE SA de Septiembre 2026 se destildo en
+    ClickUp fuera de esa ventana y el panel la siguio mostrando en Calidad, porque
+    ClickUp no mueve date_updated al corregir el checklist de una cerrada. La ventana
+    solo existia por costo, y el costo lo inflaba "Sin anomalias" contado como tildado:
+    sin ese ruido, el año entero son 459 candidatas contra las 895 que daba la ventana
+    de 45 dias (medido sobre las 9817 entradas del cache, 2026-12-05). El cache es solo
+    del año en curso, asi que el barrido no crece mas alla de un año."""
     instancias = {task_id: (entry or {}).get("instance") or {} for task_id, entry in (cache or {}).items()}
     medianas = medianas_de_evidencia(instancias.values())
-    ids = set()
-    for task_id, inst in instancias.items():
-        # La evidencia imposible se refetchea sin ventana: son pocas (3 en todo el año el
-        # 2026-12-04) y las conocidas son mas viejas que DIAS_REVISION_CALIDAD.
-        if tiene_evidencia_atipica(inst, medianas):
-            ids.add(task_id)
-            continue
-        referencia = inst.get("due_date") or inst.get("start_date")
-        if not referencia:
-            continue
-        try:
-            vencimiento = datetime.fromisoformat(referencia)
-        except (TypeError, ValueError):
-            continue
-        if vencimiento >= corte and necesita_revision_de_calidad(inst, medianas):
-            ids.add(task_id)
-    return ids
+    return {task_id for task_id, inst in instancias.items()
+            if necesita_revision_de_calidad(inst, medianas)}
 
 
 def merge_instancias(vivas: list, archivadas: list) -> list:

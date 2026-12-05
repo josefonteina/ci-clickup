@@ -1111,7 +1111,6 @@ def test_generate_mezcla_instancias_archivadas_con_las_vivas(monkeypatch):
 # date_closed, o sea que toda corrección posterior les es invisible). --forzar
 # arregla el caso puntual pero hay que saber cuál forzar. Esto lo hace solo.
 
-AHORA_CALIDAD = datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc)
 
 
 def _inst_calidad(**over):
@@ -1133,6 +1132,37 @@ def test_necesita_revision_declara_sin_anomalias_con_criterio_tildado():
 def test_necesita_revision_no_marca_la_cerrada_coherente():
     inst = _inst_calidad(resultado="SIN ANOMALÍAS",
                          criterios=[{"criterio": "X", "resuelto": False, "evidencia": 0}])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
+
+
+SIN_ANOMALIAS_TILDADO = {"criterio": "Sin anomalías", "resuelto": True, "evidencia": None}
+
+
+def test_necesita_revision_sin_anomalias_con_su_propio_criterio_tildado_esta_bien():
+    """En ClickUp, una tarea SIN ANOMALIAS se cierra tildando justamente el criterio
+    "Sin anomalias": es la carga correcta, no una contradiccion. inconsistenciasDeCarga
+    (metrics.js) ya lo excluye con CRITERIO_SIN_ANOMALIAS; contarlo aca metia ~760
+    tareas sanas en el barrido diario (medido 2026-12-05: 895 -> 136 en 45 dias)."""
+    inst = _inst_calidad(resultado="SIN ANOMALÍAS", criterios=[
+        SIN_ANOMALIAS_TILDADO, {"criterio": "Diferencia", "resuelto": False, "evidencia": 0}])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
+
+
+def test_necesita_revision_sin_anomalias_tildado_junto_a_otro_criterio_tildado():
+    """El caso que si es contradiccion: ademas de "Sin anomalias" hay un criterio real tildado."""
+    inst = _inst_calidad(resultado="SIN ANOMALÍAS", criterios=[SIN_ANOMALIAS_TILDADO, _tildado()])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_con_anomalias_tildando_solo_sin_anomalias():
+    """Igual que metrics.js: tildar solo "Sin anomalias" no alcanza para declarar CON ANOMALIAS."""
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[SIN_ANOMALIAS_TILDADO])
+    assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is True
+
+
+def test_necesita_revision_con_anomalias_no_exige_evidencia_a_sin_anomalias():
+    """"Sin anomalias" nace sin sufijo de evidencia (evidencia None): no es un faltante."""
+    inst = _inst_calidad(resultado="CON ANOMALÍAS", criterios=[SIN_ANOMALIAS_TILDADO, _tildado(evidencia=5)])
     assert generar_snapshot_panel.necesita_revision_de_calidad(inst) is False
 
 
@@ -1175,47 +1205,36 @@ def test_ids_a_revisar_toma_del_cache_las_candidatas_recientes():
         "t_mala": {"date_updated": "1", "instance": _inst_calidad(criterios=[_tildado()])},
         "t_buena": {"date_updated": "1", "instance": _inst_calidad()},
     }
-    ids = generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD)
+    ids = generar_snapshot_panel.ids_a_revisar_por_calidad(cache)
     assert ids == {"t_mala"}
 
 
-def test_ids_a_revisar_deja_afuera_lo_vencido_hace_mucho():
-    """La ventana existe para que el barrido no crezca con el año entero: nadie
-    corrige a mano una tarea de hace tres meses."""
+def test_ids_a_revisar_toma_tambien_lo_vencido_hace_meses():
+    """Sin ventana de tiempo: una correccion en ClickUp puede llegar en cualquier
+    momento. Caso real 2026-12-05: la Tarea 158 de CASAGRANDE SA de Septiembre 2026
+    (vencida el 30/09) se destildo en ClickUp despues de los 45 dias que miraba el
+    barrido, y el panel la seguia marcando en Calidad. La ventana solo existia para
+    contener el costo que inflaba "Sin anomalias" contado como tildado (ver el test
+    de abajo); sin ese ruido el año entero sale mas barato que la ventana vieja."""
     cache = {"t_vieja": {"date_updated": "1", "instance": _inst_calidad(
         due_date="2026-04-01T23:59:59+00:00", criterios=[_tildado()])}}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache) == {"t_vieja"}
 
 
-def test_ids_a_revisar_toma_la_sin_due_date_por_su_start_date():
-    """Las S/necesidad no tienen due_date (renovar_tareas.py las crea solo con
-    start_date). Saltearlas dejaba a TODA esa frecuencia fuera del barrido: como su
-    date_updated tampoco se mueve al corregir el checklist de una cerrada, una
-    correccion en ClickUp quedaba invisible para siempre. Medido el 07/09/2026 en la
-    Tarea 76 de BOX CAPIATA R1/ADMINISTRACION (corregida el 04/09, el panel seguia
-    mostrando el dato viejo del 01/09) -- 470 de 5029 entradas del cache sin due_date.
-    Mismo fallback que filtrarInstanciasPorRango en metrics.js (due_date ?? start_date)."""
-    cache = {"t_sin_due": {"date_updated": "1", "instance": _inst_calidad(
-        due_date=None, start_date="2026-09-01T00:00:00+00:00", criterios=[_tildado()])}}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(
-        cache, ahora=AHORA_CALIDAD) == {"t_sin_due"}
-
-
-def test_ids_a_revisar_deja_afuera_la_sin_due_date_con_start_date_viejo():
-    """La ventana tiene que acotar tambien a las S/necesidad, no solo a las demas."""
-    cache = {"t_vieja": {"date_updated": "1", "instance": _inst_calidad(
-        due_date=None, start_date="2026-04-01T00:00:00+00:00", criterios=[_tildado()])}}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
-
-
-def test_ids_a_revisar_ignora_la_entrada_sin_ninguna_fecha():
-    cache = {"t_sin_fecha": {"date_updated": "1", "instance": _inst_calidad(
-        due_date=None, criterios=[_tildado()])}}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == set()
+def test_ids_a_revisar_toma_la_sin_ninguna_fecha():
+    """Sin ventana, las S/necesidad (sin due_date) y una entrada sin fechas entran
+    igual que las demas: el barrido ya no depende de ninguna fecha."""
+    cache = {
+        "t_sin_due": {"date_updated": "1", "instance": _inst_calidad(
+            due_date=None, start_date="2026-09-01T00:00:00+00:00", criterios=[_tildado()])},
+        "t_sin_fecha": {"date_updated": "1", "instance": _inst_calidad(
+            due_date=None, criterios=[_tildado()])},
+    }
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache) == {"t_sin_due", "t_sin_fecha"}
 
 
 def test_ids_a_revisar_con_cache_vacio():
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad({}, ahora=AHORA_CALIDAD) == set()
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad({}) == set()
 
 
 # --- evidencia_atipica: el gemelo Python del detector de Calidad -------------------------
@@ -1249,11 +1268,11 @@ def test_necesita_revision_evidencia_atipica_por_mediana():
     assert generar_snapshot_panel.necesita_revision_de_calidad(inst, {}) is False
 
 
-def test_ids_a_revisar_evidencia_atipica_ignora_la_ventana():
+def test_ids_a_revisar_toma_la_evidencia_atipica_vieja():
     """Son 3 instancias en todo el año (2026-12-04), y las conocidas (Tareas 10, 61, 128)
-    pueden ser mas viejas que los 45 dias: acotarlas dejaria la correccion invisible."""
+    son de septiembre y octubre: acotarlas por fecha dejaria la correccion invisible."""
     cache = {"t_vieja": {"date_updated": "1", "instance": _atipica(due_date="2026-04-01T23:59:59+00:00")}}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == {"t_vieja"}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache) == {"t_vieja"}
 
 
 def test_ids_a_revisar_calcula_las_medianas_sobre_todo_el_cache():
@@ -1263,7 +1282,7 @@ def test_ids_a_revisar_calcula_las_medianas_sobre_todo_el_cache():
                                          "resuelto": True, "evidencia": ev}])
     cache = {f"t{i}": {"date_updated": "1", "instance": inc(ev)} for i, ev in enumerate([1, 1, 2, 1, 3])}
     cache["t_rara"] = {"date_updated": "1", "instance": inc(5000)}
-    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache, ahora=AHORA_CALIDAD) == {"t_rara"}
+    assert generar_snapshot_panel.ids_a_revisar_por_calidad(cache) == {"t_rara"}
 
 
 def _generate_con_cache_de_calidad(monkeypatch, marca_previa):
@@ -1427,3 +1446,12 @@ def test_fetch_instances_saltea_la_lista_hermana_que_no_esta_en_el_mapa(capsys):
 
     client.get_all_tasks.assert_called_once_with("lb", include_subtasks=True)
     assert "SINERGIS SA" in capsys.readouterr().out
+
+
+def test_criterio_sin_anomalias_es_el_mismo_literal_que_metrics_js():
+    """El barrido excluye "Sin anomalias" con comparacion exacta, igual que
+    inconsistenciasDeCarga. Si los literales se separan, el gemelo Python podria
+    excluir algo que el panel si marca y dejar de ser un superconjunto."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "panel" / "js" / "metrics.js").read_text(encoding="utf-8")
+    assert f'const CRITERIO_SIN_ANOMALIAS = "{generar_snapshot_panel.CRITERIO_SIN_ANOMALIAS}";' in js
