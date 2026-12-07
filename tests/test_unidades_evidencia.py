@@ -143,6 +143,15 @@ def test_atipica_por_mediana_solo_si_hay_mediana():
     assert ue.es_atipica(900, "cantidad", mediana=1) is False
 
 
+def test_en_gs_no_rige_la_mediana_solo_el_tope():
+    """Casos reales 2026-12-07: Tarea 51 de APOLO CDE, Faltante 9.519 Gs contra mediana 1
+    (los "1" son marcas, no montos), y Tarea 159 de COTA SA, saldo de 500 M contra mediana
+    160 mil. Los dos son correctos."""
+    assert ue.es_atipica(9519, "gs", mediana=1) is False
+    assert ue.es_atipica(500_000_000, "gs", mediana=160_000) is False
+    assert ue.es_atipica(20_000_000_000, "gs", mediana=160_000) is True
+
+
 def test_medianas_de_evidencia_exige_cinco_valores_por_grupo():
     def inst(ev):
         return {"empresa": "NEOMARKET SA", "cod": 50, "criterios": [
@@ -171,3 +180,5 @@ def test_topes_y_factor_coinciden_con_magnitud_js():
     assert topes_js == ue.TOPES_ATIPICO
     assert int(re.search(r"FACTOR_MEDIANA = (\d+)", js).group(1)) == ue.FACTOR_MEDIANA
     assert int(re.search(r"MINIMO_PARA_MEDIANA = (\d+)", js).group(1)) == ue.MINIMO_PARA_MEDIANA
+    bloque = re.search(r"UNIDADES_SIN_MEDIANA = new Set\(\[(.*?)\]\)", js).group(1)
+    assert set(re.findall(r'"(\w+)"', bloque)) == ue.UNIDADES_SIN_MEDIANA

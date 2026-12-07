@@ -35,6 +35,14 @@ export const TOPES_ATIPICO = {
 const FACTOR_MEDIANA = 1000;
 const MINIMO_PARA_MEDIANA = 5;
 
+// En Gs la mediana no rige, solo el tope (2026-12-07). Los montos van legitimamente de miles a
+// cientos de millones en la misma tarea, y los auditores cargan "1" como marca de "hubo" en vez
+// del monto, asi que la mediana del grupo cae a 1 y cualquier monto real parece un error: se
+// marcaban la Tarea 51 de APOLO CDE (Faltante 9.519, mediana 1) y la 159 de COTA SA (saldo de
+// 500 M, mediana 160 mil), las dos correctas. Los errores reales en Gs (120 mil millones, 462 mil
+// millones) los atrapa el tope. Gemelo en unidades_evidencia.py (un test compara los dos).
+const UNIDADES_SIN_MEDIANA = new Set(["gs"]);
+
 // "porcentaje" es el puntaje de una evaluacion (Tareas 66 y 97): no es una anomalia y no se suma.
 const UNIDADES_NO_SUMABLES = new Set(["porcentaje"]);
 
@@ -147,7 +155,7 @@ export function medicionesDe(anomalias, tabla, { referencia = anomalias } = {}) 
   const atipicas = [];
   for (const m of out) {
     const tope = TOPES_ATIPICO[m.unidad];
-    const med = medianas.get(claveGrupoMediana(m));
+    const med = UNIDADES_SIN_MEDIANA.has(m.unidad) ? null : medianas.get(claveGrupoMediana(m));
     if (tope != null && m.valor > tope) atipicas.push({ ...m, motivo: "tope" });
     else if (med != null && m.valor > FACTOR_MEDIANA * med) atipicas.push({ ...m, motivo: "mediana", mediana: med });
     else validas.push(m);

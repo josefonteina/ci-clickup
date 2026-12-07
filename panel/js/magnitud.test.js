@@ -129,6 +129,19 @@ test("medicionesDe: mas de 1000 veces la mediana de su grupo (con 5+ valores) es
   assert.deepEqual(atipicas.map((a) => [a.valor, a.motivo]), [[5000, "mediana"]]);
 });
 
+test("medicionesDe: en Gs no rige la mediana, solo el tope (casos reales de nov/oct 2026)", () => {
+  // Tarea 51 de APOLO CDE: Faltante 9.519 Gs contra una mediana de 1 (los auditores cargan "1"
+  // como marca, no como monto). Tarea 159 de COTA: saldo de 500 M contra mediana de 160 mil.
+  // Los montos en Gs van de miles a cientos de millones: la mediana no distingue un error.
+  const marcas = [1, 1, 1, 1].map((evidencia) => fila({ evidencia }));
+  const real = fila({ evidencia: 9519 });
+  const { atipicas } = medicionesDe([...marcas, real], TABLA);
+  assert.equal(atipicas.length, 0);
+  const saldos = [160000, 160000, 160000, 2484836].map((evidencia) => fila({ cod: 108, criterio: "Perdida real", evidencia }));
+  const grande = fila({ cod: 108, criterio: "Perdida real", evidencia: 500_000_000 });
+  assert.equal(medicionesDe([...saldos, grande], TABLA).atipicas.length, 0);
+});
+
 test("medicionesDe: con menos de 5 valores no hay mediana confiable, solo rige el tope", () => {
   const { atipicas } = medicionesDe([1, 1, 5000].map((evidencia) =>
     fila({ criterio: "Incumplimiento de procedimientos", evidencia })), TABLA);

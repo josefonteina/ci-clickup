@@ -240,12 +240,17 @@ TOPES_ATIPICO = {
 }
 FACTOR_MEDIANA = 1000
 MINIMO_PARA_MEDIANA = 5
+# En Gs solo rige el tope: los montos legitimos abarcan varios ordenes de magnitud y los "1"
+# cargados como marca hunden la mediana (ver UNIDADES_SIN_MEDIANA en magnitud.js).
+UNIDADES_SIN_MEDIANA = {"gs"}
 
 
 def es_atipica(valor, unidad: str, mediana=None) -> bool:
     tope = TOPES_ATIPICO.get(unidad)
     if tope is not None and valor > tope:
         return True
+    if unidad in UNIDADES_SIN_MEDIANA:
+        return False
     return mediana is not None and valor > FACTOR_MEDIANA * mediana
 
 
