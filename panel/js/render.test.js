@@ -679,7 +679,7 @@ test("renderEvolucion: agrega el gráfico de tareas, con las mismas series que e
 test("renderAnomalias: el modo magnitud muestra la vista de montos y conserva toggle y chips", () => {
   const container = {};
   const inst = instanciaBase({
-    empresa: "E1", cod: 50, status_type: "closed", status: "ejecutado",
+    empresa: "E1", cod: 50, nombre: "Arqueos de Tesorería", status_type: "closed", status: "ejecutado",
     due_date: "2026-07-31", date_closed: "2026-07-30",
     criterios: [{ criterio: "Faltante", resuelto: true, evidencia: 45000 }],
   });

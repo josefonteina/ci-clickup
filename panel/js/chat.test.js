@@ -1170,6 +1170,18 @@ test("ejecutarTool: get_magnitud_anomalias suma Gs faltante y sobrante por separ
   assert.ok(r.significado);
 });
 
+test("ejecutarTool: get_magnitud_anomalias separa los Gs de arqueos y de inventarios, como la vista", () => {
+  const tabla = { ...TABLA_MAGNITUD, unidades: { ...TABLA_MAGNITUD.unidades, "GRUPO APOLO|116|faltante": "gs" } };
+  const instances = [
+    conCriterio("Faltante", 5000, { cod: 51, nombre: "Verificación de Arqueos de Tesoreria", periodo: "2026-11-10" }),
+    conCriterio("Faltante", 40000000, { cod: 116, nombre: "Inventario de insumos en sucursales", periodo: "2026-11-11" }),
+  ];
+  const r = ejecutarTool(instances, "get_magnitud_anomalias", NOVIEMBRE, { tabla });
+  assert.deepEqual(r.resumen.gs_faltante, { total: 40005000, registros: 2 });
+  assert.deepEqual(r.gs_por_origen.arqueo.gs_faltante, { total: 5000, registros: 1 });
+  assert.deepEqual(r.gs_por_origen.inventario.gs_faltante, { total: 40000000, registros: 1 });
+});
+
 test("ejecutarTool: get_magnitud_anomalias por sucursal no junta homonimas de empresas distintas", () => {
   const instances = [
     conCriterio("Faltante", 1000),

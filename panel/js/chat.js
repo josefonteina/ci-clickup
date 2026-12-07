@@ -30,7 +30,7 @@ import {
   conSucursalClave,
 } from "./metrics.js";
 import { escapeHtml } from "./charts.js";
-import { medicionesDe, resumenMagnitud, magnitudPorGrupo, promedioPorEjecucion, eventosTop, porCriterio } from "./magnitud.js";
+import { medicionesDe, resumenMagnitud, magnitudPorGrupo, promedioPorEjecucion, eventosTop, porCriterio, origenGs } from "./magnitud.js";
 import { etiquetaPeriodo } from "./render.js";
 
 const DIACRITICOS = new RegExp(`[${String.fromCharCode(0x0300)}-${String.fromCharCode(0x036f)}]`, "g");
@@ -510,9 +510,21 @@ const TOOL_DISPATCH = {
     const r = resumenMagnitud(validas);
     const resumen = Object.fromEntries(["gs_faltante", "gs_sobrante", "incumplimiento", "mercaderia", "vencidos"]
       .map((c) => [c, { total: r[c].total, registros: r[c].eventos }]));
+    // Mismo corte que la vista: los inventarios suman ~37 veces más que los arqueos, y un total
+    // único de Gs esconde los arqueos. Se cita por origen cuando la pregunta es de uno de los dos.
+    // "otros": Gs de tareas que no son ni arqueo ni inventario (82 Aparceros).
+    const gs_por_origen = Object.fromEntries([["arqueo", "arqueo"], ["inventario", "inventario"], ["otros", null]].map(([o, origen]) => {
+      const ro = resumenMagnitud(validas.filter((m) => origenGs(m) === origen));
+      return [o, {
+        gs_faltante: { total: ro.gs_faltante.total, registros: ro.gs_faltante.eventos },
+        gs_sobrante: { total: ro.gs_sobrante.total, registros: ro.gs_sobrante.eventos },
+      }];
+    }));
     const resultado = {
       resumen,
+      gs_por_origen,
       significado: {
+        gs_por_origen: "Los mismos Gs faltantes/sobrantes separados en arqueos y valores (cajas, tesoreria, fondos fijos, rendiciones) e inventarios y conteos de mercaderia, como en la vista Magnitud. 'otros' son tareas que no son ni arqueo ni inventario (ej. Aparceros): no sumarlas a ninguno de los dos.",
         gs_faltante: "Guaranies faltantes (arqueos, inventarios valorizados). Nunca se compensan con los sobrantes.",
         gs_sobrante: "Guaranies sobrantes. Tambien es una falla de control.",
         incumplimiento: "Cantidad de incumplimientos de procedimiento (casos).",

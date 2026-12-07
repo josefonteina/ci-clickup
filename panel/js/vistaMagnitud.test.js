@@ -19,7 +19,7 @@ let n = 0;
 function inst({ sucursal = "BOX LUQUE", cod = 50, criterios, ...over } = {}) {
   n += 1;
   return {
-    empresa: "NEOMARKET SA", sucursal, sector_lista: "CAJA", cod, nombre: `Tarea ${cod}`, periodo: `P${n}`,
+    empresa: "NEOMARKET SA", sucursal, sector_lista: "CAJA", cod, nombre: `Arqueo ${cod}`, periodo: `P${n}`,
     area: "Finanzas", frecuencia: "Diario", responsable: "Ana", comentario: "",
     start_date: "2026-11-10T00:00:00+00:00", due_date: "2026-11-10T23:59:59+00:00",
     status_type: "closed", status: "ejecutado", date_closed: "2026-11-10T20:00:00+00:00",
@@ -115,7 +115,8 @@ test("magnitudHTML: escapa el texto libre (sucursal, comentario)", () => {
 
 test("magnitudHTML: sin anomalias muestra estados vacios, no graficos rotos", () => {
   const html = magnitudHTML([inst({ resultado: "SIN ANOMALÍAS", criterios: [] })], OPCIONES);
-  assert.match(html, /No hay montos en Gs para esta selección/);
+  assert.match(html, /No hay montos en Gs de arqueos para esta selección/);
+  assert.match(html, /No hay montos en Gs de inventarios para esta selección/);
   assert.match(html, /No hay incumplimientos para esta selección/);
 });
 
@@ -126,7 +127,7 @@ test("magnitudHTML: lista los mayores incumplimientos con su tarea y sucursal", 
   ], OPCIONES);
   const seccion = html.slice(html.indexOf("Mayores incumplimientos de procedimiento"));
   assert.match(seccion, /<th scope="col" class="num">Casos<\/th>/);
-  assert.match(seccion, /<strong>9<\/strong><\/td><td>Tarea 50: Tarea 50<\/td>\s*<td>B<\/td>\s*<td>Noviembre<\/td>/);
+  assert.match(seccion, /<strong>9<\/strong><\/td><td>Tarea 50: Arqueo 50<\/td>\s*<td>B<\/td>\s*<td>Noviembre<\/td>/);
   assert.ok(seccion.indexOf("<strong>9</strong>") < seccion.indexOf("<strong>2</strong>"));
 });
 
@@ -144,4 +145,40 @@ test("magnitudHTML: un desplegable por criterio de las otras mediciones, con sus
   assert.ok(seccion.indexOf("<strong>11</strong>") < seccion.indexOf("<strong>4</strong>"));
   // La tarea ya esta en el titulo del desplegable: la tabla no la repite.
   assert.doesNotMatch(seccion, /<th scope="col">Tarea<\/th>/);
+});
+
+test("magnitudHTML: inventarios y arqueos van en secciones y tiles separados, cada uno con su escala", () => {
+  const html = magnitudHTML([
+    inst({ cod: 50, nombre: "Arqueos de Tesorería", criterios: [tilde("Faltante", 5000)] }),
+    inst({ cod: 116, nombre: "Inventario de insumos en sucursales", criterios: [tilde("Faltante", 50000000)] }),
+  ], { ...OPCIONES, tabla: { ...TABLA, unidades: { ...TABLA.unidades, "BOX|116|faltante": "gs", "BOX|116|sobrante": "gs" } } });
+  assert.match(html, /<span class="tile-valor">5\.000<\/span>\s*<span class="tile-etiqueta">[^]*?Gs faltantes en arqueos/);
+  assert.match(html, /<span class="tile-valor">50\.000\.000<\/span>\s*<span class="tile-etiqueta">[^]*?Gs faltantes en inventarios/);
+  const arqueos = html.slice(html.indexOf(">Arqueos y valores</h3>"), html.indexOf(">Inventarios y conteos</h3>"));
+  const inventarios = html.slice(html.indexOf(">Inventarios y conteos</h3>"), html.indexOf("Incumplimientos por sucursal"));
+  // Cada barra se escala contra el máximo de su propia sección: el arqueo llena su barra.
+  assert.match(arqueos, /Tarea 50/);
+  assert.doesNotMatch(arqueos, /Tarea 116/);
+  assert.match(inventarios, /Tarea 116/);
+  assert.doesNotMatch(inventarios, /Tarea 50:/);
+  assert.match(arqueos, /Mayores diferencias en arqueos/);
+  assert.match(inventarios, /Mayores diferencias en inventarios/);
+  // Ids únicos entre las dos secciones.
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("magnitudHTML: los Gs de una tarea que no es arqueo ni inventario (Aparceros) no entran en ninguna de las dos secciones", () => {
+  const html = magnitudHTML([
+    inst({ cod: 50, criterios: [tilde("Faltante", 5000)] }),
+    inst({ cod: 82, nombre: "Aparceros", criterios: [tilde("Faltante", 900000)] }),
+  ], { ...OPCIONES, tabla: { ...TABLA, unidades: { ...TABLA.unidades, "BOX|82|faltante": "gs" } } });
+  // Ni en los tiles de arqueos ni en los de inventarios.
+  assert.match(html, /<span class="tile-valor">5\.000<\/span>\s*<span class="tile-etiqueta">[^<]*<span[^>]*><\/span>Gs faltantes en arqueos/);
+  assert.match(html, /<span class="tile-valor">0<\/span>\s*<span class="tile-etiqueta">[^<]*<span[^>]*><\/span>Gs faltantes en inventarios/);
+  const secciones = html.slice(html.indexOf(">Arqueos y valores</h3>"), html.indexOf("Incumplimientos por sucursal"));
+  assert.doesNotMatch(secciones, /Aparceros/);
+  // Va a "Otras mediciones", con su unidad.
+  const otras = html.slice(html.indexOf("<h3>Otras mediciones, por criterio</h3>"));
+  assert.match(otras, /<td>Tarea 82: Aparceros<\/td>\s*<td>Faltante<\/td>\s*<td>Gs<\/td>\s*<td class="num">900\.000<\/td>/);
 });

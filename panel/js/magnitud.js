@@ -77,6 +77,26 @@ export function categoriaDe(criterioClave, unidad) {
   return "otro";
 }
 
+// De donde sale un monto en Gs: un inventario/conteo de mercaderia o un arqueo de caja/valores.
+// Medido el 2026-12-07 sobre produccion: los inventarios suman ~299 M Gs en el año y los arqueos
+// ~8 M (37 veces menos, con medianas de 0,5-2 M contra 2-10 mil), asi que en una misma escala las
+// barras de los arqueos no se veian. La vista los muestra en secciones separadas, cada una con su
+// escala. Se decide por el nombre de la tarea (no por cod): una tarea nueva "Inventario de ..." o
+// "Arqueo de ..." se clasifica sola. Lo que no es ni una cosa ni la otra devuelve null y NO va a
+// ninguna de las dos secciones (va a "Otras mediciones"): la 82 Aparceros carga Faltante/Sobrante
+// en Gs y no es ni inventario ni arqueo (aclarado por el usuario 2026-12-07). Mejor una tarea nueva
+// en "Otras mediciones" que sumada en silencio a una seccion que no le corresponde.
+// No cambia la categoria (gs_faltante/gs_sobrante): faltante sigue siendo faltante.
+const PATRON_INVENTARIO = /\b(inventario|conteo)/i;
+const PATRON_ARQUEO = /\b(arqueo|caja|cajero|tesorer|rendici)/i;
+
+export function origenGs(m) {
+  const nombre = String(m?.nombre ?? "");
+  if (PATRON_INVENTARIO.test(nombre)) return "inventario";
+  if (PATRON_ARQUEO.test(nombre)) return "arqueo";
+  return null;
+}
+
 export const CATEGORIAS = ["gs_faltante", "gs_sobrante", "gs_otro", "incumplimiento", "mercaderia", "vencidos", "otro"];
 
 function mediana(valores) {

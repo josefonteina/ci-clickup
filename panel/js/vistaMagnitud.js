@@ -11,9 +11,12 @@
 //   por criterio, nunca como un total.
 // - Los valores imposibles (magnitud.js, TOPES_ATIPICO) quedan fuera de todo total, se dicen arriba
 //   y se listan al final -- y en la pestaña Calidad, que es donde se corrigen.
+// - Los Gs de inventarios/conteos y los de arqueos/cajas van en secciones separadas, cada una con
+//   su escala (magnitud.js, origenGs): los inventarios suman ~37 veces más y en un mismo grafico las
+//   barras de los arqueos no se veian (pedido del usuario 2026-12-07).
 import { anomaliasDe, aplicarFiltros, conSucursalClave, filtrarPorVentanaSinFrecuencia, isCumplida } from "./metrics.js";
 import {
-  medicionesDe, resumenMagnitud, magnitudPorGrupo, serieMensual, promedioPorEjecucion, eventosTop, porCriterio,
+  medicionesDe, resumenMagnitud, magnitudPorGrupo, serieMensual, promedioPorEjecucion, eventosTop, porCriterio, origenGs,
 } from "./magnitud.js";
 import {
   barrasDivergentesHTML, columnasApiladasHTML, barraHorizontalHTML, escapeHtml, formatEvidencia, formatCompacto,
@@ -25,6 +28,14 @@ import {
 const FALTANTE = { clave: "gs_faltante", etiqueta: "Faltante", clase: "serie-4" };
 const SOBRANTE = { clave: "gs_sobrante", etiqueta: "Sobrante", clase: "serie-1" };
 const CATEGORIAS_GS = [FALTANTE.clave, SOBRANTE.clave];
+// Arqueos primero: son los de todos los dias, y eran los que el grafico unico escondia.
+const ORIGENES_GS = [
+  { clave: "arqueo", titulo: "Arqueos y valores", corto: "arqueos",
+    nota: "Arqueos de caja y tesorería, cierres de caja, fondos fijos y rendición de valores." },
+  { clave: "inventario", titulo: "Inventarios y conteos", corto: "inventarios",
+    nota: "Inventarios valorizados y conteos de mercadería: montos mucho mayores que los de los arqueos, por eso van con su propia escala." },
+];
+const deOrigen = (mediciones, origen) => mediciones.filter((m) => origenGs(m) === origen);
 // Lo que va a la tabla por criterio: todo lo que no tiene su propio grafico.
 const CATEGORIAS_POR_CRITERIO = ["mercaderia", "vencidos", "gs_otro", "otro"];
 
@@ -63,12 +74,11 @@ function masFilas(total) {
     : "";
 }
 
-function seccionDivergente(titulo, nota, filas, opts) {
+function seccionDivergente(titulo, filas, { vacio, ...opts }) {
   return `<div>
-      <h3>${titulo}</h3>
-      ${nota ? `<p class="ejec-nota">${nota}</p>` : ""}
+      <h4>${titulo}</h4>
       ${filas.length === 0
-        ? `<p class="estado-vacio">No hay montos en Gs para esta selección.</p>`
+        ? `<p class="estado-vacio">${vacio}</p>`
         : barrasDivergentesHTML(filas.slice(0, TOPE_FILAS), { izquierda: FALTANTE, derecha: SOBRANTE, ...opts }) + masFilas(filas.length)}
     </div>`;
 }
@@ -135,9 +145,9 @@ function tablaRegistros(eventos, { encabezado, celdas, vacio, conTarea = true })
     </tr>`).join("")}</tbody></table></div>`;
 }
 
-function tablaEventos(eventos) {
+function tablaEventos(eventos, vacio = "No hay montos en Gs para esta selección.") {
   return tablaRegistros(eventos, {
-    vacio: "No hay montos en Gs para esta selección.",
+    vacio,
     encabezado: `<th scope="col" class="num">Monto (Gs)</th><th scope="col">Tipo</th>`,
     celdas: (e) => `<td class="num"><strong>${formatEvidencia(e.valor)}</strong></td>
       <td><span class="apiladas-muestra ${e.categoria === FALTANTE.clave ? FALTANTE.clase : SOBRANTE.clase}" aria-hidden="true"></span>${e.categoria === FALTANTE.clave ? "Faltante" : "Sobrante"}</td>`,
@@ -211,6 +221,7 @@ export function magnitudHTML(instances, {
   const base = medicionesDe(anomaliasPeriodo, tabla, opcionesMediana);
   const filtrado = medicionesDe(aplicarFiltros(anomaliasPeriodo, filtros), tabla, opcionesMediana);
   const r = resumenMagnitud(filtrado.validas);
+  const rOrigen = Object.fromEntries(ORIGENES_GS.map((o) => [o.clave, resumenMagnitud(deOrigen(filtrado.validas, o.clave))]));
 
   const cruzado = (campo) => {
     const otros = filtros.filter((f) => f.campo !== campo);
@@ -227,12 +238,42 @@ export function magnitudHTML(instances, {
   // El mensual es siempre del año: con la ventana en un mes, doce columnas de un solo mes no dicen nada.
   const delAnio = filtrarPorVentanaSinFrecuencia(instances, { ventana: "anio", anio, mes, fecha });
   const anomaliasAnio = aplicarFiltros(conSucursalClave(anomaliasDe(delAnio), delAnio), filtros);
-  const serie = serieMensual(medicionesDe(anomaliasAnio, tabla, opcionesMediana).validas, CATEGORIAS_GS);
-  const totalSerie = (clave) => serie.reduce((s, m) => s + m.valores[clave], 0);
-  const columnasSerie = [FALTANTE, SOBRANTE].map((lado) => ({
-    clave: lado.clave, nombre: lado.etiqueta, clase: lado.clase,
-    total: totalSerie(lado.clave), meses: serie.map((m) => m.valores[lado.clave]),
-  }));
+  const validasAnio = medicionesDe(anomaliasAnio, tabla, opcionesMediana).validas;
+  const columnasSerie = (origen) => {
+    const serie = serieMensual(deOrigen(validasAnio, origen), CATEGORIAS_GS);
+    return [FALTANTE, SOBRANTE].map((lado) => ({
+      clave: lado.clave, nombre: lado.etiqueta, clase: lado.clase,
+      total: serie.reduce((s, m) => s + m.valores[lado.clave], 0), meses: serie.map((m) => m.valores[lado.clave]),
+    }));
+  };
+
+  // Una seccion por origen: graficos, mensual y mayores registros, todo con la escala de su origen.
+  const seccionGs = (o) => {
+    const vacio = `No hay montos en Gs de ${o.corto} para esta selección.`;
+    const divergente = (titulo, cruce, opts) => seccionDivergente(titulo,
+      magnitudPorGrupo(deOrigen(cruce.med, o.clave), opts.filtroCampo, CATEGORIAS_GS), { vacio, ...opts });
+    return `<section class="magnitud-origen" aria-labelledby="mg-${o.clave}-titulo">
+      <h3 id="mg-${o.clave}-titulo">${o.titulo}</h3>
+      <p class="ejec-nota">${o.nota}</p>
+      <div class="magnitud-pares">
+        ${divergente("Guaraníes por sucursal", porSucursal, {
+          idPrefijo: `mg-${o.clave}-suc`, filtroCampo: "sucursal_clave", valorActivo: porSucursal.activo,
+        })}
+        ${divergente("Guaraníes por tarea", porTarea, {
+          idPrefijo: `mg-${o.clave}-cod`, filtroCampo: "cod", valorActivo: porTarea.activo, etiquetaDe: etiquetaTarea,
+        })}
+      </div>
+      <h4>Guaraníes por mes · ${anio}</h4>
+      <p class="ejec-nota">Siempre el año completo, cualquiera sea el período elegido arriba.</p>
+      <div class="magnitud-mensual">
+        ${columnasApiladasHTML({
+          series: columnasSerie(o.clave), leyendaInteractiva: false, formatear: formatCompacto, unidad: "Gs", unidadSingular: "Gs",
+        })}
+      </div>
+      <h4>Mayores diferencias en ${o.corto}</h4>
+      ${tablaEventos(eventosTop(deOrigen(filtrado.validas, o.clave), CATEGORIAS_GS, TOPE_FILAS), vacio)}
+    </section>`;
+  };
 
   const avisos = [];
   if (filtrado.atipicas.length > 0) {
@@ -244,33 +285,29 @@ export function magnitudHTML(instances, {
   }
 
   const cantidadMercaderia = r.mercaderia.total.toLocaleString("es-PY");
-  const otrasMediciones = porCriterio(filtrado.validas, CATEGORIAS_POR_CRITERIO, { mayores: TOPE_FILAS });
+  // Faltante/sobrante en Gs de tareas que no son ni arqueo ni inventario (82 Aparceros): no van a
+  // ninguna de las dos secciones, van aca con el resto de lo que no tiene grafico propio.
+  const otrasMediciones = porCriterio(
+    filtrado.validas.filter((m) => !CATEGORIAS_GS.includes(m.categoria) || origenGs(m) == null),
+    [...CATEGORIAS_POR_CRITERIO, ...CATEGORIAS_GS], { mayores: TOPE_FILAS },
+  );
   return `
     <p class="ejec-nota">Cuánto se detectó, en la unidad en que se carga la evidencia de cada criterio.
       Faltante y sobrante se muestran por separado: no se compensan. Solo cuentan los criterios con evidencia mayor a 0.</p>
     ${avisos.length > 0 ? `<p class="ejec-nota magnitud-aviso">${avisos.join(" ")}</p>` : ""}
     <div class="tiles">
-      ${tileHTML({ valor: formatEvidencia(r.gs_faltante.total), etiqueta: "Gs faltantes", detalle: registros(r.gs_faltante.eventos), muestra: FALTANTE.clase })}
-      ${tileHTML({ valor: formatEvidencia(r.gs_sobrante.total), etiqueta: "Gs sobrantes", detalle: registros(r.gs_sobrante.eventos), muestra: SOBRANTE.clase })}
+      ${ORIGENES_GS.map((o) => [FALTANTE, SOBRANTE].map((lado) => {
+        const c = rOrigen[o.clave][lado.clave];
+        return tileHTML({
+          valor: formatEvidencia(c.total), etiqueta: `Gs ${lado === FALTANTE ? "faltantes" : "sobrantes"} en ${o.corto}`,
+          detalle: registros(c.eventos), muestra: lado.clase,
+        });
+      }).join("")).join("")}
       ${tileHTML({ valor: r.incumplimiento.total.toLocaleString("es-PY"), etiqueta: "Incumplimientos de procedimiento", detalle: registros(r.incumplimiento.eventos) })}
       ${tileHTML({ valor: cantidadMercaderia, etiqueta: "Unidades de mercadería con diferencia", detalle: `Faltantes, sobrantes, averiados e invertidos, ${registros(r.mercaderia.eventos)}` })}
       ${tileHTML({ valor: r.vencidos.total.toLocaleString("es-PY"), etiqueta: "Productos vencidos detectados", detalle: registros(r.vencidos.eventos) })}
     </div>
-    <div class="magnitud-pares">
-      ${seccionDivergente("Guaraníes por sucursal", "", magnitudPorGrupo(porSucursal.med, "sucursal_clave", CATEGORIAS_GS), {
-        idPrefijo: "mg-suc", filtroCampo: "sucursal_clave", valorActivo: porSucursal.activo,
-      })}
-      ${seccionDivergente("Guaraníes por tarea", "", magnitudPorGrupo(porTarea.med, "cod", CATEGORIAS_GS), {
-        idPrefijo: "mg-cod", filtroCampo: "cod", valorActivo: porTarea.activo, etiquetaDe: etiquetaTarea,
-      })}
-    </div>
-    <h3>Guaraníes por mes · ${anio}</h3>
-    <p class="ejec-nota">Siempre el año completo, cualquiera sea el período elegido arriba.</p>
-    <div class="magnitud-mensual">
-      ${columnasApiladasHTML({
-        series: columnasSerie, leyendaInteractiva: false, formatear: formatCompacto, unidad: "Gs", unidadSingular: "Gs",
-      })}
-    </div>
+    ${ORIGENES_GS.map(seccionGs).join("")}
     <p class="ejec-nota">Suma de los incumplimientos de procedimiento registrados. Pasá el mouse por una barra
       para ver en cuántas ejecuciones se midieron y el promedio por ejecución.</p>
     <div class="magnitud-pares">
@@ -283,13 +320,11 @@ export function magnitudHTML(instances, {
         etiquetaDe: etiquetaTarea,
       })}
     </div>
-    <h3>Mayores diferencias en Gs</h3>
-    ${tablaEventos(eventosTop(filtrado.validas, CATEGORIAS_GS, TOPE_FILAS))}
     <h3>Mayores incumplimientos de procedimiento</h3>
     ${tablaIncumplimientos(eventosTop(filtrado.validas, ["incumplimiento"], TOPE_FILAS))}
     <h3>Otras mediciones, por criterio</h3>
     <p class="ejec-nota">Lo que no se puede sumar entre sí porque cada criterio se mide en su propia unidad
-      (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real).</p>
+      (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real, faltantes y sobrantes de tareas que no son arqueos ni inventarios, como Aparceros).</p>
     ${tablaPorCriterio(otrasMediciones)}
     <h3>Mayores registros de las otras mediciones, por criterio</h3>
     <p class="ejec-nota">Abrí un criterio para ver de dónde salió su total. Cada uno se compara solo

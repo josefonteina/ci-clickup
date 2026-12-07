@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizarCriterio, unidadDe, categoriaDe, medicionesDe, resumenMagnitud, magnitudPorGrupo,
-  serieMensual, promedioPorEjecucion, eventosTop, porCriterio, TOPES_ATIPICO,
+  serieMensual, promedioPorEjecucion, eventosTop, porCriterio, TOPES_ATIPICO, origenGs,
 } from "./magnitud.js";
 
 // Tabla con la misma forma que publica generar_snapshot_panel.py (unidades_evidencia.tabla_para_snapshot).
@@ -303,4 +303,20 @@ test("porCriterio: con `mayores` trae los registros mas grandes de cada fila, de
   assert.deepEqual(f.mayores.map((m) => [m.valor, m.sucursal]), [[9, "B"], [7, "C"]]);
   assert.equal(f.total, 21);
   assert.equal(porCriterio(validas, ["vencidos"])[0].mayores, undefined);
+});
+
+test("origenGs: inventarios y conteos se separan de arqueos y cajas", () => {
+  // Nombres reales del Excel. Los inventarios suman ~37 veces más Gs que los arqueos (medido el
+  // 2026-12-07): en una misma escala, las barras de los arqueos no se veían.
+  for (const nombre of ["Inventario de insumos en sucursales", "Conteo Independiente", "Conteos de Seguridad",
+    "Inventario de Uniformes", "Inventario General - Informe Resultado Final", "Inventario insumos Informática"]) {
+    assert.equal(origenGs({ nombre }), "inventario", nombre);
+  }
+  for (const nombre of ["Arqueos de Tesorería", "Arqueo en riñoneras de supervisores", "Control de procesos de Cierre de Caja",
+    "Verificación de cierres de cajeros", "Acompañamiento de rendicion de valores", "Arqueos Caja Televentas/ ECOMMERCE"]) {
+    assert.equal(origenGs({ nombre }), "arqueo", nombre);
+  }
+  // Ni arqueo ni inventario: no se suma a ninguna de las dos secciones.
+  assert.equal(origenGs({ nombre: "Aparceros" }), null);
+  assert.equal(origenGs({ nombre: null }), null);
 });

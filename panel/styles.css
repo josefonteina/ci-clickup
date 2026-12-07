@@ -1231,6 +1231,11 @@ kbd {
    uno debajo del otro en pantallas angostas. */
 .magnitud-pares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
 @media (max-width: 1000px) { .magnitud-pares { grid-template-columns: 1fr; } }
+/* Gs de arqueos y de inventarios en bloques separados, cada uno con su escala (los inventarios
+   suman ~37 veces más). Una línea arriba marca dónde empieza cada bloque. */
+.magnitud-origen { border-top: 1px solid var(--color-borde); padding-top: 16px; margin-top: 8px; }
+.magnitud-origen > h3 { margin: 0 0 4px; font-size: var(--txt-lg); }
+.magnitud-origen h4 { margin: 16px 0 8px; font-size: var(--txt-base); }
 /* Las marcas del eje en Gs ("1,5 mil M") son más anchas que los conteos de Evolución: más margen
    para que no se salgan de la tarjeta, y aire antes del bloque de incumplimientos que sigue. */
 .magnitud-mensual { margin-bottom: 32px; }
