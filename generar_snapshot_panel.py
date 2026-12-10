@@ -269,7 +269,8 @@ def instance_to_dict(task: dict, empresa: str, sucursal: str, container_name: st
 
 
 def fetch_instances(client, excel_lookup: dict, año: int, mapa: dict, space_id: str,
-                     max_workers: int = 8, cache: dict = None, forzar_ids: set = None) -> list:
+                     max_workers: int = 8, cache: dict = None, forzar_ids: set = None,
+                     team_id: str = None) -> list:
     """Recorre la jerarquía de ClickUp (carpeta → lista → tarea → subtarea),
     filtra por año, reintenta en caso de fallos transitorios, y retorna una
     lista de diccionarios con los datos de cada instancia de tarea (período).
@@ -314,6 +315,20 @@ def fetch_instances(client, excel_lookup: dict, año: int, mapa: dict, space_id:
 
     folders = client.get_folders(space_id)
     verificar_sin_subfolders(folders, mapa)
+
+    # Las archivadas desde la UI de ClickUp no vienen en get_all_tasks, y sin esto
+    # desaparecen del panel en silencio: 2026-12-10, BOX MOG, 170 subtareas archivadas
+    # a mano dejaron octubre con 23 esperadas y 100%. Se piden siempre, pero con UN
+    # request para todo el Space, no uno por List: la corrida ya va al tope de
+    # 100 req/min de ClickUp, y 54 requests más eran ~30s de espera de cuota en cada
+    # corrida de Actions (pedirlas en paralelo no ayuda contra un límite de tasa).
+    # Como trae también las contenedoras archivadas, container_names_for_list ya no
+    # necesita hacer su propio pedido.
+    archivadas_por_lista = {}
+    if team_id is not None:
+        for t in client.get_archived_tasks_in_space(team_id, space_id):
+            archivadas_por_lista.setdefault((t.get("list") or {}).get("id"), []).append(t)
+
     for folder in folders:
         if folder["name"] not in folders_conocidos(mapa):
             print(f"  [WARN] Folder '{folder['name']}' no reconocido en el Excel — se omite.")
@@ -326,6 +341,13 @@ def fetch_instances(client, excel_lookup: dict, año: int, mapa: dict, space_id:
                 continue
             empresa, sucursal = ubicacion
             all_list_tasks = client.get_all_tasks(lst["id"], include_subtasks=True)
+            ids_vivas = {t["id"] for t in all_list_tasks}
+            archivadas = [t for t in archivadas_por_lista.get(lst["id"], []) if t["id"] not in ids_vivas]
+            n_sub_archivadas = sum(1 for t in archivadas if t.get("parent") is not None)
+            if n_sub_archivadas:
+                print(f"  [AVISO] {folder['name']} / {lst['name']}: {n_sub_archivadas} subtarea(s) "
+                      f"archivada(s) desde la UI de ClickUp — se incluyen en el panel igual.")
+            all_list_tasks = all_list_tasks + archivadas
             containers = container_names_for_list(client, lst["id"], all_list_tasks)
             subtasks = [
                 t for t in all_list_tasks
@@ -499,7 +521,8 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
         forzar_ids |= ids_calidad
         print(f"  Revision diaria de calidad: {len(ids_calidad)} instancia(s) a refetchear.")
 
-    instances_vivas = fetch_instances(client, excel_lookup, año, mapa, space_id, cache=cache, forzar_ids=forzar_ids)
+    instances_vivas = fetch_instances(client, excel_lookup, año, mapa, space_id, cache=cache,
+                                      forzar_ids=forzar_ids, team_id=team_id)
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 

@@ -1356,12 +1356,67 @@ def test_fetch_instances_resuelve_sector_de_contenedora_archivada():
     assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
 
 
-def test_fetch_instances_no_pide_archivadas_sin_subtareas_huerfanas():
-    """El request extra por lista solo se paga cuando hay un padre sin resolver."""
+def test_fetch_instances_incluye_subtareas_archivadas_desde_la_ui():
+    """Archivar una subtarea desde la UI de ClickUp no debe sacarla del panel.
+    Caso real (2026-12-10, BOX MOG): alguien archivo a mano 170 subtareas (104 NO
+    EJECUTADO de octubre) y el panel mostraba octubre con 23 esperadas y 100%,
+    porque get_all_tasks no devuelve archivadas."""
     client = _mock_client_basico()
-    fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
-                    mapa=_mapa_fixture(), space_id="s1")
-    client.get_archived_tasks.assert_not_called()
+    client.get_archived_tasks_in_space.return_value = [
+        {"id": "sub_archivada", "name": "Tarea 12: Arqueo de caja - 2026-07-16",
+         "parent": "cont_1", "start_date": "1784170800000", "list": {"id": "l1"}},
+        {"id": "de_otra_lista", "name": "Tarea 12: Arqueo de caja - 2026-07-17",
+         "parent": "cont_x", "start_date": "1784257200000", "list": {"id": "l_otra"}},
+    ]
+
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                             mapa=_mapa_fixture(), space_id="s1", team_id="t1")
+
+    pedidas = {c.args[0] for c in client.get_task_detail.call_args_list}
+    assert pedidas == {"sub_2026", "sub_archivada"}
+    assert len(result) == 2
+    assert all(r["sector_lista"] == "Tarea 12: Arqueo de caja" for r in result)
+
+
+def test_fetch_instances_pide_archivadas_una_sola_vez_para_todo_el_space():
+    """Un solo request para el Space, nunca uno por List: la corrida ya va al tope
+    de 100 req/min de ClickUp y 54 requests mas eran ~30s de cuota por corrida de
+    Actions. La misma respuesta resuelve las contenedoras archivadas, asi que
+    container_names_for_list no repite el pedido por lista."""
+    client = _mock_client_basico()
+    client.get_lists.return_value = [{"id": "l1", "name": "CDE"}, {"id": "l2", "name": "CDE"}]
+    client.get_all_tasks.return_value = [
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_archivado", "start_date": "1784084400000"},
+    ]
+    client.get_archived_tasks_in_space.return_value = [
+        {"id": "cont_archivado", "name": "Tarea 12: Arqueo de caja", "parent": None,
+         "list": {"id": "l1"}},
+    ]
+
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                             mapa=_mapa_fixture(), space_id="s1", team_id="t1")
+
+    client.get_archived_tasks_in_space.assert_called_once_with("t1", "s1")
+    assert result[0]["sector_lista"] == "Tarea 12: Arqueo de caja"
+
+
+def test_fetch_instances_no_duplica_una_tarea_que_viene_en_vivas_y_archivadas():
+    client = _mock_client_basico()
+    client.get_archived_tasks_in_space.return_value = [
+        {"id": "sub_2026", "name": "Tarea 12: Arqueo de caja - 2026-07-15",
+         "parent": "cont_1", "start_date": "1784084400000", "list": {"id": "l1"}},
+    ]
+    result = fetch_instances(client, excel_lookup=_excel_lookup_fixture(), año=2026,
+                             mapa=_mapa_fixture(), space_id="s1", team_id="t1")
+    assert len(result) == 1
+
+
+def test_generate_pasa_team_id_a_fetch_instances(monkeypatch):
+    """Sin team_id, fetch_instances no pide las archivadas y vuelven a desaparecer
+    del panel sin ningun error."""
+    mock_fetch, _, _ = _generate_con_cache_de_calidad(monkeypatch, marca_previa="hoy")
+    assert mock_fetch.call_args.kwargs["team_id"]
 
 
 def test_evidencia_a_numero_ilegible_es_none_y_no_revienta():

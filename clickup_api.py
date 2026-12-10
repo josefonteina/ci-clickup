@@ -243,6 +243,26 @@ class ClickUpClient:
             page += 1
         return tasks
 
+    def get_archived_tasks_in_space(self, team_id: str, space_id: str) -> list:
+        """Todas las tareas ARCHIVADAS de un Space (contenedoras y subtareas), con
+        un solo request paginado en vez de uno por List. Cada tarea trae
+        task["list"]["id"]. Verificado contra ClickUp real (2026-12-10): con
+        archived=true el endpoint de equipo devuelve solo las archivadas, incluidas
+        las subtareas. Existe por costo: el snapshot ya va al tope de 100 req/min,
+        así que 54 requests extra por corrida (uno por List) costaban ~30s de
+        espera de cuota en cada una de las 6 corridas diarias de Actions."""
+        tasks, page = [], 0
+        while True:
+            batch = self._get(
+                f"/team/{team_id}/task?space_ids[]={space_id}&archived=true"
+                f"&include_closed=true&subtasks=true&page={page}"
+            ).get("tasks", [])
+            tasks.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        return tasks
+
     def unarchive_task(self, task_id: str) -> None:
         self._put(f"/task/{task_id}", {"archived": False})
 

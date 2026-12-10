@@ -492,3 +492,38 @@ tarea del Excel".
   descomprimirlo. Con el fixture del panel, 1160 KB pasan a 40 KB en Upstash; con datos reales se
   espera bastante menos que eso (son menos repetitivos), pero igual un orden de magnitud.
 
+
+## Subtareas archivadas a mano desde la UI: BOX MOG octubre con 23 esperadas y 100% (2026-12-10)
+
+- **Síntoma:** en Evolución, NEOMARKET SA / BOX MOG mostraba octubre con 100% de cumplimiento
+  y solo 23 esperadas, contra más de 100 en agosto y septiembre. El resto de las sucursales de
+  NEOMARKET seguía con 130 a 170 instancias por mes.
+- **Causa:** alguien archivó a mano, desde la UI de ClickUp, 170 subtareas de la List BOX MOG:
+  122 el 01/12 entre las 07 y las 08 h, 44 el 02/12 a las 12 h y 4 el 10/12 (horas de Paraguay).
+  Eran 104 NO EJECUTADO de octubre, 43 NO EJECUTADO y 17 PENDIENTE de noviembre y 5 de diciembre;
+  la mayoría de ADMINISTRACION (107) y LINEA DE CAJA (28). `get_all_tasks` no devuelve
+  archivadas, así que en octubre solo quedaban visibles las 26 EJECUTADO, y por eso el 100%. El
+  porcentaje de noviembre también estaba inflado: se ocultaban 17 pendientes.
+- **Daño colateral:** la purga del 05/12 tampoco las vio. Las 104 de octubre seguían en ClickUp
+  pero no tenían registro en `panel:instancias_archivadas`. No se perdió nada: estaban archivadas,
+  no borradas.
+- **Quién lo hizo:** la API no lo expone; solo se ve en el feed de Activity de la tarea. Que
+  siguiera pasando el 10/12 indica que alguien lo usa para "limpiar" su vista de las NO EJECUTADO,
+  que el toggle de ocultar cerradas no esconde. Lo correcto es un filtro por status en la vista.
+- **Corrección:** se desarchivaron las 170 con `ClickUpClient.unarchive_task` (0 fallas).
+  `fetch_instances` ahora pide las archivadas y las suma a las vivas, avisando con
+  `[AVISO] ... subtarea(s) archivada(s)`. Archivar ya no cambia el porcentaje del panel.
+- **Costo en minutos de Actions, medido:** la primera versión pedía las archivadas List por List
+  (54 requests). En serie eran 22,4 s por corrida. En paralelo bajaba a ~4 s, pero solo con cuota
+  libre: el paso "Generar snapshot" ya hace ~150 requests en ~91 s, o sea que va al tope de
+  **100 req/min** de ClickUp (`X-Ratelimit-Limit: 100`). Con la cuota agotada, una medición tardó
+  65 s esperando el reset. Contra un límite de tasa, paralelizar no ahorra nada: 54 requests son
+  ~30 s igual. Con el redondeo por corrida, eso pasaba las corridas cortas de 2 a 3 min
+  facturados (~60–150 min/mes). Se cambió a **un solo request para todo el Space**,
+  `GET /team/{id}/task?space_ids[]=...&archived=true&subtasks=true`
+  (`get_archived_tasks_in_space`, ~0,5 s), verificado contra ClickUp real: devuelve solo las
+  archivadas, subtareas incluidas, cada una con su `list.id`.
+- **Qué sigue sin cubrirse:** `archivar_no_ejecutadas.py`, `purgar_instancias_antiguas.py` y
+  `reasignar_auditor.py` siguen sin ver las subtareas archivadas. Una tarea archivada a mano en
+  NO EJECUTADO no se purga nunca: queda viva en ClickUp y el panel la sigue mostrando, sin pérdida
+  de datos.
