@@ -1,14 +1,16 @@
 :root {
   color-scheme: light dark;
 
-  --color-bg: #f8fafc;
+  --color-bg: #f6f8fb;
   --color-bg-card: #ffffff;
-  --color-texto: #0f172a;
-  --color-texto-secundario: #475569;
-  --color-borde: #e2e8f0;
-  --color-acento: #1e3a5f;
-  --color-acento-hover: #3b6ea5;
+  --color-texto: #0d1b2e;
+  --color-texto-secundario: #56657a;
+  --color-borde: #e3e8ef;
+  --color-acento: #4b45c6;
+  --color-acento-hover: #6a63e0;
   --color-acento-texto: #ffffff;
+  --header-bg: #ffffff;
+  --header-texto: #0d1b2e;
   --color-destaque: #b45309;
 
   --color-alto: #15803d;
@@ -16,10 +18,10 @@
   --color-bajo: #b91c1c;
   --color-sin-datos: #64748b;
 
-  --sombra-reposo: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
-  --sombra-hover: 0 4px 10px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.08);
-  --sombra-flotante: 0 10px 24px rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.08);
-  --radio-card: 10px;
+  --sombra-reposo: 0 1px 1px rgba(13, 27, 46, 0.04);
+  --sombra-hover: 0 2px 5px rgba(50, 50, 93, 0.1), 0 1px 1.5px rgba(0, 0, 0, 0.07);
+  --sombra-flotante: 0 13px 27px -5px rgba(50, 50, 93, 0.25), 0 8px 16px -8px rgba(0, 0, 0, 0.3);
+  --radio-card: 8px;
   --espaciado: 8px;
 
   /* Escala tipografica: consolida los 9 tamaños sueltos que habia repartidos por el archivo.
@@ -67,12 +69,12 @@
      --chat-fondo/-borde/-cabecera: el panel abierto del chat. Con --color-bg-card se confundia
      con las tarjetas del panel que tiene detras (2026-09-25); un tinte azul y la cabecera en el
      azul del encabezado lo despegan del resto. */
-  --chat-brillo: #eaf3ff;
-  --chat-plasma: #2e5f92;
-  --chat-glow: rgba(46, 95, 146, 0.34);
-  --chat-fondo: #eaf1fa;
-  --chat-borde: #b9cde4;
-  --chat-cabecera: #1e3a5f;
+  --chat-brillo: #eeedff;
+  --chat-plasma: #4b45c6;
+  --chat-glow: rgba(75, 69, 198, 0.34);
+  --chat-fondo: #f3f2fd;
+  --chat-borde: #d2cff4;
+  --chat-cabecera: #142a5c;
   --chat-cabecera-texto: #ffffff;
 
   /* Paleta categórica del gráfico "Cantidad de tareas por mes" (Evolución). A proposito SIN
@@ -85,19 +87,22 @@
   --serie-1: #257de0; --serie-2: #00a383; --serie-3: #4338ca; --serie-4: #d6336c;
   --serie-5: #6a4ce2; --serie-otras: #94a3b8;
 
-  --fuente-base: 'Inter', system-ui, sans-serif;
+  --fuente-base: 'Geist', system-ui, sans-serif;
+  --fuente-mono: 'Geist Mono', ui-monospace, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #0b1220;
-    --color-bg-card: #131c2e;
-    --color-texto: #e2e8f0;
-    --color-texto-secundario: #94a3b8;
-    --color-borde: #263449;
-    --color-acento: #3b6ea5;
-    --color-acento-hover: #5b8bc4;
-    --color-acento-texto: #0b1220;
+    --color-bg: #0a0e17;
+    --color-bg-card: #121826;
+    --color-texto: #e6ebf5;
+    --color-texto-secundario: #97a3b8;
+    --color-borde: #232c3d;
+    --color-acento: #8b85ff;
+    --color-acento-hover: #a9a4ff;
+    --color-acento-texto: #0a0e17;
+    --header-bg: #121826;
+    --header-texto: #e6ebf5;
     --color-destaque: #f0a94e;
 
     --color-alto: #4ade80;
@@ -106,16 +111,16 @@
     --color-sin-datos: #94a3b8;
 
     --sombra-reposo: none;
-    --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
-    --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
+    --sombra-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
+    --sombra-flotante: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
 
-    --chat-brillo: #f2f8ff;
-    --chat-plasma: #4f9de8;
-    --chat-glow: rgba(79, 157, 232, 0.55);
-    --chat-fondo: #17263d;
-    --chat-borde: #36557f;
-    --chat-cabecera: #22426b;
-    --chat-cabecera-texto: #e2e8f0;
+    --chat-brillo: #f3f2ff;
+    --chat-plasma: #8b85ff;
+    --chat-glow: rgba(139, 133, 255, 0.5);
+    --chat-fondo: #151a31;
+    --chat-borde: #343a6b;
+    --chat-cabecera: #1e1d4a;
+    --chat-cabecera-texto: #e6ebf5;
     --serie-1: #338ced; --serie-2: #00a888; --serie-3: #7b83eb; --serie-4: #e24d8b;
     --serie-5: #9887ef; --serie-otras: #475569;
   }
@@ -125,12 +130,21 @@
 
 body {
   font-family: var(--fuente-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   margin: 0;
   background: var(--color-bg);
   color: var(--color-texto);
 }
 
 button, input, select { font-family: inherit; font-size: var(--txt-base); }
+
+/* Estilo 2026-12-10 (inspirado en dashboards financieros): titulos con tracking negativo y peso
+   600, nunca 700; las cifras siempre con digitos de ancho fijo para que se alineen en columna. */
+h1, h2, h3 { letter-spacing: -0.015em; }
+main h2 { font-size: var(--txt-xl); font-weight: 600; }
+main h3 { font-weight: 600; }
+td { font-variant-numeric: tabular-nums; font-size: var(--txt-sm); }
 
 :focus-visible { outline: 2px solid var(--color-acento); outline-offset: 2px; }
 
@@ -193,9 +207,14 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
    NO cambia la vista (identidad, descargas, tema, ayuda) y la fila de filtros lo que SI la cambia.
    Es sticky y #tabs se cuelga de --header-height, asi que cada fila que se agregue le come alto
    util a la tabla en todo scroll -- de ahi que sean dos filas y no tres. */
+/* El encabezado tiene tokens propios (--header-bg/--header-texto, 2026-12-10) separados de
+   --color-acento: el acento es el indigo de botones activos, pestañas y foco, y el encabezado es
+   una barra del color de las tarjetas (blanca en claro) con un borde fino debajo. Todo lo que vive dentro del
+   encabezado (botones con velo blanco, etiqueta del periodo, chips globales) usa --header-texto. */
 #app-header {
   position: sticky; top: 0; z-index: 12;
-  padding: 10px 0; background: var(--color-acento); color: var(--color-acento-texto);
+  padding: 10px 0; background: var(--header-bg); color: var(--header-texto);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   transition: box-shadow var(--dur-media) var(--ease-entra);
 }
 #app-header.con-sombra { box-shadow: var(--sombra-flotante); }
@@ -211,16 +230,16 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 
 #app-header h1 {
   display: flex; flex-direction: column; margin: 0;
-  font-size: var(--txt-base); font-weight: 700; letter-spacing: 0.02em; line-height: 1.25;
+  font-size: var(--txt-base); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25;
 }
 .header-subtitulo {
   font-size: var(--txt-xs); font-weight: 500; letter-spacing: 0.08em;
   text-transform: uppercase; opacity: 0.72;
 }
 
-#ultima-actualizacion { font-size: var(--txt-xs); opacity: 0.85; white-space: nowrap; }
+#ultima-actualizacion { font-size: var(--txt-xs); opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-#filtros-mobile { color: var(--color-acento-texto); }
+#filtros-mobile { color: var(--header-texto); }
 #filtros-mobile summary {
   cursor: pointer; list-style: none; font-weight: 600; padding: 6px 10px; border-radius: 6px;
   transition: background-color var(--dur-rapida) var(--ease-entra);
@@ -267,7 +286,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
 }
 .multiselect-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* El `color` explicito NO es redundante: el panel vive dentro de #app-header, que declara
-   `color: var(--color-acento-texto)`. Sin esta linea las opciones heredan ese color sobre el
+   `color: var(--header-texto)`. Sin esta linea las opciones heredan ese color sobre el
    fondo --color-bg-card y quedan ilegibles en los DOS temas -- blanco sobre blanco en claro
    (#ffffff), casi negro sobre azul oscuro en oscuro (#0b1220 sobre #131c2e). Cualquier popover
    que se cuelgue del encabezado necesita declarar su color junto con su fondo. */
@@ -310,7 +329,7 @@ th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: lef
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--alto-control); padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px;
-  background: rgba(255, 255, 255, 0.16); color: var(--color-acento-texto); cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); color: var(--header-texto); cursor: pointer;
   font-family: inherit; font-size: var(--txt-sm); line-height: 1;
   transition: background-color var(--dur-media) var(--ease-entra);
 }
@@ -385,8 +404,8 @@ main { padding: 16px; }
 @keyframes skeleton-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
 .kpi-hero { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; }
-.donut { width: 120px; height: 120px; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.12)); }
-.donut-texto { font-size: var(--txt-lg); font-weight: 700; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
+.donut { width: 120px; height: 120px; flex-shrink: 0; }
+.donut-texto { font-size: var(--txt-lg); font-weight: 600; letter-spacing: -0.02em; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
 .kpi-detalle { font-size: var(--txt-lg); margin: 0; }
 
 /* Mismo criterio que .tiles (Ejecutivo): grid con auto-fit para que los chips se repartan todo el
@@ -400,8 +419,8 @@ main { padding: 16px; }
 }
 .chip:hover { box-shadow: var(--sombra-hover); border-color: var(--color-acento-hover); }
 .chip:active { transform: scale(0.97); }
-.chip-valor { font-size: var(--txt-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
-.chip-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
+.chip-valor { font-size: var(--txt-lg); font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.chip-etiqueta { font-size: var(--txt-xs); color: var(--color-texto-secundario); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
 
 .kanban { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .kanban-columna h3 { margin: 0 0 8px; }
@@ -435,7 +454,7 @@ main { padding: 16px; }
   animation-delay: calc(var(--i, 0) * 30ms);
 }
 @keyframes barra-entrar { from { width: 0 !important; } }
-.barra-valor { font-size: var(--txt-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.barra-valor { font-size: var(--txt-sm); font-weight: 500; font-family: var(--fuente-mono); font-variant-numeric: tabular-nums; }
 
 /* Marca de objetivo, DENTRO de .barra-track y por encima del relleno, para que se vea tambien
    cuando la barra lo supera. .barra-track ya tiene position: relative (arriba); el marcador va
@@ -475,8 +494,13 @@ main { padding: 16px; }
 .tabla-scroll { overflow-x: auto; max-height: 70vh; overflow-y: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--color-borde); text-align: left; }
-thead th { position: sticky; top: 0; background: var(--color-bg-card); z-index: 1; }
-tbody tr:nth-child(even) { background: color-mix(in srgb, var(--color-bg) 60%, transparent); }
+thead th {
+  position: sticky; top: 0; background: var(--color-bg); z-index: 1;
+  font-size: var(--txt-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--color-texto-secundario);
+}
+tbody tr { transition: background-color var(--dur-rapida) var(--ease-entra); }
+tbody tr:hover { background: color-mix(in srgb, var(--color-acento) 5%, var(--color-bg-card)); }
 th[data-orden] { cursor: pointer; user-select: none; transition: color var(--dur-rapida) var(--ease-entra); }
 th[data-orden]:hover { color: var(--color-acento); }
 tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(--color-bg-card); }
@@ -798,7 +822,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 }
 .periodo-nav:hover { background: var(--color-acento-hover); color: var(--color-acento-texto); }
 .periodo-centro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 210px; }
-.periodo-etiqueta { font-size: var(--txt-xs); font-weight: 600; color: var(--color-acento-texto); white-space: nowrap; }
+.periodo-etiqueta { font-size: var(--txt-xs); font-weight: 500; color: var(--header-texto); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .periodo-centro input {
   padding: 4px 8px; border: 1px solid var(--color-borde); border-radius: 6px;
   background: var(--color-bg-card); color: var(--color-texto); font-size: var(--txt-sm);
@@ -849,8 +873,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    con un tile mas o menos no vuelve a partirse sin que nadie toque el CSS. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
 .tile { display: flex; flex-direction: column; gap: 2px; }
-.tile-valor { font-size: var(--txt-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-.tile-etiqueta { font-size: var(--txt-sm); font-weight: 600; }
+.tile-valor { font-size: var(--txt-2xl); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tile-etiqueta { font-size: var(--txt-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-texto-secundario); order: -1; margin-bottom: 4px; }
 .tile-detalle { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .tile-bajo .tile-valor { color: var(--color-bajo); }
 .tile-medio .tile-valor { color: var(--color-medio); }
@@ -922,14 +946,16 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    selector, y extraerlo a una clase compartida obligaria a tocar todos los selectores del
    archivo. Si se cambia un color de la paleta oscura, hay que cambiarlo en los dos lugares. */
 :root[data-theme="oscuro"] {
-  --color-bg: #0b1220;
-  --color-bg-card: #131c2e;
-  --color-texto: #e2e8f0;
-  --color-texto-secundario: #94a3b8;
-  --color-borde: #263449;
-  --color-acento: #3b6ea5;
-  --color-acento-hover: #5b8bc4;
-  --color-acento-texto: #0b1220;
+  --color-bg: #0a0e17;
+  --color-bg-card: #121826;
+  --color-texto: #e6ebf5;
+  --color-texto-secundario: #97a3b8;
+  --color-borde: #232c3d;
+  --color-acento: #8b85ff;
+  --color-acento-hover: #a9a4ff;
+  --color-acento-texto: #0a0e17;
+  --header-bg: #121826;
+  --header-texto: #e6ebf5;
   --color-destaque: #f0a94e;
 
   --color-alto: #4ade80;
@@ -938,16 +964,16 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   --color-sin-datos: #94a3b8;
 
   --sombra-reposo: none;
-  --sombra-hover: 0 4px 10px rgba(0, 0, 0, 0.3);
-  --sombra-flotante: 0 10px 24px rgba(0, 0, 0, 0.4);
+  --sombra-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --sombra-flotante: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
 
-  --chat-brillo: #f2f8ff;
-  --chat-plasma: #4f9de8;
-  --chat-glow: rgba(79, 157, 232, 0.55);
-  --chat-fondo: #17263d;
-  --chat-borde: #36557f;
-  --chat-cabecera: #22426b;
-  --chat-cabecera-texto: #e2e8f0;
+  --chat-brillo: #f3f2ff;
+  --chat-plasma: #8b85ff;
+  --chat-glow: rgba(139, 133, 255, 0.5);
+  --chat-fondo: #151a31;
+  --chat-borde: #343a6b;
+  --chat-cabecera: #1e1d4a;
+  --chat-cabecera-texto: #e6ebf5;
 
   --serie-1: #338ced; --serie-2: #00a888; --serie-3: #7b83eb; --serie-4: #e24d8b;
   --serie-5: #9887ef; --serie-otras: #475569;
@@ -958,42 +984,44 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    porque el @media de prefers-color-scheme ya piso los tokens del :root base. Sin este bloque,
    elegir "claro" en un sistema oscuro no hace nada visible. */
 :root[data-theme="claro"] {
-  --color-bg: #f8fafc;
+  --color-bg: #f6f8fb;
   --color-bg-card: #ffffff;
-  --color-texto: #0f172a;
-  --color-texto-secundario: #475569;
-  --color-borde: #e2e8f0;
-  --color-acento: #1e3a5f;
-  --color-acento-hover: #3b6ea5;
+  --color-texto: #0d1b2e;
+  --color-texto-secundario: #56657a;
+  --color-borde: #e3e8ef;
+  --color-acento: #4b45c6;
+  --color-acento-hover: #6a63e0;
   --color-acento-texto: #ffffff;
+  --header-bg: #ffffff;
+  --header-texto: #0d1b2e;
   --color-destaque: #b45309;
   --color-alto: #15803d;
   --color-medio: #a16207;
   --color-bajo: #b91c1c;
   --color-sin-datos: #64748b;
-  --sombra-reposo: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.06);
-  --sombra-hover: 0 4px 10px rgba(15, 23, 42, 0.1), 0 2px 4px rgba(15, 23, 42, 0.08);
-  --sombra-flotante: 0 10px 24px rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.08);
-  --chat-brillo: #eaf3ff;
-  --chat-plasma: #2e5f92;
-  --chat-glow: rgba(46, 95, 146, 0.34);
-  --chat-fondo: #eaf1fa;
-  --chat-borde: #b9cde4;
-  --chat-cabecera: #1e3a5f;
+  --sombra-reposo: 0 1px 1px rgba(13, 27, 46, 0.04);
+  --sombra-hover: 0 2px 5px rgba(50, 50, 93, 0.1), 0 1px 1.5px rgba(0, 0, 0, 0.07);
+  --sombra-flotante: 0 13px 27px -5px rgba(50, 50, 93, 0.25), 0 8px 16px -8px rgba(0, 0, 0, 0.3);
+  --chat-brillo: #eeedff;
+  --chat-plasma: #4b45c6;
+  --chat-glow: rgba(75, 69, 198, 0.34);
+  --chat-fondo: #f3f2fd;
+  --chat-borde: #d2cff4;
+  --chat-cabecera: #142a5c;
   --chat-cabecera-texto: #ffffff;
   --serie-1: #257de0; --serie-2: #00a383; --serie-3: #4338ca; --serie-4: #d6336c;
   --serie-5: #6a4ce2; --serie-otras: #94a3b8;
   color-scheme: light;
 }
 
-/* Botones cuadrados de la fila de titulo (tema y ayuda). Van sobre --color-acento, asi que se
+/* Botones cuadrados de la fila de titulo (tema y ayuda). Van sobre --header-bg, asi que se
    dibujan con velos blancos como .btn-descarga--secundario en vez de --color-borde, que sobre el
    azul del encabezado no se ve. */
 .btn-icono {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--alto-control); height: var(--alto-control); padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08); color: var(--color-acento-texto); cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); color: var(--header-texto); cursor: pointer;
   font-size: var(--txt-sm); font-weight: 600; line-height: 1;
   transition: background-color var(--dur-rapida) var(--ease-entra);
 }
@@ -1012,9 +1040,9 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   margin-bottom: 0;
   background: rgba(255, 255, 255, 0.14);
   border-color: transparent;
-  color: var(--color-acento-texto);
+  color: var(--header-texto);
 }
-#chips-globales .chip-filtro-activo button { color: var(--color-acento-texto); }
+#chips-globales .chip-filtro-activo button { color: var(--header-texto); }
 
 #print-encabezado { display: none; }
 
@@ -1146,7 +1174,7 @@ kbd {
 }
 
 .descarga-grupo { display: inline-flex; gap: var(--sp-1); }
-.btn-descarga--secundario { background: transparent; color: var(--color-acento-texto); }
+.btn-descarga--secundario { background: transparent; color: var(--header-texto); }
 .btn-descarga--secundario:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
 
 /* Histograma de cierre: columnas de alto proporcional, con el conteo arriba y la etiqueta
@@ -1283,3 +1311,195 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .divergente-barra { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .magnitud-excluidos:not([open]) > *:not(summary) { display: block; }
 }
+
+/* ===== Estilo 2026-12-10, segunda vuelta ("se sigue viendo igual") =====
+   Va al final y dentro de @media screen a proposito: pisa las reglas de arriba por orden (misma
+   especificidad) sin tocar la vista impresa, que tiene su propio bloque @media print.
+   Lenguaje: barra superior clara con marca, controles segmentados, cifras en tinta con el color
+   de estado en un punto, barras finas y planas, heatmap en tonos suaves. */
+@media screen {
+  #app-header { border-bottom: 1px solid var(--color-borde); }
+  #tabs { background: var(--header-bg); }
+  #tabs button { font-size: var(--txt-sm); font-weight: 500; }
+
+  /* Marca: cuadrado indigo con las iniciales "CI" (Control Interno), a la izquierda del titulo y
+     ocupando las dos lineas. El brillo radial arriba a la izquierda le da volumen sin otro color.
+     `content: "CI" / ""` deja el texto alternativo vacio: el lector de pantalla ya lee el titulo
+     completo, y sin eso diria "CI PANEL DE CONTROL". La primera declaracion es el respaldo para
+     navegadores que no entienden esa sintaxis. */
+  #app-header h1 {
+    display: grid; grid-template-columns: 32px auto; column-gap: 10px; align-items: center;
+    font-size: var(--txt-sm); letter-spacing: 0.01em;
+  }
+  #app-header h1::before {
+    content: "CI";
+    content: "CI" / "";
+    grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 13px; font-weight: 700; letter-spacing: -0.04em; line-height: 1;
+    color: #ffffff; text-shadow: 0 1px 1px rgba(20, 16, 80, 0.45);
+    font-variant-numeric: normal; text-transform: none;
+    background:
+      radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 55%),
+      linear-gradient(135deg, #7a73ea 0%, #4b45c6 55%, #2b2a78 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 1px 2px rgba(50, 50, 93, 0.25);
+  }
+  .header-subtitulo { color: var(--color-texto-secundario); opacity: 1; }
+  #ultima-actualizacion, .periodo-etiqueta { color: var(--color-texto-secundario); opacity: 1; }
+
+  /* Botones: primario indigo, secundarios blancos con borde. Sobre la barra clara ya no hacen
+     falta los velos blancos. */
+  .btn-icono, .btn-descarga--secundario {
+    background: var(--color-bg-card); border: 1px solid var(--color-borde); color: var(--color-texto);
+    box-shadow: 0 1px 1px rgba(13, 27, 46, 0.05);
+  }
+  .btn-icono:hover, .btn-descarga--secundario:hover:not(:disabled) { background: var(--color-bg); }
+  .btn-descarga:not(.btn-descarga--secundario) {
+    background: var(--color-acento); border-color: transparent; color: var(--color-acento-texto);
+    font-weight: 500; box-shadow: 0 1px 2px rgba(50, 50, 93, 0.25);
+  }
+  .btn-descarga:not(.btn-descarga--secundario):hover:not(:disabled) { background: var(--color-acento-hover); }
+  .btn-descarga.btn-descarga--listo { background: var(--color-alto); }
+  #filtros-mobile summary:hover { background: var(--color-bg); }
+  #chips-globales .chip-filtro-activo {
+    background: color-mix(in srgb, var(--color-acento) 10%, var(--color-bg-card));
+    border-color: color-mix(in srgb, var(--color-acento) 28%, transparent); color: var(--color-acento);
+  }
+  #chips-globales .chip-filtro-activo button { color: var(--color-acento); }
+  .periodo-nav:hover { background: var(--color-bg); color: var(--color-texto); }
+
+  /* Control segmentado: la opcion activa es una "tarjeta" blanca, no un relleno de color.
+     2 de borde + 4 de padding + 26 del boton = --alto-control (32), igual que el resto. */
+  .toggle { background: var(--color-bg); border-radius: 8px; padding: 2px; gap: 2px; }
+  .toggle-btn {
+    height: calc(var(--alto-control) - 6px); border-radius: 6px; background: transparent;
+    color: var(--color-texto-secundario); font-weight: 500;
+    transition: color var(--dur-rapida) var(--ease-entra), background-color var(--dur-rapida) var(--ease-entra);
+  }
+  .toggle-btn:hover { color: var(--color-texto); }
+  .toggle-btn.toggle-activo {
+    background: var(--color-bg-card); color: var(--color-acento); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(13, 27, 46, 0.14), 0 0 0 1px var(--color-borde);
+  }
+
+  main h2 { font-size: var(--txt-lg); }
+
+  /* Tiles: la cifra en tinta; el estado lo dice un punto de color junto a la etiqueta. */
+  .tile-valor, .tile-bajo .tile-valor, .tile-medio .tile-valor, .tile-destaque .tile-valor {
+    color: var(--color-texto); font-weight: 500; font-size: var(--txt-3xl); line-height: 1.1;
+  }
+  .tile-bajo .tile-etiqueta::before, .tile-medio .tile-etiqueta::before, .tile-destaque .tile-etiqueta::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    margin-right: 6px; vertical-align: 1px;
+  }
+  .tile-bajo .tile-etiqueta::before { background: var(--color-bajo); }
+  .tile-medio .tile-etiqueta::before { background: var(--color-medio); }
+  .tile-destaque .tile-etiqueta::before { background: var(--color-destaque); }
+  .card { padding: 20px; }
+
+  /* Donut y barras: finos y planos. */
+  .donut-relleno { stroke-width: 7; }
+  .donut-fondo { stroke-width: 7; stroke: color-mix(in srgb, var(--color-texto) 8%, transparent); }
+  .donut-texto { font-weight: 500; }
+  .barra-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-texto) 7%, transparent); }
+  .barra-relleno { border-radius: 999px; }
+  .barra-alto { background: var(--color-alto); }
+  .barra-medio { background: var(--color-medio); }
+  .barra-bajo { background: var(--color-bajo); }
+  .barra-sin_datos { background: var(--color-sin-datos); }
+  .barra-accent { background: var(--color-acento); }
+  .apilada { height: 8px; }
+  .histo-barra { max-width: 56px; border-radius: 4px 4px 0 0; background: var(--color-acento); }
+  .histo-barra--medio { background: var(--color-medio); }
+  .histo-barra--bajo { background: var(--color-bajo); }
+
+  /* Heatmap: fondo suave del color de estado y la cifra en ese color, no bloques saturados. */
+  .celda-valor { border-radius: 6px; font-weight: 600; }
+  .celda-valor.celda-alto { background: color-mix(in srgb, var(--color-alto) 14%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-alto) 82%, var(--color-texto)); }
+  .celda-valor.celda-medio { background: color-mix(in srgb, var(--color-medio) 16%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-medio) 82%, var(--color-texto)); }
+  .celda-valor.celda-bajo { background: color-mix(in srgb, var(--color-bajo) 14%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-bajo) 82%, var(--color-texto)); }
+}
+
+/* ===== Estilo 2026-12-10, tercera vuelta ("lo mas lejos posible") =====
+   Pagina plana: el fondo es el de las tarjetas, las secciones dejan de ser recuadros y se separan
+   por aire y lineas finas, los KPIs forman una franja continua con divisores verticales, los
+   estados en tablas son pildoras suaves y los campos tienen anillo de foco indigo. Mismo criterio
+   que el bloque anterior: al final y solo en pantalla. */
+@media screen {
+  body { background: var(--color-bg-card); }
+  main { padding: 28px 24px 96px; }
+  main h2 { margin: 44px 0 14px; }
+  .ejec-ranking-encabezado h2 { margin: 0; }
+
+  /* Las secciones dejan de ser recuadros. Quedan con caja solo las tarjetas del kanban (son items
+     de una lista, no secciones) y el login. */
+  .card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
+  .card.kanban-tarjeta, .card.login-card {
+    background: var(--color-bg-card); border: 1px solid var(--color-borde); border-radius: var(--radio-card);
+    box-shadow: 0 1px 2px rgba(13, 27, 46, 0.05); padding: 12px 14px;
+  }
+  .card.login-card { padding: 28px; box-shadow: var(--sombra-flotante); }
+  #login-screen { background: var(--color-bg); }
+  .evolucion-volumen { border-top: 1px solid var(--color-borde); padding-top: 28px; margin-top: 36px; }
+
+  /* Hero: la cifra principal sin caja, como el saldo de una cuenta. */
+  .ejec-hero, .kpi-hero { padding: 0 0 8px; }
+  .kpi-detalle { font-size: var(--txt-base); color: var(--color-texto-secundario); }
+
+  /* Franja de KPIs: una sola banda con divisores, no cinco tarjetas sueltas. */
+  .tiles, .chips {
+    gap: 0; border-top: 1px solid var(--color-borde); border-bottom: 1px solid var(--color-borde);
+    margin: 20px 0 8px;
+  }
+  .tiles > .tile, .chips > .chip {
+    background: transparent; border: none; border-radius: 0; box-shadow: none;
+    border-left: 1px solid var(--color-borde); padding: 18px 20px;
+  }
+  .tiles > .tile:first-child, .chips > .chip:first-child { border-left: none; padding-left: 4px; }
+  .tile-clickeable:hover, .chip:hover {
+    background: color-mix(in srgb, var(--color-acento) 4%, var(--color-bg-card));
+    box-shadow: none; transform: none;
+  }
+  .tile-activo { box-shadow: inset 0 -2px 0 var(--color-acento); }
+  .chip-valor { font-size: var(--txt-2xl); font-weight: 500; letter-spacing: -0.02em; color: var(--color-texto); }
+  /* Chips de Resumen: mismo orden que los tiles (etiqueta arriba) y el estado en un punto. */
+  .badge-alto, .badge-cumplida, .badge-cumplida_a_tiempo { --punto: var(--color-alto); }
+  .badge-medio, .badge-en_plazo, .badge-cumplida_tarde { --punto: var(--color-medio); }
+  .badge-bajo, .badge-vencida, .badge-vencida_abierta { --punto: var(--color-bajo); }
+  .badge-sin_datos { --punto: var(--color-sin-datos); }
+  .chip-etiqueta { order: -1; margin-bottom: 4px; }
+  .chip .chip-etiqueta::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    margin-right: 6px; vertical-align: 1px; background: var(--punto, var(--color-borde));
+  }
+
+  /* Estados dentro de tablas: pildora suave del color del estado. */
+  td span[class*="badge-"] {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+    font-size: var(--txt-xs); font-weight: 600; white-space: nowrap;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  /* Campos: blancos con borde y anillo de foco indigo en vez del contorno del navegador. */
+  #desglose-buscador, #anomalias-buscador, #evolucion-buscador,
+  #filtros-controles select, #filtros-controles input, .multiselect-btn, .periodo-nav {
+    background: var(--color-bg-card); border: 1px solid var(--color-borde);
+    box-shadow: 0 1px 1px rgba(13, 27, 46, 0.05);
+    transition: border-color var(--dur-rapida) var(--ease-entra), box-shadow var(--dur-rapida) var(--ease-entra);
+  }
+  input:focus-visible, select:focus-visible, .multiselect-btn:focus-visible {
+    outline: none; border-color: var(--color-acento);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-acento) 24%, transparent);
+  }
+
+  /* Tablas a todo el ancho, con una linea arriba en vez de caja. */
+  .tabla-scroll { border-top: 1px solid var(--color-borde); }
+  th, td { padding: 10px 12px; }
+}
+
+@media screen and (max-width: 640px) {
+  main { padding: 20px 16px 96px; }
+  .tiles > .tile, .chips > .chip { border-left: none; border-top: 1px solid var(--color-borde); padding-left: 4px; }
+  .tiles > .tile:first-child, .chips > .chip:first-child { border-top: none; }
+}
+
