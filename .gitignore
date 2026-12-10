@@ -9,3 +9,6 @@ tests/test_informe_ejecutivo_mensual.py
 
 # Log local de renovar_diario.bat (Task Scheduler)
 renovar_diario.log
+
+# Capturas de revision visual (Playwright MCP)
+.playwright-mcp/
