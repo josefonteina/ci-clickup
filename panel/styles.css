@@ -1507,6 +1507,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 /* ---------- Pestaña Mapa (mapa.js / mapaLeaflet.js) ---------- */
 .mapa-cabecera { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
 .mapa-cabecera p { margin: 4px 0 0; color: var(--color-texto-secundario); font-size: var(--txt-sm); max-width: 60ch; }
+.mapa-filtros { display: flex; flex-wrap: wrap; gap: 12px; }
 .mapa-filtro { display: flex; flex-direction: column; gap: 4px; font-size: var(--txt-xs); color: var(--color-texto-secundario); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
 .mapa-filtro select {
   height: var(--alto-control, 32px); min-width: 220px; padding: 0 8px; font: inherit; font-size: var(--txt-sm);

@@ -444,6 +444,8 @@ function renderizarTab(tab) {
       ...opcionesVentana,
       coords: state.snapshot.sucursales_coords ?? [],
       auditor: state.mapaAuditor,
+      empresas: [...new Set(state.snapshot.instances.map((i) => i.empresa))].sort(),
+      empresa: state.empresa,
     });
     dibujarMapa(puntos);
   } else if (tab === "calidad") {
@@ -821,6 +823,14 @@ function wireFiltroSucursal() {
 function wireMapa() {
   const tab = document.getElementById("tab-mapa");
   tab.addEventListener("change", (e) => {
+    if (e.target.id === "mapa-empresa") {
+      // Delega en el filtro de empresa del encabezado: una sola fuente de verdad, y reusa su
+      // handler (vacia sucursales, repuebla el dropdown, limpia el drill-down de Evolucion).
+      const global = document.getElementById("filtro-empresa");
+      global.value = e.target.value;
+      global.dispatchEvent(new Event("change"));
+      return;
+    }
     if (e.target.id !== "mapa-auditor") return;
     state.mapaAuditor = e.target.value;
     rerender();

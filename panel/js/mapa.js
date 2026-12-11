@@ -101,6 +101,7 @@ export function popupUbicacionHTML(u) {
 
 export function renderMapa(container, instances, {
   ventana, anio, mes, fecha, coords, auditor = "", ahora = new Date(),
+  empresas = [], empresa = "todas",
 }) {
   const sinDatosDeUbicacion = !coords || coords.length === 0;
   const puntos = puntosDelMapa(instances, coords, { ventana, anio, mes, fecha, auditor }, ahora);
@@ -109,6 +110,12 @@ export function renderMapa(container, instances, {
 
   const opciones = [`<option value="">Todos los auditores</option>`, ...auditores.map((a) =>
     `<option value="${escapeHtml(a)}"${a === auditor ? " selected" : ""}>${escapeHtml(a)}</option>`)].join("");
+
+  // El select de empresa NO es un filtro propio del mapa: app.js lo conecta al filtro global
+  // del encabezado (state.empresa), asi que `instances` ya llega recortado a esa empresa.
+  const opcionesEmpresa = [`<option value="todas">Todas las empresas</option>`, ...empresas.map((e) =>
+    `<option value="${escapeHtml(e)}"${e === empresa ? " selected" : ""}>${escapeHtml(e)}</option>`)].join("");
+  const hayEmpresa = empresa && empresa !== "todas";
 
   const filas = puntos.ubicaciones
     .flatMap((u) => u.sucursales.map((s) => ({ ...s, lat: u.lat, lng: u.lng })))
@@ -137,9 +144,14 @@ export function renderMapa(container, instances, {
           <h2>Mapa de sucursales</h2>
           <p class="ejec-nota">Cada punto es una ubicación, coloreada por el % de cumplimiento del período. El auditor se ubica en la sucursal de la tarea que reporta.</p>
         </div>
-        <label class="mapa-filtro">Auditor
-          <select id="mapa-auditor">${opciones}</select>
-        </label>
+        <div class="mapa-filtros">
+          <label class="mapa-filtro">Empresa
+            <select id="mapa-empresa">${opcionesEmpresa}</select>
+          </label>
+          <label class="mapa-filtro">Auditor
+            <select id="mapa-auditor">${opciones}</select>
+          </label>
+        </div>
       </div>
       <div class="mapa-leyenda" aria-hidden="true">
         <span><i class="mapa-punto mapa-punto--alto"></i>≥ 80%</span>
@@ -151,7 +163,7 @@ export function renderMapa(container, instances, {
       <div id="mapa-leaflet" role="region" aria-label="Mapa de sucursales"></div>
     </div>
     <div class="card">
-      <h2>Sucursales ${auditor ? `donde reporta ${escapeHtml(auditor)}` : "en el período"}</h2>
+      <h2>Sucursales ${hayEmpresa ? `de ${escapeHtml(empresa)}` : ""}${auditor ? ` donde reporta ${escapeHtml(auditor)}` : hayEmpresa ? "" : "en el período"}</h2>
       ${filas ? `<div class="tabla-scroll"><table>
         <thead><tr><th>Sucursal</th><th>Empresa</th><th>Auditor(es)</th><th class="num">Cumplimiento</th><th class="num">Con anomalías</th></tr></thead>
         <tbody>${filas}</tbody>

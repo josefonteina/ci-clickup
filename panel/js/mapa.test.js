@@ -121,3 +121,15 @@ test("popupUbicacionHTML lista cada sucursal con empresa, auditor y anomalias, e
   assert.match(html, /Ana/);
   assert.match(html, /2 con anomalías/);
 });
+
+test("renderMapa ofrece el filtro de empresa con la elegida marcada", () => {
+  const c = {};
+  renderMapa(c, [inst({})], {
+    ...OPC, coords: COORDS, auditor: "", ahora: AHORA, empresas: ["E1", "E<2>"], empresa: "E1",
+  });
+  assert.match(c.innerHTML, /id="mapa-empresa"/);
+  assert.match(c.innerHTML, /<option value="todas">Todas las empresas<\/option>/);
+  assert.match(c.innerHTML, /<option value="E1" selected>E1<\/option>/);
+  assert.match(c.innerHTML, /E&lt;2&gt;/);
+  assert.match(c.innerHTML, /Sucursales de E1/);
+});
