@@ -4,6 +4,7 @@
 // se abre la pestaña Mapa: las otras seis no pagan nada por ella. Toca el DOM real, asi que no
 // tiene tests (igual que las funciones wire* de app.js): se verifica mirando el panel.
 import { popupUbicacionHTML } from "./mapa.js";
+import { escapeHtml } from "./charts.js";
 
 const LEAFLET = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4";
 const CENTRO_PARAGUAY = [-23.4, -58.4];
@@ -66,7 +67,7 @@ export async function dibujarMapa(puntos) {
       color: "#ffffff", weight: 2, fillColor: colorDe(u.nivel), fillOpacity: 0.9,
     })
       .bindTooltip(n === 1
-        ? `${u.sucursales[0].sucursal} · ${u.cumplimiento.porcentaje ?? "—"}%`
+        ? `${escapeHtml(u.sucursales[0].sucursal)} · ${u.cumplimiento.porcentaje ?? "—"}%`
         : `${n} sucursales · ${u.cumplimiento.porcentaje ?? "—"}%`)
       .bindPopup(popupUbicacionHTML(u), { maxWidth: 360 });
     marcador.addTo(capa);
