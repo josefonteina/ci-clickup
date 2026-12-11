@@ -1,0 +1,308 @@
+[
+  {
+    "empresa": "APOLO IMPORT SA",
+    "sucursal": "CDE",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "APOLO IMPORT SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "APOLO IMPORT SA",
+    "sucursal": "SANTA TERESA",
+    "lat": -25.2855,
+    "lng": -57.558107
+  },
+  {
+    "empresa": "APOLO IMPORT SA",
+    "sucursal": "TIENDA",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "APOLO IMPORT SA",
+    "sucursal": "VE",
+    "lat": -25.384661,
+    "lng": -57.592551
+  },
+  {
+    "empresa": "BETANZOS SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "CASAGRANDE SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "COTA SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "DON JOSE AGROGANADERA SA",
+    "sucursal": "GUAZU RENDA",
+    "lat": -21.146696,
+    "lng": -59.431395
+  },
+  {
+    "empresa": "DON JOSE AGROGANADERA SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "DON JOSE AGROGANADERA SA",
+    "sucursal": "YASYRETA",
+    "lat": -19.972099,
+    "lng": -58.909217
+  },
+  {
+    "empresa": "DUCHEFF SA",
+    "sucursal": "CDE",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "DUCHEFF SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "DUCHEFF SA",
+    "sucursal": "SAN LORENZO",
+    "lat": -25.343603,
+    "lng": -57.484515
+  },
+  {
+    "empresa": "EMPOWER SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "GREENPOINT SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "LOGIPAR SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "MONTA SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX ABASTO",
+    "lat": -25.324902,
+    "lng": -57.57207
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX AHO AHO",
+    "lat": -25.2712,
+    "lng": -57.490385
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX ARATIRI",
+    "lat": -25.346386,
+    "lng": -57.478164
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX CAPIATA R1",
+    "lat": -25.384617,
+    "lng": -57.470448
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX LUQUE",
+    "lat": -25.27597,
+    "lng": -57.485477
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX MARIANO",
+    "lat": -25.231273,
+    "lng": -57.539108
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX MATRIZ",
+    "lat": -25.265099,
+    "lng": -57.505852
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX MINGA GUAZU",
+    "lat": -25.490374,
+    "lng": -54.742613
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX MOG",
+    "lat": -25.367423,
+    "lng": -57.516595
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "BOX SAN JOSE",
+    "lat": -25.515484,
+    "lng": -54.644003
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CD FRUVER",
+    "lat": -25.214254,
+    "lng": -57.506505
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CD JACARANDA",
+    "lat": -25.312845,
+    "lng": -57.542637
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CD LUQUE",
+    "lat": -25.265099,
+    "lng": -57.505852
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CD SAN LORENZO",
+    "lat": -25.343603,
+    "lng": -57.484515
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CD VILLA ELISA",
+    "lat": -25.384661,
+    "lng": -57.592551
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CPA ATOMATADOS",
+    "lat": -25.287106,
+    "lng": -57.461444
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "CPA PANADERIA",
+    "lat": -25.287106,
+    "lng": -57.461444
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ GRAL AQUINO",
+    "lat": -25.280746,
+    "lng": -57.534464
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ JACARANDA",
+    "lat": -25.312845,
+    "lng": -57.542637
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ LAGUNA GRANDE",
+    "lat": -25.318861,
+    "lng": -57.517963
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ LAS PALMERAS",
+    "lat": -25.368504,
+    "lng": -57.424622
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ LEOPARDI",
+    "lat": -25.346807,
+    "lng": -57.549606
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ MATRIZ",
+    "lat": -25.265099,
+    "lng": -57.505852
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ MORA CUE",
+    "lat": -25.234488,
+    "lng": -57.475449
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ PIQUETE CUE",
+    "lat": -25.133162,
+    "lng": -57.479622
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ PRIMAVERA",
+    "lat": -25.271873,
+    "lng": -57.47562
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ VILLA ADELA",
+    "lat": -25.265099,
+    "lng": -57.505852
+  },
+  {
+    "empresa": "NEOMARKET SA",
+    "sucursal": "LJ YPACARAI",
+    "lat": -25.40343,
+    "lng": -57.284311
+  },
+  {
+    "empresa": "SANTA MONICA SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "TIEAGRI SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "TRENTINO SA",
+    "sucursal": "CDE",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "TRENTINO SA",
+    "sucursal": "MATRIZ",
+    "lat": -25.495647,
+    "lng": -54.728986
+  },
+  {
+    "empresa": "TRENTINO SA",
+    "sucursal": "VE",
+    "lat": -25.384661,
+    "lng": -57.592551
+  }
+]

@@ -2,7 +2,7 @@
 // Genera fixtures/snapshot-demo.json -- datos sinteticos para QA visual local.
 // Determinista a proposito (sin Math.random) para que dos corridas den el mismo archivo
 // y un cambio visual en el panel no se confunda con un cambio de datos.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const EMPRESAS = ["NEOMARKET SA", "APOLO IMPORT SA", "DUCHEFF SA", "TRENTINO SA"];
 const SUCURSALES = {
@@ -165,6 +165,8 @@ const snapshot = {
   generated_at: new Date(Date.UTC(ANIO, 7, 20, 12, 0, 0)).toISOString(),
   instances,
   unidades_evidencia: { grupos, unidades },
+  // Las coordenadas reales del repo: las sucursales del fixture usan nombres del Excel real.
+  sucursales_coords: JSON.parse(readFileSync(new URL("../../sucursales_coordenadas.json", import.meta.url), "utf-8")),
 };
 writeFileSync(new URL("./snapshot-demo.json", import.meta.url), JSON.stringify(snapshot));
 console.log(`snapshot-demo.json: ${instances.length} instancias`);

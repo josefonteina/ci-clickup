@@ -11,7 +11,7 @@
 // por separado, lo que permitia estados internamente inconsistentes.
 
 export const VENTANAS = ["dia", "semana", "quincena", "mes", "trimestre", "anio"];
-export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad"];
+export const TABS = ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad", "mapa"];
 export const PROBLEMAS_CALIDAD = ["declara_con_sin_criterio", "declara_sin_con_criterio", "sin_resultado", "sin_responsable"];
 export const AGRUPACIONES = ["area", "frecuencia", "sucursal", "responsable", "tipo"];
 export const MODOS_EVOLUCION = ["empresa", "sucursal", "sector", "tarea"];
@@ -30,6 +30,7 @@ export const CAMPOS_VISTA = [
   "desgloseBusqueda", "anomaliasBusqueda", "evolucionBusqueda",
   "desgloseOrden", "anomaliasOrden",
   "calidadBusqueda", "calidadOrden", "calidadFiltroProblema",
+  "mapaAuditor",
 ];
 
 // Claves cortas para que el hash quede legible al compartirlo por chat o correo.
@@ -39,6 +40,7 @@ const CLAVES_SIMPLES = {
   ejecutivoModo: "jm", ejecutivoEmpresa: "je", anomaliasModo: "am", anomaliasRankingModo: "ar",
   desgloseBusqueda: "q_d", anomaliasBusqueda: "q_a", evolucionBusqueda: "q_e",
   calidadBusqueda: "q_c", calidadFiltroProblema: "f_p",
+  mapaAuditor: "au",
 };
 
 const CLAVES_ORDEN = { desgloseOrden: "o_d", anomaliasOrden: "o_a", calidadOrden: "o_c" };
@@ -77,6 +79,8 @@ export function crearEstadoInicial(now = new Date()) {
     calidadBusqueda: "",
     calidadOrden: null,
     calidadFiltroProblema: null,
+    // "" = todos. Nombre del auditor tal como lo trae `responsable` (username de ClickUp).
+    mapaAuditor: "",
   };
 }
 

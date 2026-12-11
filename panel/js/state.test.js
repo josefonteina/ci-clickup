@@ -104,7 +104,7 @@ test("deserializarEstado: ignora parametros desconocidos sin romper", () => {
 
 test("VENTANAS y TABS exponen los valores que la UI ofrece", () => {
   assert.deepEqual(VENTANAS, ["dia", "semana", "quincena", "mes", "trimestre", "anio"]);
-  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad"]);
+  assert.deepEqual(TABS, ["ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad", "mapa"]);
 });
 
 test("crearEstadoInicial: sucursales arranca como lista vacia (= todas las sucursales)", () => {

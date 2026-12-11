@@ -179,10 +179,10 @@ def test_system_instruction_prohibe_recalcular_los_numeros_del_tool():
     assert "recalcules" in texto or "recalcular" in texto
 
 
-def test_pestanas_panel_describe_las_seis_pestanas_reales():
+def test_pestanas_panel_describe_las_siete_pestanas_reales():
     assert "Ejecutivo" in chat.PESTANAS_PANEL
-    assert "EXACTAMENTE estas 6" in chat.PESTANAS_PANEL
-    for pestana in ("Ejecutivo", "Resumen", "Desglose", "Evolucion", "Anomalias", "Calidad"):
+    assert "EXACTAMENTE estas 7" in chat.PESTANAS_PANEL
+    for pestana in ("Ejecutivo", "Resumen", "Desglose", "Evolucion", "Anomalias", "Calidad", "Mapa"):
         assert pestana in chat.PESTANAS_PANEL
     # La pestaña Historico se quito el 2026-11-26: el chat no debe ofrecerla.
     assert "Historico" not in chat.PESTANAS_PANEL

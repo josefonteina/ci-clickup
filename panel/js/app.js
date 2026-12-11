@@ -6,6 +6,8 @@ import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { renderCalidad } from "./calidad.js";
+import { renderMapa } from "./mapa.js";
+import { dibujarMapa, irAUbicacion } from "./mapaLeaflet.js";
 import { crearEstadoInicial, serializarEstado, deserializarEstado, isoDeFecha, TABS } from "./state.js";
 import { aplicarTema, leerPreferencia, siguientePreferencia } from "./tema.js";
 import { debeRevalidar, textoFrescura, urlSnapshot, INTERVALO_REVALIDACION_MS, INTERVALO_FRESCURA_MS } from "./vivo.js";
@@ -437,6 +439,13 @@ function renderizarTab(tab) {
       tabla: state.snapshot.unidades_evidencia ?? null,
       referencia: state.snapshot.instances,
     });
+  } else if (tab === "mapa") {
+    const puntos = renderMapa(document.getElementById("tab-mapa"), filtradas, {
+      ...opcionesVentana,
+      coords: state.snapshot.sucursales_coords ?? [],
+      auditor: state.mapaAuditor,
+    });
+    dibujarMapa(puntos);
   } else if (tab === "calidad") {
     renderCalidad(document.getElementById("tab-calidad"), filtradas, {
       ...opcionesVentana,
@@ -809,6 +818,19 @@ function wireFiltroSucursal() {
   });
 }
 
+function wireMapa() {
+  const tab = document.getElementById("tab-mapa");
+  tab.addEventListener("change", (e) => {
+    if (e.target.id !== "mapa-auditor") return;
+    state.mapaAuditor = e.target.value;
+    rerender();
+  });
+  tab.addEventListener("click", (e) => {
+    const ir = e.target.closest("[data-mapa-ir]");
+    if (ir) irAUbicacion(ir.dataset.mapaIr);
+  });
+}
+
 function wireFiltros() {
   document.getElementById("filtro-empresa").addEventListener("change", (e) => {
     state.empresa = e.target.value;
@@ -1165,6 +1187,7 @@ async function iniciarDashboard() {
   if (!dashboardInitialized) {
     poblarFiltros(state.snapshot.instances);
     wireFiltros();
+    wireMapa();
     wireScrollShadow();
     wireAlturaHeader();
     wireFiltrosMobile();

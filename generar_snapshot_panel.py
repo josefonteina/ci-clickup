@@ -420,7 +420,23 @@ def _extraer_task_id(referencia: str) -> str:
     return referencia
 
 
-def build_snapshot(instances: list, unidades_evidencia: dict = None) -> dict:
+COORDENADAS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sucursales_coordenadas.json")
+
+
+def cargar_coordenadas_sucursales(path: str = COORDENADAS_PATH) -> list:
+    """Ubicacion de cada (empresa, sucursal) para la pestaña Mapa del panel.
+
+    El mapa es accesorio: un archivo ausente o roto devuelve [] con un [WARN] y el
+    snapshot se publica igual (el panel muestra el mapa vacio con un aviso)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"[WARN] No se pudieron leer las coordenadas de sucursales ({path}): {e}")
+        return []
+
+
+def build_snapshot(instances: list, unidades_evidencia: dict = None, sucursales_coords: list = None) -> dict:
     """Construye el snapshot con timestamp de generación e instancias.
 
     unidades_evidencia (unidades_evidencia.tabla_para_snapshot) dice en qué unidad se cargó
@@ -435,6 +451,9 @@ def build_snapshot(instances: list, unidades_evidencia: dict = None) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "instances": instances,
         "unidades_evidencia": unidades_evidencia or {"grupos": {}, "unidades": {}},
+        # Dato del repo (sucursales_coordenadas.json), no de ClickUp: como unidades_evidencia,
+        # viaja aparte de las instancias y no pasa por panel:instances_cache.
+        "sucursales_coords": sucursales_coords or [],
     }
 
 
@@ -526,7 +545,7 @@ def generate(excel_path: str, año: int = None, forzar: list = None) -> dict:
     instances_archivadas = cargar_instancias_archivadas(año, upstash_url, upstash_token)
     instances = merge_instancias(instances_vivas, instances_archivadas)
 
-    snapshot = build_snapshot(instances, tabla_para_snapshot(all_tasks))
+    snapshot = build_snapshot(instances, tabla_para_snapshot(all_tasks), cargar_coordenadas_sucursales())
     publish_snapshot(snapshot, upstash_url, upstash_token)
     try:
         _upstash_set(

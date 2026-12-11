@@ -44,6 +44,7 @@ panel/                                  → dashboard web (Panel de Control): fr
 .github/workflows/archivar_no_ejecutadas.yml → corre archivar_no_ejecutadas.py el día 5 de cada mes (disparado por QStash)
 .github/workflows/purgar_instancias_antiguas.yml → corre purgar_instancias_antiguas.py el día 5 de cada mes (disparado por QStash)
 feriados.json                          → feriados nacionales Paraguay 2026-2027
+sucursales_coordenadas.json            → lat/lng de cada (empresa, sucursal) para la pestaña Mapa del panel; viaja en el snapshot
 tests/                                 → pytest
 ```
 
@@ -339,8 +340,8 @@ Recorre todas las empresas del Excel en ClickUp (Space → Folder → Lista → 
 
 ## Panel de Control (dashboard web)
 
-Dashboard de solo lectura para gerencia y auditores: % de cumplimiento y anomalías, en 6 pestañas
-(Ejecutivo, Resumen, Desglose, Anomalías, Evolución, Calidad) más un chat de IA. La pestaña
+Dashboard de solo lectura para gerencia y auditores: % de cumplimiento y anomalías, en 7 pestañas
+(Ejecutivo, Resumen, Desglose, Anomalías, Evolución, Calidad, Mapa) más un chat de IA. La pestaña
 Histórico se quitó el 2026-11-26 a pedido del usuario (no aportaba y engordaba el snapshot):
 `panel:historico_no_ejecutadas` ya no se embebe en `panel:snapshot` ni la consulta el chat.
 
@@ -547,7 +548,8 @@ pero solo corre si la sesión está activa (modo interactivo).
 ## Agregar una nueva sucursal a una empresa existente
 
 1. Agregar filas en `ci_clickup.xlsx` con `EMPRESA` = empresa existente y `SUCURSAL` = nombre nuevo.
-2. Ejecutar (solo crea la nueva lista, no toca las existentes gracias a `--sucursal`):
+2. Cargar su ubicación en `sucursales_coordenadas.json` (Google Maps → clic derecho → copiar coordenadas); `test_toda_sucursal_del_excel_tiene_coordenadas` falla hasta hacerlo. También al renombrar una sucursal.
+3. Ejecutar (solo crea la nueva lista, no toca las existentes gracias a `--sucursal`):
    ```bash
    python create_tasks.py --empresa "APOLO IMPORT SA" --anio 2026 --excel ci_clickup.xlsx --sucursal "NUEVA SUC" --keep-old
    ```

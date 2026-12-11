@@ -519,6 +519,30 @@ def test_build_snapshot_publica_la_tabla_de_unidades_de_evidencia():
     assert snapshot["unidades_evidencia"] == tabla
 
 
+def test_build_snapshot_publica_las_coordenadas_de_sucursales():
+    coords = [{"empresa": "NEOMARKET SA", "sucursal": "BOX MOG", "lat": -25.36, "lng": -57.51}]
+    snapshot = generar_snapshot_panel.build_snapshot([{"cod": 1}], None, coords)
+    assert snapshot["sucursales_coords"] == coords
+    # Sin coordenadas la clave igual viaja, vacía (nunca ausente).
+    assert generar_snapshot_panel.build_snapshot([])["sucursales_coords"] == []
+
+
+def test_cargar_coordenadas_lee_el_json_del_repo(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text('[{"empresa": "A", "sucursal": "B", "lat": -25.1, "lng": -57.2}]', encoding="utf-8")
+    assert generar_snapshot_panel.cargar_coordenadas_sucursales(str(p)) == [
+        {"empresa": "A", "sucursal": "B", "lat": -25.1, "lng": -57.2}]
+
+
+def test_cargar_coordenadas_no_rompe_el_snapshot_si_falta_el_archivo(tmp_path, capsys):
+    """El mapa es accesorio: un archivo ausente o roto no puede costar el snapshot entero."""
+    assert generar_snapshot_panel.cargar_coordenadas_sucursales(str(tmp_path / "no.json")) == []
+    roto = tmp_path / "roto.json"
+    roto.write_text("{no es json", encoding="utf-8")
+    assert generar_snapshot_panel.cargar_coordenadas_sucursales(str(roto)) == []
+    assert "[WARN]" in capsys.readouterr().out
+
+
 def test_publish_snapshot_sends_post_with_bearer_token_and_json_body():
     with patch("generar_snapshot_panel.requests.post") as mock_post:
         mock_post.return_value.raise_for_status = lambda: None

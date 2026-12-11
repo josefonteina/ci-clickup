@@ -1503,3 +1503,42 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .tiles > .tile:first-child, .chips > .chip:first-child { border-top: none; }
 }
 
+
+/* ---------- Pestaña Mapa (mapa.js / mapaLeaflet.js) ---------- */
+.mapa-cabecera { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.mapa-cabecera p { margin: 4px 0 0; color: var(--color-texto-secundario); font-size: var(--txt-sm); max-width: 60ch; }
+.mapa-filtro { display: flex; flex-direction: column; gap: 4px; font-size: var(--txt-xs); color: var(--color-texto-secundario); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.mapa-filtro select {
+  height: var(--alto-control, 32px); min-width: 220px; padding: 0 8px; font: inherit; font-size: var(--txt-sm);
+  text-transform: none; letter-spacing: normal; font-weight: 400;
+  color: var(--color-texto); background: var(--color-bg-card); border: 1px solid var(--color-borde); border-radius: 6px;
+}
+.mapa-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0; font-size: var(--txt-sm); color: var(--color-texto-secundario); }
+.mapa-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.mapa-punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.mapa-punto--alto { background: var(--color-alto); }
+.mapa-punto--medio { background: var(--color-medio); }
+.mapa-punto--bajo { background: var(--color-bajo); }
+.mapa-punto--sin_datos { background: var(--color-sin-datos); }
+.mapa-aviso { margin: 8px 0; color: var(--color-texto-secundario); font-size: var(--txt-sm); }
+#mapa-leaflet {
+  height: min(62vh, 560px); min-height: 320px; border: 1px solid var(--color-borde); border-radius: 8px;
+  background: var(--color-bg); z-index: 0; /* que los popups de Leaflet no tapen el encabezado sticky */
+}
+.link-boton { background: none; border: none; padding: 0; font: inherit; color: var(--color-acento); cursor: pointer; text-align: left; }
+.link-boton:hover { text-decoration: underline; }
+.mapa-popup { list-style: none; margin: 0; padding: 0; min-width: 220px; max-height: 260px; overflow-y: auto; font-size: 12px; }
+.mapa-popup li { padding: 6px 0; border-bottom: 1px solid var(--color-borde); }
+.mapa-popup li:last-child { border-bottom: none; }
+.mapa-popup-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.mapa-popup-detalle { color: var(--color-texto-secundario); margin-top: 2px; }
+/* Teselas de OSM en tema oscuro: invertidas para que el mapa no sea un rectangulo blanco. */
+:root[data-theme="oscuro"] #mapa-leaflet .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) #mapa-leaflet .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+}
+@media print { #mapa-leaflet { display: none; } }
+/* El popup sigue al tema del panel (por defecto Leaflet lo pinta blanco, y los colores de estado
+   del tema oscuro no se leen sobre blanco). */
+#mapa-leaflet .leaflet-popup-content-wrapper, #mapa-leaflet .leaflet-popup-tip,
+#mapa-leaflet .leaflet-tooltip { background: var(--color-bg-card); color: var(--color-texto); }

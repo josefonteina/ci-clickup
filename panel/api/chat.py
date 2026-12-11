@@ -19,7 +19,7 @@ PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
 
 PESTANAS_PANEL = (
-    "Las pestanas del panel son EXACTAMENTE estas 6, en este orden -- nunca "
+    "Las pestanas del panel son EXACTAMENTE estas 7, en este orden -- nunca "
     "describas una inventando contenido, usa solo esto:\n"
     "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
     "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
@@ -64,6 +64,12 @@ PESTANAS_PANEL = (
     "sin cargar 5 RESULTADO, evidencia con un valor imposible para su unidad (queda "
     "afuera de los totales de Gs), y sin responsable asignado. Cubre el periodo en "
     "pantalla, igual que el resto del panel, y NO afecta el % ni las anomalias.\n"
+    "- Mapa: las sucursales sobre un mapa, cada punto coloreado por el % de "
+    "cumplimiento del periodo (verde, amarillo, rojo), con un filtro por auditor y "
+    "una tabla debajo (sucursal, empresa, auditores, %, ejecuciones con anomalias). "
+    "El auditor NO se geolocaliza: se lo ubica en la sucursal de las tareas que "
+    "tiene asignadas. Las sucursales que comparten edificio (ej. las oficinas en "
+    "Apolo CDE) son un solo punto con todas ellas en el popup.\n"
     "El periodo se elige con una de 6 ventanas de tiempo (dia, semana, quincena, "
     "mes, trimestre, anio) mas una fecha ancla. El % de cada ventana solo cuenta "
     "las frecuencias cuyo periodo completo cabe dentro de ella (dia = solo Diario; "
@@ -138,7 +144,7 @@ GUIA_PREGUNTAS = (
 # con la lista vieja de 4 ventanas y 5 pestanas cuando el panel ya tenia 6 de cada una (hay un
 # test que compara ambas listas).
 _VENTANAS_VALIDAS = ("dia", "semana", "quincena", "mes", "trimestre", "anio")
-_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad")
+_TABS_VALIDAS = ("ejecutivo", "resumen", "desglose", "evolucion", "anomalias", "calidad", "mapa")
 _AGRUPACIONES_VALIDAS = ("area", "frecuencia", "sucursal", "responsable", "tipo")
 _MODOS_EVOLUCION_VALIDOS = ("empresa", "sucursal", "sector", "tarea")
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
