@@ -671,3 +671,10 @@ test("barrasDivergentesHTML: etiqueta propia por fila y marca la fila activa", (
 test("barrasDivergentesHTML: sin filas devuelve cadena vacia (el caller muestra el estado vacio)", () => {
   assert.equal(barrasDivergentesHTML([], { ...LADOS, idPrefijo: "dv" }), "");
 });
+
+test("indicadorDeltaHTML compacto: solo la cifra, con la referencia completa en el title", () => {
+  const html = indicadorDeltaHTML({ deltaPuntos: 35, compacto: true });
+  assert.match(html, /\+35 pts<\/span>$/);
+  assert.match(html, /title="\+35 pts vs\. período anterior"/);
+  assert.match(indicadorDeltaHTML({ deltaPuntos: 0, compacto: true }), /Sin cambio<\/span>$/);
+});

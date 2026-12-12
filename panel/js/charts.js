@@ -202,14 +202,20 @@ export function celdaMatrizHTML({ porcentaje, color, tooltip }) {
 //
 // El signo y la palabra van en el TEXTO, no solo en el color: el panel se imprime en blanco y
 // negro para reuniones, y un lector de pantalla no anuncia clases CSS.
-export function indicadorDeltaHTML({ deltaPuntos }) {
+// `compacto`: solo "+35 pts", para columnas de ranking donde el "vs. período anterior" se repetía
+// en cada fila. El caller tiene que decir la referencia una vez (encabezado o nota); el texto
+// completo queda igual en el `title` para quien pase el mouse o use un lector de pantalla.
+export function indicadorDeltaHTML({ deltaPuntos, compacto = false }) {
   if (deltaPuntos === null || deltaPuntos === undefined) return "";
   const clase = deltaPuntos > 0 ? "delta-sube" : deltaPuntos < 0 ? "delta-baja" : "delta-estable";
   const flecha = deltaPuntos > 0 ? "▲" : deltaPuntos < 0 ? "▼" : "=";
-  const texto = deltaPuntos === 0
-    ? "Sin cambio vs. período anterior"
-    : `${deltaPuntos > 0 ? "+" : ""}${deltaPuntos} pts vs. período anterior`;
-  return `<span class="delta ${clase}"><span aria-hidden="true">${flecha}</span> ${texto}</span>`;
+  const cifra = `${deltaPuntos > 0 ? "+" : ""}${deltaPuntos} pts`;
+  const completo = deltaPuntos === 0 ? "Sin cambio vs. período anterior" : `${cifra} vs. período anterior`;
+  if (compacto) {
+    const corto = deltaPuntos === 0 ? "Sin cambio" : cifra;
+    return `<span class="delta ${clase}" title="${completo}"><span aria-hidden="true">${flecha}</span> ${corto}</span>`;
+  }
+  return `<span class="delta ${clase}"><span aria-hidden="true">${flecha}</span> ${completo}</span>`;
 }
 
 // Sparkline de porcentajes. Escala vertical FIJA 0-100 a proposito: una escala automatica

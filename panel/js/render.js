@@ -181,9 +181,11 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
   `;
 }
 
-function encabezadoOrdenable(campo, texto, orden) {
+// `clase: "num"` alinea la columna a la derecha (td.num/th.num en styles.css): las cifras de un
+// papel de trabajo se comparan en columna, y alineadas a la izquierda no se puede.
+function encabezadoOrdenable(campo, texto, orden, clase = "") {
   const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
-  return `<th scope="col" data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+  return `<th scope="col"${clase ? ` class="${clase}"` : ""} data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
 }
 
 // Comparador generico de las tablas ordenables. Un campo ausente en la fila (pasa al alternar
@@ -262,8 +264,8 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
     <tr class="fila-${clasificar(c.porcentaje)} fila-codigo" data-toggle-expandir data-cod="${c.cod}" role="button" tabindex="0" aria-expanded="${expandida}">
       <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
       <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
-      <td>${c.esperadas}</td><td>${c.cumplidas}</td>
-      <td>${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
+      <td class="num">${c.esperadas}</td><td class="num">${c.cumplidas}</td>
+      <td class="num">${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
       <td class="celda-tendencia">${sparklineSVG({ serie: serieDe(c.cod), ancho: 80, alto: 20, conObjetivo: true, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}</td>
     </tr>`;
   if (!expandida) return filaPrincipal;
@@ -367,9 +369,9 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
         ${encabezadoOrdenable("cod", "Código", orden)}
         ${encabezadoOrdenable("nombre", "Nombre", orden)}
         ${encabezadoOrdenable("area", "Área", orden)}
-        ${encabezadoOrdenable("esperadas", "Esperadas", orden)}
-        ${encabezadoOrdenable("cumplidas", "Cumplidas", orden)}
-        ${encabezadoOrdenable("porcentaje", "%", orden)}
+        ${encabezadoOrdenable("esperadas", "Esperadas", orden, "num")}
+        ${encabezadoOrdenable("cumplidas", "Cumplidas", orden, "num")}
+        ${encabezadoOrdenable("porcentaje", "%", orden, "num")}
         <th scope="col">Tendencia</th>
       </tr></thead><tbody>
         ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido, serieDe)).join("")}
@@ -419,11 +421,11 @@ function filaIssueHTML(iss) {
     <td>Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
     <td>${escapeHtml(iss.criterio)}</td>
     <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
-    <td><strong>${iss.ocurrencias}</strong> ${racha}</td>
-    <td title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${escapeHtml(iss.sucursal)}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
+    <td class="num"><strong>${iss.ocurrencias}</strong> ${racha}</td>
+    <td class="num" title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${escapeHtml(iss.sucursal)}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
     <td>${formatFechaVencimiento(iss.primera)}</td>
     <td>${formatFechaVencimiento(iss.ultima)}</td>
-    <td>${formatEvidencia(iss.ultimaEvidencia)}</td>
+    <td class="num">${formatEvidencia(iss.ultimaEvidencia)}</td>
     <td>${escapeHtml(iss.responsable)}</td>
     <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(iss.ultimoComentario)}</td>
   </tr>`;
@@ -532,11 +534,11 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
           ${encabezadoOrdenable("cod", "Tarea", orden)}
           ${encabezadoOrdenable("criterio", "Criterio", orden)}
           <th scope="col">Últimas ejecuciones</th>
-          ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden)}
-          ${encabezadoOrdenable("tasa", "Tasa", orden)}
+          ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden, "num")}
+          ${encabezadoOrdenable("tasa", "Tasa", orden, "num")}
           ${encabezadoOrdenable("primera", "Primera", orden)}
           ${encabezadoOrdenable("ultima", "Última", orden)}
-          ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden)}
+          ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden, "num")}
           ${encabezadoOrdenable("responsable", "Responsable", orden)}
           <th scope="col">Comentario</th>
         </tr></thead><tbody>${issues.map(filaIssueHTML).join("")}</tbody></table></div>`)
@@ -550,14 +552,14 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
         ${encabezadoOrdenable("responsable", "Responsable", orden)}
         ${encabezadoOrdenable("periodo", "Período", orden)}
         ${encabezadoOrdenable("criterio", "Criterio", orden)}
-        ${encabezadoOrdenable("evidencia", "Evidencia", orden)}
+        ${encabezadoOrdenable("evidencia", "Evidencia", orden, "num")}
         <th>Comentario</th>
       </tr></thead><tbody>
         ${anomalias.map((a) => `
           <tr>
             <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${escapeHtml(a.sector_lista ?? "")}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
             <td>${escapeHtml(a.responsable ?? "")}</td>
-            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td>${formatEvidencia(a.evidencia)}</td>
+            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td class="num">${formatEvidencia(a.evidencia)}</td>
             <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`)}

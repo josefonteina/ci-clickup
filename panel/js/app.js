@@ -66,12 +66,28 @@ function wireAlturaHeader() {
   actualizar();
 }
 
+// En escritorio los filtros van siempre abiertos; en celular arrancan plegados detras de un
+// resumen de una linea (pintarResumenFiltros). Al pasar de ancho a angosto se vuelven a plegar:
+// antes quedaban abiertos y ocupaban toda la primera pantalla del telefono.
 function wireFiltrosMobile() {
   const detalle = document.getElementById("filtros-mobile");
   const mq = window.matchMedia("(min-width: 641px)");
-  const sincronizar = () => { if (mq.matches) detalle.open = true; };
+  const sincronizar = () => { detalle.open = mq.matches; };
   mq.addEventListener("change", sincronizar);
   sincronizar();
+}
+
+// Lo que dice el boton plegado de filtros en celular: que se esta viendo, sin abrirlo.
+function pintarResumenFiltros() {
+  const destino = document.getElementById("filtros-resumen");
+  if (!destino) return;
+  const n = state.sucursales.length;
+  const partes = [
+    state.empresa === "todas" ? "Todas las empresas" : state.empresa,
+    ...(n === 0 ? [] : [n === 1 ? state.sucursales[0] : `${n} sucursales`]),
+    etiquetaPeriodo(state.ventana, state.fecha),
+  ];
+  destino.textContent = partes.join(" · ");
 }
 
 function posicionarIndicadorTab() {
@@ -483,6 +499,8 @@ function renderizarTab(tab) {
 // filtros mostraba los datos ya filtrados pero sin ningun chip que dijera por que -- pasaba
 // igual con el filtro de empresa, desde antes de que el de sucursal fuera multiple.
 function pintarFiltrosGlobales() {
+  // Acá y no en rerender(): la carga inicial pinta los filtros sin pasar por rerender.
+  pintarResumenFiltros();
   document.getElementById("chips-globales").innerHTML = chipsGlobalesHTML({
     empresa: state.empresa, sucursales: state.sucursales,
   });

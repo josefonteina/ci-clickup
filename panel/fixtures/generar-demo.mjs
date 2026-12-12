@@ -14,6 +14,8 @@ const SUCURSALES = {
 const SECTORES = ["SALA VENTA", "DEPOSITO", "CAJA"];
 const AREAS = ["INVENTARIO", "TESORERIA", "COMPRAS", "RRHH"];
 const FRECUENCIAS = ["Diario", "Semanal", "Quincenal", "Mensual", "Trimestral", "Cuatrimestral", "Semestral", "Anual", "S/necesidad"];
+// Mismos ordinales que period_label() de renovar_tareas.py ("1er", "2do", "3er", "4to").
+const ORDINAL = { 1: "1er", 2: "2do", 3: "3er", 4: "4to" };
 const RESPONSABLES = ["José Fonteina", "María Acosta", "Luis Benítez", "Ana Villalba"];
 // Criterio con caracteres que rompen HTML si no se escapan -- guard contra regresiones de escapeHtml
 // Faltante/Sobrante/Incumplimiento/Vencidos llevan nombres reales del Excel para que la vista
@@ -52,9 +54,9 @@ function periodosDe(frecuencia, mes) {
     case "Mensual":
       return [[iso(ANIO, mes, 1), iso(ANIO, mes, fin), `Mes ${mes} ${ANIO}`]];
     case "Trimestral":
-      return mes % 3 === 0 ? [[iso(ANIO, mes - 2, 1), iso(ANIO, mes, fin), `${mes / 3}er Trimestre ${ANIO}`]] : [];
+      return mes % 3 === 0 ? [[iso(ANIO, mes - 2, 1), iso(ANIO, mes, fin), `${ORDINAL[mes / 3]} Trimestre ${ANIO}`]] : [];
     case "Cuatrimestral":
-      return mes % 4 === 0 ? [[iso(ANIO, mes - 3, 1), iso(ANIO, mes, fin), `${mes / 4}do Cuatrimestre ${ANIO}`]] : [];
+      return mes % 4 === 0 ? [[iso(ANIO, mes - 3, 1), iso(ANIO, mes, fin), `${ORDINAL[mes / 4]} Cuatrimestre ${ANIO}`]] : [];
     case "Semestral":
       return mes % 6 === 0 ? [[iso(ANIO, mes - 5, 1), iso(ANIO, mes, fin), `H${mes / 6} ${ANIO}`]] : [];
     case "Anual":

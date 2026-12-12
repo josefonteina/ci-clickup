@@ -1543,3 +1543,97 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
    del tema oscuro no se leen sobre blanco). */
 #mapa-leaflet .leaflet-popup-content-wrapper, #mapa-leaflet .leaflet-popup-tip,
 #mapa-leaflet .leaflet-tooltip { background: var(--color-bg-card); color: var(--color-texto); }
+
+/* ===== Estilo 2026-12-12, "que no se vea genérico" =====
+   Las tres vueltas del 2026-12-10 dejaron el panel prolijo pero con la cara de cualquier SaaS
+   (índigo en todo, logo de plantilla). Esta vuelta lo acerca a lo que es, un informe de
+   auditoría. Reglas que deja:
+   - El índigo es SOLO de los controles (botones, pestaña activa, foco). Ningún dato va en
+     índigo: "En plazo" pasa a un gris neutro (todavía no venció, no es un estado bueno ni malo),
+     el histograma de cierre va en colores de estado y las sparklines en tinta.
+   - Lo urgente se ve urgente porque lo demás no grita: los tiles en cero van apagados y la
+     gravedad de un atraso es un punto junto al texto (1-7 d ámbar, 8+ rojo), no el texto en rojo.
+   - Las cifras de las tablas van alineadas a la derecha (td.num/th.num, regla de arriba).
+   - Los gráficos de barras tienen ancho máximo: a 1600px el nombre quedaba a 1100px de su valor.
+   Mismo criterio que los bloques anteriores: al final y solo en pantalla, la impresión no cambia.
+   No toca la paleta --serie-* ni los colores de semáforo. */
+@media screen {
+  /* Marca: un sello de dos filetes en tinta, en vez del cuadrado índigo con brillo. */
+  #app-header h1::before {
+    color: var(--header-texto); text-shadow: none; background: transparent; border-radius: 6px;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+    box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 3.5px var(--header-bg), inset 0 0 0 4.5px currentColor;
+  }
+
+  /* Datos fuera del índigo. */
+  .apilada-en_plazo, .punto-estado.punto-en_plazo {
+    background: color-mix(in srgb, var(--color-texto) 32%, var(--color-bg-card));
+  }
+  .sparkline-linea { stroke: var(--color-texto); stroke-width: 1.5; }
+  .sparkline-punto { fill: var(--color-texto); }
+  .sparkline-blanco:hover { fill: color-mix(in srgb, var(--color-texto) 15%, transparent); }
+  .histo-barra { background: color-mix(in srgb, var(--color-texto) 32%, var(--color-bg-card)); }
+  .histo-barra--alto { background: var(--color-alto); }
+
+  /* Hero: el titular abre la página como la primera línea de un informe. */
+  .ejec-hero { align-items: center; }
+  .ejec-hero-texto { max-width: 56ch; gap: 8px; }
+  .ejec-titular {
+    margin: 0; font-size: var(--txt-2xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15;
+    color: var(--color-texto); text-wrap: balance;
+  }
+  .ejec-hero-texto .kpi-detalle { margin: 0; line-height: 1.45; }
+  .ejec-hero-tendencia { gap: 6px; }
+  .ejec-hero-tendencia .sparkline { width: 280px; height: 64px; }
+
+  /* Tiles en cero: sin punto de color y la cifra en gris. */
+  .tile.tile-cero .tile-valor { color: var(--color-texto-secundario); }
+  .tile.tile-cero .tile-etiqueta::before { background: var(--color-borde); }
+
+  /* Gravedad de un atraso: punto de color, texto en tinta. */
+  .gravedad { display: inline-flex; align-items: center; gap: 8px; color: var(--color-texto); white-space: nowrap; }
+  .gravedad::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .gravedad-medio::before { background: var(--color-medio); }
+  .gravedad-bajo::before { background: var(--color-bajo); }
+
+  /* Distribución y cierre lado a lado: el histograma de 6 columnas no necesita 1400px. */
+  .ejec-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
+  .ejec-par .histo { height: 140px; }
+  /* A media pantalla "El día del vencimiento" envuelve en dos líneas: si las demás etiquetas no
+     reservan el mismo alto, esa columna arranca más arriba que el resto y no se comparan. */
+  .ejec-par .histo-etiqueta { min-height: 2.4em; }
+
+  /* Barras con ancho máximo: nombre y valor cerca, para leerlos juntos. */
+  .ejec-ranking, main .grafico-barras { max-width: 1040px; }
+  .ejec-ranking .grafico-barras { max-width: none; }
+}
+@media screen and (min-width: 901px) {
+  /* Delta compacto ("+35 pts"): la columna ya no necesita 240px. */
+  .ejec-fila-empresa { grid-template-columns: 1fr 96px; }
+}
+@media screen and (max-width: 1000px) {
+  .ejec-par { grid-template-columns: 1fr; }
+}
+@media screen and (max-width: 640px) {
+  /* Filtros plegados: el botón dice qué se está viendo, sin abrirlo. */
+  #filtros-mobile summary {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
+    border: 1px solid var(--color-borde); border-radius: 8px; padding: 8px 12px;
+  }
+  #filtros-mobile summary::after { content: "▾"; margin-left: auto; color: var(--color-texto-secundario); }
+  #filtros-mobile[open] summary::after { content: "▴"; }
+  #filtros-resumen {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: 400; color: var(--color-texto-secundario); font-size: var(--txt-sm);
+  }
+  /* Flechas y fecha en una sola línea (la regla de arriba ponía todo input al 100% y empujaba
+     las flechas a renglones propios); la etiqueta del período baja abajo. */
+  .periodo-control { display: flex; flex-wrap: wrap; width: 100%; }
+  #filtros-controles .periodo-control input { width: auto; flex: 1 1 0; min-width: 0; }
+  .periodo-control .periodo-etiqueta { flex-basis: 100%; white-space: normal; }
+  /* Las 6 ventanas se desplazan de costado en vez de partirse en dos filas. */
+  #filtros-controles #toggle-ventana { margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #toggle-ventana .toggle-btn { flex: 0 0 auto; }
+  .ejec-titular { font-size: var(--txt-xl); }
+  .ejec-hero-tendencia .sparkline { width: 100%; }
+}

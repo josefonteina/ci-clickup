@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderEjecutivo } from "./ejecutivo.js";
+import { renderEjecutivo, titularEjecutivo } from "./ejecutivo.js";
 
 const AHORA = new Date("2026-09-20T00:00:00Z");
 const OPCIONES = { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01", now: AHORA };
@@ -352,4 +352,53 @@ test("renderEjecutivo: dos criterios tildados en una misma ejecucion son 2 anoma
   ] });
   renderEjecutivo(container, [doble], { ...OPCIONES, todasLasInstancias: [] });
   assert.match(container.innerHTML, /<span class="tile-valor">2<\/span>[\s\S]*?Anomalías del período[\s\S]*?1 de 1 ejecutada · 100%/);
+});
+
+// --- Titular del hero (2026-12-12) ---------------------------------------------------------------
+const ACTUAL = { porcentaje: 90, cumplidas: 96, esperadas: 107 };
+const vencidasDe = (...empresas) => empresas.map((empresa) => ({ empresa }));
+
+test("titularEjecutivo: nombra el período y el % del donut", () => {
+  const { titulo } = titularEjecutivo({ periodo: "Diciembre 2026", actual: ACTUAL });
+  assert.equal(titulo, "Diciembre 2026: 90% cumplido");
+});
+
+test("titularEjecutivo: sin nada resuelto no inventa un porcentaje", () => {
+  const { titulo, bajada } = titularEjecutivo({ periodo: "Diciembre 2026", actual: { porcentaje: null, cumplidas: 0, esperadas: 0 } });
+  assert.match(titulo, /todavía no hay tareas vencidas ni cerradas/);
+  assert.equal(bajada, "");
+});
+
+test("titularEjecutivo: si una empresa concentra más de la mitad de las vencidas, la nombra", () => {
+  const { bajada } = titularEjecutivo({ periodo: "P", actual: ACTUAL, vencidas: vencidasDe("A", "A", "A", "B") });
+  assert.match(bajada, /4 vencidas sin cerrar, 3 de A\./);
+});
+
+test("titularEjecutivo: vencidas repartidas no señala a ninguna empresa", () => {
+  const { bajada } = titularEjecutivo({ periodo: "P", actual: ACTUAL, vencidas: vencidasDe("A", "A", "B", "B") });
+  assert.match(bajada, /4 vencidas sin cerrar, repartidas en 2 empresas\./);
+});
+
+test("titularEjecutivo: con el filtro ya en una empresa no repite su nombre", () => {
+  const { bajada } = titularEjecutivo({ periodo: "P", actual: ACTUAL, vencidas: vencidasDe("A", "A"), empresaElegida: "A" });
+  assert.match(bajada, /2 vencidas sin cerrar\.$/);
+});
+
+test("titularEjecutivo: sin vencidas lo dice, en vez de callarlo", () => {
+  const { bajada } = titularEjecutivo({ periodo: "P", actual: ACTUAL });
+  assert.match(bajada, /Ninguna vencida sin cerrar\./);
+});
+
+test("renderEjecutivo: un tile en cero se marca como tile-cero y uno con valor no", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ status_type: "closed", date_closed: "2026-08-10T00:00:00Z" })], OPCIONES);
+  assert.match(container.innerHTML, /tile-cero[^"]*"[^>]*>\s*<span class="tile-valor">0<\/span>/);
+  assert.doesNotMatch(container.innerHTML, /tile-cero[^"]*"[^>]*>\s*<span class="tile-valor">[1-9]/);
+});
+
+test("renderEjecutivo: el lado a tiempo del histograma va en verde, no en el color del acento", () => {
+  const container = {};
+  renderEjecutivo(container, [instanciaBase({ status_type: "closed", date_closed: "2026-08-10T00:00:00Z" })], OPCIONES);
+  const barras = [...container.innerHTML.matchAll(/class="histo-barra([^"]*)"/g)].map((m) => m[1].trim());
+  assert.deepEqual(barras, ["histo-barra--alto", "histo-barra--alto", "histo-barra--alto", "histo-barra--medio", "histo-barra--bajo", "histo-barra--bajo"]);
 });
