@@ -409,3 +409,60 @@ def test_pestanas_panel_describe_la_vista_magnitud():
     texto = chat.PESTANAS_PANEL.lower()
     assert "magnitud" in texto
     assert "no se compensan" in texto
+
+
+# --- Reintentos ante la saturacion de Google (503 "high demand", 2026-12-22) ---
+
+class _Resp:
+    def __init__(self, status, parts=None):
+        self.status_code, self.reason, self.text, self._parts = status, "", "", parts
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise chat.requests.HTTPError(response=self)
+
+    def json(self):
+        return {"candidates": [{"content": {"parts": self._parts}}]}
+
+
+def _simular(monkeypatch, respuestas):
+    pedidos = []
+    cola = iter(respuestas)
+
+    def post(url, **kw):
+        pedidos.append(url.split("/models/")[1].split(":")[0])
+        r = next(cola)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(chat.requests, "post", post)
+    monkeypatch.setattr(chat.time, "sleep", lambda s: None)
+    return pedidos
+
+
+def test_un_503_se_reintenta_con_el_modelo_de_respaldo(monkeypatch):
+    pedidos = _simular(monkeypatch, [_Resp(503), _Resp(200, [{"text": "ok"}])])
+    assert chat._pedir_a_gemini({}) == ([{"text": "ok"}], None)
+    assert pedidos == [chat.GEMINI_MODEL, chat.GEMINI_MODEL_RESPALDO]
+
+
+def test_un_timeout_tambien_se_reintenta(monkeypatch):
+    _simular(monkeypatch, [chat.requests.Timeout(), _Resp(200, [{"text": "ok"}])])
+    assert chat._pedir_a_gemini({})[0] == [{"text": "ok"}]
+
+
+def test_si_todo_falla_se_rinde_y_dice_que_es_google(monkeypatch):
+    pedidos = _simular(monkeypatch, [_Resp(503)] * 10)
+    parts, status = chat._pedir_a_gemini({})
+    assert parts is None and status == 503
+    assert len(pedidos) == len(chat.INTENTOS_MODELOS)
+    assert "Google" in chat._mensaje_de_error(status)
+    assert "límite" in chat._mensaje_de_error(429)
+
+
+def test_un_400_no_se_reintenta(monkeypatch):
+    pedidos = _simular(monkeypatch, [_Resp(400)] * 10)
+    assert chat._pedir_a_gemini({}) == (None, 400)
+    assert len(pedidos) == 1

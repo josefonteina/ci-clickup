@@ -917,6 +917,14 @@ function renderBienvenida() {
 
 async function enviarPregunta(textoUsuario) {
   document.querySelector(".chat-bienvenida")?.remove();
+  const largoPrevio = chatHistory.length;
+  // Una pregunta que falló sale entera del historial: si no, el aviso de error quedaría como algo
+  // que dijo el modelo y la pregunta siguiente partiría de ahí.
+  const fallar = (mensaje) => {
+    chatHistory.length = largoPrevio;
+    cargando.remove();
+    renderMensaje("asistente", mensaje);
+  };
   chatHistory.push({ role: "user", parts: [{ text: textoUsuario }] });
   renderMensaje("usuario", textoUsuario);
   const cargando = renderMensaje("cargando", "Pensando…");
@@ -936,13 +944,15 @@ async function enviarPregunta(textoUsuario) {
         body: JSON.stringify({ contents: chatHistory, vista: getVista(), forzarRespuesta }),
       });
       data = await resp.json();
+      if (resp.status === 401) return fallar("Tu sesión venció. Recargá la página y volvé a entrar.");
     } catch {
-      cargando.remove();
-      renderMensaje("asistente", "No pude responder, proba de nuevo en un momento.");
-      return;
+      return fallar("No pude conectarme. Revisá la conexión y probá de nuevo.");
     }
 
     const parts = data.parts || [];
+    if (data.error || parts.length === 0) {
+      return fallar(extraerTexto(parts) || "No pude responder, probá de nuevo en un momento.");
+    }
     chatHistory.push({ role: "model", parts });
     const functionCall = parts.find((p) => p.functionCall)?.functionCall;
 

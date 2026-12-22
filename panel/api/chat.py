@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import unquote
@@ -13,7 +14,65 @@ sys.path.insert(0, os.path.dirname(__file__))
 from _auth import is_valid_session_cookie
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
-GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+# Respaldo para cuando Google responde 503 "high demand" (dejó mudo el chat el 2026-12-22). Es de la
+# misma capa gratis y acepta el historial que empezó el otro, incluidos los functionCall.
+GEMINI_MODEL_RESPALDO = "gemini-3.1-flash-lite"
+INTENTOS_MODELOS = (GEMINI_MODEL, GEMINI_MODEL_RESPALDO, GEMINI_MODEL, GEMINI_MODEL_RESPALDO)
+# Lo normal son 1 a 7 s. Pasado eso conviene probar el otro modelo antes que seguir esperando.
+TIMEOUT_INTENTO_S = 15
+PRESUPUESTO_TOTAL_S = 40
+PAUSA_ENTRE_INTENTOS_S = 1
+
+
+def _gemini_url(modelo: str) -> str:
+    return f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+
+
+def _vale_reintentar(status) -> bool:
+    """None = timeout o respuesta sin contenido. El 404 (modelo dado de baja) y el 429 (la cuota es
+    por modelo) se salvan con el otro modelo; un 400 o un 403 fallarían igual."""
+    return status is None or status in (404, 429) or status >= 500
+
+
+def _pedir_a_gemini(payload: dict) -> tuple:
+    """Devuelve (parts, None) o (None, status del último error)."""
+    inicio = time.monotonic()
+    status = None
+    for n, modelo in enumerate(INTENTOS_MODELOS):
+        restante = PRESUPUESTO_TOTAL_S - (time.monotonic() - inicio)
+        if restante <= PAUSA_ENTRE_INTENTOS_S:
+            break
+        if n:
+            time.sleep(PAUSA_ENTRE_INTENTOS_S)
+        try:
+            resp = requests.post(
+                _gemini_url(modelo),
+                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+                json=payload,
+                timeout=min(TIMEOUT_INTENTO_S, restante),
+            )
+            resp.raise_for_status()
+            return resp.json()["candidates"][0]["content"]["parts"], None
+        except Exception as e:
+            respuesta = getattr(e, "response", None)
+            status = getattr(respuesta, "status_code", None)
+            print(
+                f"[chat.py] error llamando a Gemini ({modelo}, intento {n + 1}): {type(e).__name__} "
+                f"status={status} reason={getattr(respuesta, 'reason', '')} "
+                f"body={getattr(respuesta, 'text', '')[:500]}",
+                file=sys.stderr,
+            )
+            if not _vale_reintentar(status):
+                break
+    return None, status
+
+
+def _mensaje_de_error(status) -> str:
+    if status == 429:
+        return "Se alcanzó el límite de uso gratis de Gemini por ahora — esperá un minuto y volvé a preguntar."
+    if status is None or status >= 500:
+        return "El servicio de IA de Google está saturado en este momento. No es un problema del panel: probá de nuevo en unos minutos."
+    return "No pude responder por un problema de configuración del asistente. Avisale a Control Interno."
 
 PARAGUAY_TZ = timezone(timedelta(hours=-3))
 
@@ -860,33 +919,15 @@ class handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "Falta 'contents'"})
             return
 
-        try:
-            resp = requests.post(
-                GEMINI_URL,
-                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
-                json={
-                    "contents": contents,
-                    "systemInstruction": {"parts": [{"text": _system_instruction(vista)}]},
-                    "tools": TOOLS,
-                    **_config_de_tools(forzar_respuesta),
-                },
-                timeout=30,
-            )
-            resp.raise_for_status()
-            parts = resp.json()["candidates"][0]["content"]["parts"]
-        except Exception as e:
-            status = getattr(getattr(e, "response", None), "status_code", None)
-            reason = getattr(getattr(e, "response", None), "reason", "")
-            body_text = getattr(getattr(e, "response", None), "text", "")
-            print(
-                f"[chat.py] error llamando a Gemini: {type(e).__name__} status={status} reason={reason} body={body_text[:500]}",
-                file=sys.stderr,
-            )
-            if status == 429:
-                mensaje = "Se alcanzó el límite de uso gratis de Gemini por ahora — esperá un minuto y volvé a preguntar."
-            else:
-                mensaje = "No pude responder, proba de nuevo en un momento."
-            self._send_json(200, {"parts": [{"text": mensaje}]})
+        parts, status = _pedir_a_gemini({
+            "contents": contents,
+            "systemInstruction": {"parts": [{"text": _system_instruction(vista)}]},
+            "tools": TOOLS,
+            **_config_de_tools(forzar_respuesta),
+        })
+        if parts is None:
+            # "error" le avisa a chat.js que esto no es una respuesta del modelo.
+            self._send_json(200, {"parts": [{"text": _mensaje_de_error(status)}], "error": True})
             return
 
         self._send_json(200, {"parts": parts})

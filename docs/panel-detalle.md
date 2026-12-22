@@ -370,3 +370,11 @@ A pedido del usuario, reemplaza su decisión anterior de la píldora flotante, q
 los paneles. Se abre como cajón pegado al riel y no como ventana suelta: en pantallas anchas se puede
 preguntar mirando los números. Abajo de 1600px correr el contenido lo dejaba en ~860px y partía el
 encabezado en tres filas, así que ahí lo tapa. La píldora sigue en celular y tablet, donde no hay riel.
+
+### El chat dejó de responder por saturación de Gemini (2026-12-22)
+
+Coincidió con la mudanza al riel, pero no tenía relación: los logs de Vercel mostraban `503 UNAVAILABLE`
+("high demand") en 4 de 6 pedidos, y el chat se rendía al primero. Una pregunta usa varias llamadas, así
+que alcanza con que falle una. Medido con las tools reales: `3.5-flash-lite` 3 de 3 bien (~7 s),
+`3.1-flash-lite` 1 de 3 (1,5 s) y `3.5-flash`/`3.8-flash` 0 de 3. El 3.1 acepta un historial con
+functionCalls del 3.5, por eso sirve de respaldo a mitad de conversación.

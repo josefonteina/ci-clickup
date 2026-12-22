@@ -195,6 +195,9 @@ nativo de Gemini y no hay persistencia.
 - **Modelo:** `GEMINI_MODEL` en `chat.py` (hoy `gemini-3.5-flash-lite`). Un 404 suele ser un modelo dado
   de baja. Es la capa gratis, elegida a sabiendas de que Google puede usar el contenido; tiene un límite
   bajo de requests, y el 429 lleva mensaje propio.
+- **Saturación de Google (503):** `_pedir_a_gemini` alterna `GEMINI_MODEL` y `GEMINI_MODEL_RESPALDO`, hasta
+  4 intentos y 40 s. Un fallo final viaja con `error: true` y `chat.js` saca esa pregunta del historial.
+  Los `gemini-2.5-*` dan 404 con esta cuenta.
 - La causa real de un error va a stderr. La API key va en el header `x-goog-api-key`, nunca en la URL.
 - **La vista del panel se inyecta en código** (`aplicarVista`), no se confía al prompt: el modelo copia
   los filtros de forma inconsistente. Reglas:
