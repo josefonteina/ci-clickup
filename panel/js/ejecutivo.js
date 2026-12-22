@@ -12,13 +12,13 @@ import {
   bajaFrecuenciaVencida, claveNatural, clasificar, histogramaCierre, estadoPeriodo,
 } from "./metrics.js";
 import {
-  donutSVG, sparklineSVG, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
+  tendenciaColumnasHTML, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
   textoCumplimiento,
   histogramaHTML,
 } from "./charts.js";
-// etiquetaPeriodo nombra cada punto de la sparkline con la misma función con la que el encabezado
+// etiquetaPeriodo nombra cada columna de la tendencia con la misma función con la que el encabezado
 // nombra el período en pantalla, para que el tooltip no pueda decir otro nombre.
-import { etiquetaPeriodo } from "./render.js";
+import { etiquetaPeriodo, etiquetaCortaPeriodo } from "./render.js";
 
 // Sin empresa perforada, "por sucursal" son las 51 sucursales del Excel real (27 de NEOMARKET SA
 // sola): se muestran solo las peores, que es lo que una vista ejecutiva necesita responder.
@@ -47,9 +47,10 @@ function claseGravedad(dias) {
 // `vencidas` son las instancias en vencida_abierta del período; `empresaElegida` evita decir
 // "todas de X" cuando el filtro ya es X.
 export function titularEjecutivo({ periodo, actual, vencidas = [], empresaElegida = null }) {
+  // Sin el %: es la cifra grande que va justo debajo.
   const titulo = actual.porcentaje === null
     ? `${periodo}: todavía no hay tareas vencidas ni cerradas`
-    : `${periodo}: ${actual.porcentaje}% cumplido`;
+    : `Cumplimiento de ${periodo}`;
   const partes = [];
   // textoCumplimiento: la misma frase (y el mismo singular) que los tooltips de los rankings.
   if (actual.porcentaje !== null) partes.push(`${textoCumplimiento(actual)}.`);
@@ -133,6 +134,9 @@ function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales }) {
       })).join("")}
     </div>`;
 }
+
+// La clasificación en palabras: el color de la cifra no puede ser el único canal.
+const ETIQUETAS_NIVEL = { alto: "Alto", medio: "Medio", bajo: "Bajo", sin_datos: "Sin datos" };
 
 const ETIQUETAS_ESTADO = {
   cumplida_a_tiempo: "Cumplidas a tiempo",
@@ -259,6 +263,7 @@ export function renderEjecutivo(container, instances, {
   // empresaElegida: solo cuando el filtro global dejó una única empresa (instances ya viene
   // filtrado; todasLasInstancias no). Con todas las empresas en pantalla el titular nombra cuál.
   const empresasEnVista = new Set(instances.map((i) => i.empresa));
+  const nivel = clasificar(actual.porcentaje);
   const { titulo, bajada } = titularEjecutivo({
     periodo: etiquetaPeriodo(ventana, fecha),
     actual,
@@ -268,21 +273,28 @@ export function renderEjecutivo(container, instances, {
   });
 
   container.innerHTML = `
-    <div class="ejec-hero card">
-      <div class="ejec-hero-kpi">
-        ${donutSVG({ porcentaje: actual.porcentaje, clasificacion: clasificar(actual.porcentaje) })}
-        <div class="ejec-hero-texto">
-          <p class="ejec-titular">${escapeHtml(titulo)}</p>
-          ${bajada ? `<p class="kpi-detalle">${escapeHtml(bajada)}</p>` : ""}
+    <section class="panel hero">
+      <div class="hero-dato">
+        <h2 class="ejec-titular">${escapeHtml(titulo)}</h2>
+        <p class="hero-cifra">${actual.porcentaje === null ? "—" : `<span class="hero-numero">${actual.porcentaje}</span><small>%</small>`}</p>
+        <div class="hero-estado">
+          <span class="nivel badge-${nivel}">${ETIQUETAS_NIVEL[nivel]}</span>
           ${indicadorDeltaHTML({ deltaPuntos })}
         </div>
+        ${bajada ? `<p class="kpi-detalle">${escapeHtml(bajada)}</p>` : ""}
       </div>
-      <div class="ejec-hero-tendencia">
-        <span class="ejec-hero-tendencia-pie">${ventana === "anio" ? `Meses de ${fecha.slice(0, 4)}` : `Últimos ${serie.length} períodos`}</span>
-        ${sparklineSVG({ serie, ancho: 280, alto: 64, conObjetivo: true, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}
-        <span class="ejec-hero-tendencia-pie">Punteada: objetivo 80%</span>
+      <div class="tendencia">
+        <p class="tendencia-pie">${ventana === "anio" ? `Meses de ${fecha.slice(0, 4)}` : `Últimos ${serie.length} períodos`}, en % cumplido.<span class="solo-pantalla"> Clic en una columna para ver ese período.</span></p>
+        ${tendenciaColumnasHTML({
+          serie,
+          // En la ventana Año ninguna columna es "la actual": son los meses de ese año.
+          anclaActual: ventana === "anio" ? null : serie[serie.length - 1]?.ancla,
+          claseActual: `badge-${nivel}`,
+          etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla),
+          etiquetaCorta: (p) => etiquetaCortaPeriodo(p.ventana, p.ancla),
+        })}
       </div>
-    </div>
+    </section>
 
     <div class="tiles">
       ${tileHTML({
@@ -309,9 +321,14 @@ export function renderEjecutivo(container, instances, {
       })}
     </div>
 
-    <div class="ejec-par">
-    <section>
+    <div class="ejec-cuerpo">
+    <section class="panel ejec-ranking">
+    ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
+    </section>
+    <div class="ejec-lateral">
+    <section class="panel">
     <h2>Distribución de estados</h2>
+    <p class="ejec-nota">${delPeriodo.length} instancias del período.</p>
     ${barraApiladaHTML({ segmentos: [
       { clase: "cumplida_a_tiempo", valor: estados.cumplida_a_tiempo, etiqueta: ETIQUETAS_ESTADO.cumplida_a_tiempo },
       { clase: "cumplida_tarde", valor: estados.cumplida_tarde, etiqueta: ETIQUETAS_ESTADO.cumplida_tarde },
@@ -319,17 +336,15 @@ export function renderEjecutivo(container, instances, {
       { clase: "vencida_abierta", valor: estados.vencida_abierta, etiqueta: ETIQUETAS_ESTADO.vencida_abierta },
     ] })}
     </section>
-    <section>
+    <section class="panel">
     <h2>Cuándo se cierra</h2>
     <p class="ejec-nota">Días entre el cierre y el vencimiento, de las tareas EJECUTADO del período.</p>
     ${histogramaHTML({ bins: histogramaCierre(delPeriodo).map((b) => ({ ...b, tono: tonoDeBinCierre(b) })) })}
     </section>
     </div>
+    </div>
 
-    <section class="ejec-ranking">
-    ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
-    </section>
-
+    <section class="panel">
     <h2>Requiere atención</h2>
     <p class="ejec-nota">Solo del período en pantalla: lo que todavía se puede ejecutar o reclamar.</p>
     ${atencion.length === 0 ? `<p class="estado-vacio">No hay tareas que requieran atención en esta selección.</p>` : `
@@ -338,14 +353,17 @@ export function renderEjecutivo(container, instances, {
       </tr></thead><tbody>
         ${atencion.map(filaAtencionHTML).join("")}
       </tbody></table></div>`}
+    </section>
 
     ${arrastradas.length === 0 ? "" : `
-      <h3>Arrastradas de baja frecuencia</h3>
+      <section class="panel">
+      <h2>Arrastradas de baja frecuencia</h2>
       <p class="ejec-nota">Vencidas sin cerrar de períodos anteriores. Se listan igual porque, al revés de las Diario/Semanal/Quincenal/Mensual, todavía se pueden ejecutar.</p>
       <div class="tabla-scroll"><table><thead><tr>
         <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th><th scope="col">Período</th><th scope="col" class="num">Atraso</th>
       </tr></thead><tbody>
         ${arrastradas.map(filaArrastradaHTML).join("")}
-      </tbody></table></div>`}
+      </tbody></table></div>
+      </section>`}
   `;
 }

@@ -140,9 +140,12 @@ export function renderCalidad(container, instances, {
     ${resumen.total === 0
       ? `<p class="estado-vacio">No se detectaron problemas de carga en esta selección.</p>`
       : `
+        <section class="panel">
+        <div class="panel-encabezado">
         <h2>Detalle</h2>
-        ${filtroProblema ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(ETIQUETA_PROBLEMA[filtroProblema] ?? filtroProblema)} <button data-limpiar-filtro aria-label="Quitar filtro">✕</button></div>` : ""}
         <input type="search" id="calidad-buscador" placeholder="Buscar por código, nombre, sucursal o empresa" value="${escapeHtml(busqueda ?? "")}" />
+        </div>
+        ${filtroProblema ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(ETIQUETA_PROBLEMA[filtroProblema] ?? filtroProblema)} <button data-limpiar-filtro aria-label="Quitar filtro">✕</button></div>` : ""}
         ${filas.length === 0 ? `<p class="estado-vacio">No hay registros para esta selección.</p>` : `
           <div class="tabla-scroll"><table><thead><tr>
             ${encabezadoOrdenable("empresa", "Empresa", orden)}
@@ -154,6 +157,7 @@ export function renderCalidad(container, instances, {
             ${encabezadoOrdenable("declarado", "Declarado", orden)}
             <th scope="col">Criterios tildados</th>
             ${encabezadoOrdenable("responsable", "Responsable", orden)}
-          </tr></thead><tbody>${filas.map(filaHTML).join("")}</tbody></table></div>`}`}
+          </tr></thead><tbody>${filas.map(filaHTML).join("")}</tbody></table></div>`}
+        </section>`}
   `;
 }

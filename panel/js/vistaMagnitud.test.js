@@ -179,6 +179,6 @@ test("magnitudHTML: los Gs de una tarea que no es arqueo ni inventario (Aparcero
   const secciones = html.slice(html.indexOf(">Arqueos y valores</h3>"), html.indexOf("Incumplimientos por sucursal"));
   assert.doesNotMatch(secciones, /Aparceros/);
   // Va a "Otras mediciones", con su unidad.
-  const otras = html.slice(html.indexOf("<h3>Otras mediciones, por criterio</h3>"));
+  const otras = html.slice(html.indexOf("<h2>Otras mediciones, por criterio</h2>"));
   assert.match(otras, /<td>Tarea 82: Aparceros<\/td>\s*<td>Faltante<\/td>\s*<td>Gs<\/td>\s*<td class="num">900\.000<\/td>/);
 });

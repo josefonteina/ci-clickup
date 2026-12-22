@@ -4,8 +4,7 @@ import {
   anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
   formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
   tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento, escalaAgradable, columnasApiladasHTML, CLAVE_OTRAS,
-  formatCompacto, barrasDivergentesHTML,
-} from "./charts.js";
+  formatCompacto, barrasDivergentesHTML, tendenciaColumnasHTML } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
   assert.equal(formatEvidencia(5400), "5.400");
@@ -677,4 +676,29 @@ test("indicadorDeltaHTML compacto: solo la cifra, con la referencia completa en 
   assert.match(html, /\+35 pts<\/span>$/);
   assert.match(html, /title="\+35 pts vs\. período anterior"/);
   assert.match(indicadorDeltaHTML({ deltaPuntos: 0, compacto: true }), /Sin cambio<\/span>$/);
+});
+
+const TENDENCIA = {
+  serie: [
+    { ancla: "2026-10-01", ventana: "mes", porcentaje: null },
+    { ancla: "2026-11-01", ventana: "mes", porcentaje: 69 },
+    { ancla: "2026-12-01", ventana: "mes", porcentaje: 82 },
+  ],
+  anclaActual: "2026-12-01", claseActual: "badge-alto",
+  etiquetaPunto: (p) => `P ${p.ancla}`, etiquetaCorta: (p) => p.ancla.slice(5, 7),
+};
+
+test("tendenciaColumnasHTML: un período sin datos es un hueco, no una columna en 0 ni un botón", () => {
+  const html = tendenciaColumnasHTML(TENDENCIA);
+  assert.equal((html.match(/<button/g) || []).length, 2);
+  assert.match(html, /P 2026-10-01: sin datos/);
+  assert.doesNotMatch(html, /height: 0%/);
+});
+
+test("tendenciaColumnasHTML: solo el período en pantalla lleva color de estado, y cada columna sabe a dónde lleva", () => {
+  const html = tendenciaColumnasHTML(TENDENCIA);
+  assert.equal((html.match(/badge-alto/g) || []).length, 1);
+  assert.match(html, /tendencia-col--actual badge-alto" data-clave="mes:2026-12-01" data-ir-ancla="2026-12-01" data-ir-ventana="mes"/);
+  // En la ventana Año ninguna es la actual.
+  assert.doesNotMatch(tendenciaColumnasHTML({ ...TENDENCIA, anclaActual: null }), /--actual/);
 });

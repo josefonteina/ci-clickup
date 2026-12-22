@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderResumen, renderDesglose, renderAnomalias, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML } from "./render.js";
+import { renderResumen, renderDesglose, renderAnomalias, renderEvolucion, etiquetaPeriodo, rangoPeriodoTexto, chipsGlobalesHTML, etiquetaCortaPeriodo } from "./render.js";
 
 // El due_date sigue al start_date cuando un test lo mueve para ubicar la instancia en un mes:
 // desde el 2026-09-07 tanto la ventana del panel como las columnas de mes de Evolucion bucketean
@@ -108,10 +108,21 @@ test("renderDesglose: los colspan de las filas expandidas suman 8 columnas", () 
     agruparPor: "area", filtro: null, orden: null, busqueda: "",
     desgloseExpandido: new Set([7]), periodosExpandido: new Set(["7::S1::SEC"]),
   });
-  assert.match(container.innerHTML, /colspan="4"/);
-  assert.match(container.innerHTML, /colspan="7"/);
-  assert.doesNotMatch(container.innerHTML, /colspan="3"/);
-  assert.doesNotMatch(container.innerHTML, /colspan="6"/);
+  // Ancho acumulado antes de cada celda: así se ve en qué columna cae, no solo que el total dé 8
+  // (con colspan=4 daba 8 igual, pero "Esperadas" caía debajo de "Cumplidas").
+  const columnas = (clase) => {
+    const fila = container.innerHTML.match(new RegExp(`<tr class="${clase}[\\s\\S]*?</tr>`))[0];
+    let col = 0;
+    const celdas = [...fila.matchAll(/<td([^>]*)>/g)].map(([, attrs]) => {
+      const inicio = col;
+      col += Number(attrs.match(/colspan="(\d+)"/)?.[1] ?? 1);
+      return { inicio, num: attrs.includes('class="num"') };
+    });
+    return { total: col, num: celdas.filter((c) => c.num).map((c) => c.inicio) };
+  };
+  // Esperadas, Cumplidas y % son las columnas 4, 5 y 6 (desde 0).
+  assert.deepEqual(columnas("fila-detalle-sucursal"), { total: 8, num: [4, 5, 6] });
+  assert.equal(columnas("fila-periodos").total, 8);
 });
 
 test("renderDesglose: agrupa por tipo de tarea", () => {
@@ -655,7 +666,7 @@ test("renderDesglose: un filtro sucursal_clave filtra solo la sucursal de esa em
     filtro: { tab: "desglose", campo: "sucursal_clave", valor: "MATRIZ · A" },
     orden: null, busqueda: "", desgloseExpandido: new Set(), periodosExpandido: new Set(),
   });
-  const tabla = container.innerHTML.split("Por Código de Tarea")[1];
+  const tabla = container.innerHTML.split("Por código de tarea")[1];
   assert.match(tabla, /data-cod="1"|>1</);
   assert.doesNotMatch(tabla, /data-cod="2"/);
 });
@@ -708,4 +719,12 @@ test("renderAnomalias: el chip de un filtro por sucursal_clave dice 'Sucursal', 
   });
   assert.match(container.innerHTML, /chip-filtro-activo">Sucursal: A/);
   assert.doesNotMatch(container.innerHTML, /sucursal_clave:/);
+});
+
+test("etiquetaCortaPeriodo: nombre mínimo de cada ventana", () => {
+  assert.equal(etiquetaCortaPeriodo("dia", "2026-12-05"), "5/12");
+  assert.equal(etiquetaCortaPeriodo("semana", "2026-06-29"), "S27");
+  assert.equal(etiquetaCortaPeriodo("quincena", "2026-12-16"), "2ª Dic");
+  assert.equal(etiquetaCortaPeriodo("mes", "2026-12-01"), "Dic");
+  assert.equal(etiquetaCortaPeriodo("trimestre", "2026-10-01"), "T4 26");
 });

@@ -6,14 +6,14 @@
   <title>PANEL DE CONTROL - Control Interno</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..750&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div id="login-screen">
     <div class="card login-card">
       <form id="login-form">
-        <h1>PANEL DE CONTROL - Control Interno</h1>
+        <h1>PANEL DE CONTROL <span class="header-subtitulo">Control Interno</span></h1>
         <input type="password" id="login-password" placeholder="Contraseña" required autocomplete="current-password" />
         <button type="submit" id="login-submit">Entrar</button>
         <p id="login-error" class="error" hidden></p>
@@ -28,6 +28,7 @@
         <!-- Fila 1: identidad y acciones. Lo que no cambia de vista vive aca arriba. -->
         <div class="header-fila header-fila-titulo">
           <h1>PANEL DE CONTROL <span class="header-subtitulo">Control Interno</span></h1>
+          <p class="header-seccion"><span id="titulo-seccion">Ejecutivo</span> <span id="titulo-periodo"></span></p>
           <div class="header-acciones">
             <span id="ultima-actualizacion" aria-live="polite"></span>
             <div class="descarga-grupo">
@@ -109,15 +110,15 @@
       </div>
     </header>
 
-    <nav id="tabs">
+    <nav id="tabs" aria-label="Pestañas">
       <div class="contenedor tabs-lista">
-        <button data-tab="ejecutivo" class="tab-active">Ejecutivo</button>
-        <button data-tab="resumen">Resumen</button>
-        <button data-tab="desglose">Desglose</button>
-        <button data-tab="evolucion">Evolución</button>
-        <button data-tab="anomalias">Anomalías</button>
-        <button data-tab="calidad">Calidad</button>
-        <button data-tab="mapa">Mapa</button>
+        <button data-tab="ejecutivo" class="tab-active"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 20v-6M11 20V9M16 20V5M3 8h18" /></svg>Ejecutivo</button>
+        <button data-tab="resumen"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h7" /></svg>Resumen</button>
+        <button data-tab="desglose"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6M4 5v14h6M4 12h6M14 5h6M14 12h6M14 19h6" /></svg>Desglose</button>
+        <button data-tab="evolucion"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M20 5v5M20 5h-5" /></svg>Evolución</button>
+        <button data-tab="anomalias"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.4v.1" /></svg>Anomalías</button>
+        <button data-tab="calidad"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H5v16h14V5h-4M9 14l2.2 2.2L15.5 12" /></svg>Calidad</button>
+        <button data-tab="mapa"><svg class="tab-icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></svg>Mapa</button>
         <span id="tabs-indicador" aria-hidden="true"></span>
       </div>
     </nav>

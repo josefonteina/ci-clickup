@@ -252,6 +252,33 @@ export function sparklineSVG({ serie, ancho = 120, alto = 32, conObjetivo = fals
   return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${etiqueta}">${lineaObjetivo}${linea}${marca}${blancos}</svg>`;
 }
 
+// Gráfico principal del Ejecutivo: una columna por período, con su valor escrito arriba y la línea de
+// objetivo cruzándolas. Mismas reglas que la sparkline: escala fija 0-100, y un período sin datos
+// queda como hueco con "–", nunca como un 0. Solo la columna del período en pantalla lleva color de
+// estado: es la única de la que habla la cifra grande; las otras son el contexto.
+//
+// Cada columna con datos es un botón que lleva el panel a ese período (data-ir-ancla/-ventana).
+// `claseActual`: badge-alto|medio|bajo, de donde sale el color (--punto).
+export function tendenciaColumnasHTML({ serie, anclaActual, claseActual = "", etiquetaPunto, etiquetaCorta }) {
+  const columnas = serie.map((p) => {
+    if (p.porcentaje === null || p.porcentaje === undefined) {
+      return `<div class="tendencia-col" data-clave="${escapeHtml(`${p.ventana}:${p.ancla}`)}" style="cursor: default" title="${escapeHtml(`${etiquetaPunto(p)}: sin datos`)}"><span class="tendencia-valor">–</span></div>`;
+    }
+    const actual = p.ancla === anclaActual;
+    const texto = escapeHtml(`${etiquetaPunto(p)}: ${p.porcentaje}%`);
+    return `<button type="button" class="tendencia-col${actual ? ` tendencia-col--actual ${claseActual}` : ""}" data-clave="${escapeHtml(`${p.ventana}:${p.ancla}`)}" data-ir-ancla="${escapeHtml(p.ancla)}" data-ir-ventana="${escapeHtml(p.ventana)}" title="${texto}" aria-label="${texto}. Ver este período"${actual ? ' aria-current="true"' : ""}>
+        <span class="tendencia-valor">${p.porcentaje}</span>
+        <span class="tendencia-barra" style="height: ${anchoBarraPct(p.porcentaje)}%"></span>
+      </button>`;
+  }).join("");
+  const ejes = serie.map((p) => `<span data-clave="${escapeHtml(`${p.ventana}:${p.ancla}`)}"${p.ancla === anclaActual ? ' class="tendencia-eje--actual"' : ""}>${escapeHtml(etiquetaCorta(p))}</span>`).join("");
+  return `<div class="tendencia-area" role="group" aria-label="Cumplimiento de los últimos ${serie.length} períodos">
+      ${columnas}
+      <div class="tendencia-objetivo" aria-hidden="true"><span>${OBJETIVO_PCT}%</span></div>
+    </div>
+    <div class="tendencia-ejes" aria-hidden="true">${ejes}</div>`;
+}
+
 // Barra apilada de una sola fila. Reusa las clases de estado que ya existen en el panel.
 export function barraApiladaHTML({ segmentos }) {
   const total = segmentos.reduce((suma, s) => suma + s.valor, 0);

@@ -252,7 +252,7 @@ export function magnitudHTML(instances, {
     const vacio = `No hay montos en Gs de ${o.corto} para esta selección.`;
     const divergente = (titulo, cruce, opts) => seccionDivergente(titulo,
       magnitudPorGrupo(deOrigen(cruce.med, o.clave), opts.filtroCampo, CATEGORIAS_GS), { vacio, ...opts });
-    return `<section class="magnitud-origen" aria-labelledby="mg-${o.clave}-titulo">
+    return `<section class="panel magnitud-origen" aria-labelledby="mg-${o.clave}-titulo">
       <h3 id="mg-${o.clave}-titulo">${o.titulo}</h3>
       <p class="ejec-nota">${o.nota}</p>
       <div class="magnitud-pares">
@@ -295,7 +295,7 @@ export function magnitudHTML(instances, {
     <p class="ejec-nota">Cuánto se detectó, en la unidad en que se carga la evidencia de cada criterio.
       Faltante y sobrante se muestran por separado: no se compensan. Solo cuentan los criterios con evidencia mayor a 0.</p>
     ${avisos.length > 0 ? `<p class="ejec-nota magnitud-aviso">${avisos.join(" ")}</p>` : ""}
-    <div class="tiles">
+    <div class="tiles tiles--montos">
       ${ORIGENES_GS.map((o) => [FALTANTE, SOBRANTE].map((lado) => {
         const c = rOrigen[o.clave][lado.clave];
         return tileHTML({
@@ -308,6 +308,8 @@ export function magnitudHTML(instances, {
       ${tileHTML({ valor: r.vencidos.total.toLocaleString("es-PY"), etiqueta: "Productos vencidos detectados", detalle: registros(r.vencidos.eventos) })}
     </div>
     ${ORIGENES_GS.map(seccionGs).join("")}
+    <section class="panel">
+    <h2>Incumplimientos de procedimiento</h2>
     <p class="ejec-nota">Suma de los incumplimientos de procedimiento registrados. Pasá el mouse por una barra
       para ver en cuántas ejecuciones se midieron y el promedio por ejecución.</p>
     <div class="magnitud-pares">
@@ -322,7 +324,9 @@ export function magnitudHTML(instances, {
     </div>
     <h3>Mayores incumplimientos de procedimiento</h3>
     ${tablaIncumplimientos(eventosTop(filtrado.validas, ["incumplimiento"], TOPE_FILAS))}
-    <h3>Otras mediciones, por criterio</h3>
+    </section>
+    <section class="panel">
+    <h2>Otras mediciones, por criterio</h2>
     <p class="ejec-nota">Lo que no se puede sumar entre sí porque cada criterio se mide en su propia unidad
       (unidades, casos, kg, días), y los montos en Gs que no son faltantes ni sobrantes (saldos de conciliación, pérdida real, faltantes y sobrantes de tareas que no son arqueos ni inventarios, como Aparceros).</p>
     ${tablaPorCriterio(otrasMediciones)}
@@ -330,6 +334,7 @@ export function magnitudHTML(instances, {
     <p class="ejec-nota">Abrí un criterio para ver de dónde salió su total. Cada uno se compara solo
       consigo mismo, porque se mide en su propia unidad.</p>
     ${otrasMediciones.length === 0 ? `<p class="estado-vacio">No hay otras mediciones para esta selección.</p>` : mayoresPorCriterio(otrasMediciones)}
+    </section>
     ${detalleAtipicas(filtrado.atipicas)}
   `;
 }

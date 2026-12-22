@@ -67,6 +67,18 @@ export function etiquetaPeriodo(ventana, fecha) {
   return `Año ${anio}`;
 }
 
+// Nombre mínimo de un período para el eje de un gráfico; el completo va en el tooltip.
+const MES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+export function etiquetaCortaPeriodo(ventana, fecha) {
+  const [anio, mes, dia] = fecha.split("-").map(Number);
+  if (ventana === "dia") return `${dia}/${mes}`;
+  if (ventana === "semana") return etiquetaPeriodo(ventana, fecha).replace(/^Semana (\d+) .*$/, "S$1");
+  if (ventana === "quincena") return `${dia <= 15 ? 1 : 2}ª ${MES_CORTO[mes - 1]}`;
+  if (ventana === "mes") return MES_CORTO[mes - 1];
+  if (ventana === "trimestre") return `T${Math.floor((mes - 1) / 3) + 1} ${String(anio).slice(2)}`;
+  return String(anio);
+}
+
 // De que fecha a que fecha abarca el periodo activo, para que el ancla del encabezado (una fecha
 // suelta como 21/08/2026) diga algo: la quincena que la contiene va del 16 al 31.
 //
@@ -139,20 +151,24 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
   ];
 
   container.innerHTML = `
-    <div class="card kpi-hero">
+    <div class="resumen-cabecera">
+    <div class="panel kpi-hero">
       ${donutSVG({ porcentaje: general.porcentaje, clasificacion: clasificacionGeneral })}
       <p class="kpi-detalle">${general.porcentaje === null ? "Sin datos aún" : textoCumplimiento(general)}</p>
     </div>
     <div class="chips">
-      <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.alto}</span><span class="chip-etiqueta">Alto</span></button>
-      <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.medio}</span><span class="chip-etiqueta">Medio</span></button>
-      <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.bajo}</span><span class="chip-etiqueta">Bajo</span></button>
+      <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.alto}</span><span class="chip-etiqueta">Tareas en nivel alto</span></button>
+      <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.medio}</span><span class="chip-etiqueta">Tareas en nivel medio</span></button>
+      <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.bajo}</span><span class="chip-etiqueta">Tareas en nivel bajo</span></button>
       <button class="chip badge-vencida_abierta" data-filtro-campo="estadoPeriodo" data-filtro-valor="vencida_abierta" data-filtro-tab="desglose"><span class="chip-valor">${atraso.vencidas.cantidad}</span><span class="chip-etiqueta">Vencidas sin cerrar</span></button>
       <button class="chip badge-cumplida_tarde" data-filtro-campo="estadoPeriodo" data-filtro-valor="cumplida_tarde" data-filtro-tab="desglose"><span class="chip-valor">${atraso.cumplidasTarde.cantidad}</span><span class="chip-etiqueta">Cumplidas con atraso${atraso.cumplidasTarde.promedioDias !== null ? ` · ${atraso.cumplidasTarde.promedioDias} d prom.` : ""}</span></button>
       <button class="chip badge-cumplida_a_tiempo" data-filtro-campo="estadoPeriodo" data-filtro-valor="cumplida_a_tiempo" data-filtro-tab="desglose"><span class="chip-valor">${atraso.cumplidasATiempo.cantidad}</span><span class="chip-etiqueta">Cumplidas a tiempo</span></button>
     </div>
-    <h2>Cumplimiento por Sucursal</h2>
-    <div class="grafico-barras">
+    </div>
+    <section class="panel">
+    <h2>Cumplimiento por sucursal</h2>
+    <p class="ejec-nota">De mejor a peor. La marca de cada barra es el objetivo del 80%.</p>
+    <div class="grafico-barras resumen-barras">
       ${porSucursal.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` :
         porSucursal.map((s, idx) => barraHorizontalHTML({
           id: `resumen-sucursal-${s.sucursal_clave}`,
@@ -167,7 +183,10 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
           conObjetivo: true,
         })).join("")}
     </div>
+    </section>
+    <section class="panel">
     <h2>Tareas de baja frecuencia</h2>
+    <p class="ejec-nota">Trimestrales, cuatrimestrales, semestrales y anuales, según su estado de hoy.</p>
     ${bajaFrecuencia.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
       <div class="kanban">
         ${columnas.map((col) => `
@@ -178,6 +197,7 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
               .join("") || `<p class="estado-vacio">—</p>`}
           </div>`).join("")}
       </div>`}
+    </section>
   `;
 }
 
@@ -249,9 +269,10 @@ function filaDetalleSucursalHTML(s, cod, nombre, periodosExpandido, instanciasPa
   const filaSucursal = `
     <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" data-sector="${escapeHtml(s.sector)}" role="button" tabindex="0" aria-expanded="${expandida}">
       <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
-      <td colspan="4">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
-      <td>${s.esperadas}</td><td>${s.cumplidas}</td>
-      <td>${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
+      <td colspan="3">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
+      <td class="num">${s.esperadas}</td><td class="num">${s.cumplidas}</td>
+      <td class="num">${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
+      <td></td>
     </tr>`;
   if (!expandida) return filaSucursal;
   const periodos = periodosDeSucursal(instanciasParaTabla, cod, s.sucursal, s.sector);
@@ -338,6 +359,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
   const serieDe = (cod) => serieTendencia(instances.filter((i) => i.cod === cod), { ventana, fecha });
 
   container.innerHTML = `
+    <div class="barra-vista">
     <div class="toggle" id="toggle-agrupar" role="group" aria-label="Agrupar por">
       <button type="button" class="toggle-btn${agruparPor === "area" ? " toggle-activo" : ""}" data-agrupar-por="area">Área de Control</button>
       <button type="button" class="toggle-btn${agruparPor === "frecuencia" ? " toggle-activo" : ""}" data-agrupar-por="frecuencia">Frecuencia</button>
@@ -346,6 +368,10 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
       <button type="button" class="toggle-btn${agruparPor === "tipo" ? " toggle-activo" : ""}" data-agrupar-por="tipo">Tipo de Tarea</button>
     </div>
     ${filtro && filtro.tab === "desglose" ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(filtroValorLabel)} <button data-limpiar-filtro aria-label="Quitar filtro">${ICONO_CERRAR}</button></div>` : ""}
+    </div>
+    <section class="panel">
+    <h2>Cumplimiento por grupo</h2>
+    <p class="ejec-nota">Clic en una barra para filtrar la tabla de abajo.</p>
     <div class="grafico-barras">
       ${grupos.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` :
         grupos.map((g, idx) => barraHorizontalHTML({
@@ -361,8 +387,12 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
           conObjetivo: true,
         })).join("")}
     </div>
-    <h3>Por Código de Tarea</h3>
-    <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
+    </section>
+    <section class="panel">
+    <div class="panel-encabezado">
+      <h2>Por código de tarea</h2>
+      <input type="search" id="desglose-buscador" placeholder="Buscar por código o nombre" value="${escapeHtml(busqueda ?? "")}" />
+    </div>
     ${porCodigo.length === 0 ? `<p class="estado-vacio">No hay tareas para esta selección.</p>` : `
       <div class="tabla-scroll"><table><thead><tr>
         <th></th>
@@ -376,6 +406,7 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
       </tr></thead><tbody>
         ${porCodigo.map((c) => filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido, serieDe)).join("")}
       </tbody></table></div>`}
+    </section>
   `;
 }
 
@@ -418,7 +449,7 @@ function filaIssueHTML(iss) {
   return `<tr>
     <td>${escapeHtml(iss.empresa)}</td>
     <td>${escapeHtml(iss.sucursal)}</td>
-    <td>Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
+    <td class="celda-nombre">Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
     <td>${escapeHtml(iss.criterio)}</td>
     <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
     <td class="num"><strong>${iss.ocurrencias}</strong> ${racha}</td>
@@ -480,7 +511,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   // dos vistas el periodo, los chips y el toggle de medida, asi que cambiar de vista no pierde nada.
   if (modo === "magnitud") {
     container.innerHTML = `
-      ${toggleAnomaliasModoHTML(modo)}
+      <div class="barra-vista">${toggleAnomaliasModoHTML(modo)}</div>
       ${chipsHTML}
       ${magnitudHTML(instances, { ventana, anio, mes, fecha, filtros: filtrosReales, tabla, referencia })}`;
     return;
@@ -510,13 +541,12 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
   issues = ordenarPor(issues, orden);
 
   container.innerHTML = `
-    ${toggleAnomaliasModoHTML(modo)}
+    <div class="barra-vista">${toggleAnomaliasModoHTML(modo)}${toggleRankingModoHTML(rankingModo)}</div>
     ${chipsHTML}
     <div class="rankings-encabezado">
       <p class="ejec-nota">${rankingModo === "tasa"
         ? "Porcentaje de las ejecuciones de cada grupo que tuvo la anomalía, de mayor a menor. Pasá el mouse por una barra para ver sobre cuántas ejecuciones está calculada: un 100% puede ser 1 de 1."
         : "Cantidad de anomalías detectadas. Pasá a «% de ejecuciones» para comparar grupos de distinto volumen."}</p>
-      ${toggleRankingModoHTML(rankingModo)}
     </div>
     <div class="rankings">
       ${graficoCruzado("sucursal_clave", "Por Sucursal", "rk-sucursal")}
@@ -524,8 +554,11 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       ${graficoCruzado("sector_lista", "Por Sector", "rk-sector")}
       ${graficoCruzado("criterio", "Por Criterio", "rk-criterio")}
     </div>
-    <h3>${modo === "agrupadas" ? "Problemas recurrentes" : "Detalle"}</h3>
-    <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
+    <section class="panel">
+    <div class="panel-encabezado">
+      <h2>${modo === "agrupadas" ? "Problemas recurrentes" : "Detalle"}</h2>
+      <input type="search" id="anomalias-buscador" placeholder="Buscar por código, nombre o criterio" value="${escapeHtml(busqueda ?? "")}" />
+    </div>
     ${modo === "agrupadas"
       ? (issues.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
         <div class="tabla-scroll"><table><thead><tr>
@@ -563,6 +596,7 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
             <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`)}
+    </section>
   `;
 }
 
@@ -637,21 +671,21 @@ function volumenMensualHTML(base, { modo, anio, busqueda, ocultas }) {
 export function renderEvolucion(container, instances, { empresa, sucursal, sector, anio, modo, busqueda, seriesOcultas = new Set() }) {
   if (modo === "sucursal" && empresa === "todas") {
     container.innerHTML = `
-      ${toggleEvolucionModoHTML(modo)}
+      <div class="barra-vista">${toggleEvolucionModoHTML(modo)}</div>
       <p class="estado-vacio">Elegí una empresa en el filtro para comparar sus sucursales.</p>
     `;
     return;
   }
   if (modo === "sector" && (empresa === "todas" || !sucursal)) {
     container.innerHTML = `
-      ${toggleEvolucionModoHTML(modo)}
+      <div class="barra-vista">${toggleEvolucionModoHTML(modo)}</div>
       <p class="estado-vacio">Elegí una empresa en el filtro y hacé clic en una sucursal (vista Por Sucursal) para comparar sus sectores.</p>
     `;
     return;
   }
   if (modo === "tarea" && (empresa === "todas" || !sucursal || !sector)) {
     container.innerHTML = `
-      ${toggleEvolucionModoHTML(modo)}
+      <div class="barra-vista">${toggleEvolucionModoHTML(modo)}</div>
       <p class="estado-vacio">Hacé clic en un sector (vista Por Sector) para comparar sus tareas.</p>
     `;
     return;
@@ -693,6 +727,7 @@ export function renderEvolucion(container, instances, { empresa, sucursal, secto
   });
 
   container.innerHTML = `
+    <div class="barra-vista">
     ${toggleEvolucionModoHTML(modo)}
     <div class="leyenda-clasificacion">
       <span class="leyenda-item"><span class="punto-estado punto-alto"></span>Alto (≥80%)</span>
@@ -700,8 +735,13 @@ export function renderEvolucion(container, instances, { empresa, sucursal, secto
       <span class="leyenda-item"><span class="punto-estado punto-bajo"></span>Bajo (&lt;50%)</span>
       <span class="leyenda-item"><span class="punto-estado punto-sin_datos"></span>Sin datos</span>
     </div>
-    <input type="search" id="evolucion-buscador" placeholder="Buscar por ${ETIQUETA_NIVEL[modo].toLowerCase()}" value="${escapeHtml(busqueda ?? "")}" />
-    <p class="evolucion-alcance">Año ${anio} · ${ALCANCE_POR_MODO[modo]}</p>
+    </div>
+    <section class="panel">
+    <div class="panel-encabezado">
+      <div><h2>Cumplimiento mes a mes</h2>
+      <p class="evolucion-alcance">Año ${anio} · ${ALCANCE_POR_MODO[modo]}</p></div>
+      <input type="search" id="evolucion-buscador" placeholder="Buscar por ${ETIQUETA_NIVEL[modo].toLowerCase()}" value="${escapeHtml(busqueda ?? "")}" />
+    </div>
     ${filas.length === 0 ? `<p class="estado-vacio">${mensajeVacio}</p>` : `
       <div class="tabla-scroll"><table class="tabla-matriz"><thead><tr>
         <th class="celda-entidad" scope="col">${ETIQUETA_NIVEL[modo]}</th>
@@ -710,6 +750,7 @@ export function renderEvolucion(container, instances, { empresa, sucursal, secto
       </tr></thead><tbody>
         ${filas.map(filaHTML).join("")}
       </tbody></table></div>`}
+    </section>
     ${filas.length === 0 ? "" : volumenMensualHTML(base, { modo, anio, busqueda, ocultas: seriesOcultas })}
   `;
 }

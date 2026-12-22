@@ -3,6 +3,7 @@ import { renderResumen, renderDesglose, renderAnomalias, renderEvolucion, etique
 import { instanciasACsv, descargarCsv, nombreArchivoReporte } from "./export.js";
 import { toggleFiltro, sucursalesDeEmpresa, anioMesDe, desplazarAncla, filtrarPorVentana, anclaAlCambiarVentana } from "./metrics.js";
 import { animarNumero, estiloIndicadorTab, debounce, escapeHtml } from "./charts.js";
+import { capturar, animarCambio, DURACION_MS } from "./animaciones.js";
 import { initChat } from "./chat.js";
 import { renderEjecutivo } from "./ejecutivo.js";
 import { renderCalidad } from "./calidad.js";
@@ -221,6 +222,17 @@ function sincronizarControlAncla() {
   const rango = rangoPeriodoTexto(state.ventana, state.fecha);
   etiqueta.textContent = rango ? `${etiquetaPeriodo(state.ventana, state.fecha)} · ${rango}` : "";
   etiqueta.hidden = rango === "";
+  pintarTituloPeriodo();
+}
+
+// En escritorio el período va junto al nombre de la sección (la etiqueta de la fila de filtros se
+// oculta). Evolución es siempre el año entero, así que ahí dice el año y no la ventana elegida.
+function pintarTituloPeriodo() {
+  const { anio } = anioMesDe(state.fecha);
+  const rango = rangoPeriodoTexto(state.ventana, state.fecha);
+  document.getElementById("titulo-periodo").textContent = state.tab === "evolucion"
+    ? `Año ${anio}`
+    : `${etiquetaPeriodo(state.ventana, state.fecha)}${rango ? ` · ${rango}` : ""}`;
 }
 
 async function login(password) {
@@ -416,6 +428,11 @@ function renderizarTab(tab) {
   const filtradas = instanciasFiltradas();
   const opcionesVentana = { ventana: state.ventana, anio, mes, fecha: state.fecha };
 
+  // Solo entre dos renders de la pestaña que se está viendo. Al entrar a otra no hay "antes" que
+  // mostrar, y sus barras crecen desde cero por CSS.
+  const panel = document.getElementById(`tab-${tab}`);
+  const previo = panel.offsetParent !== null && !prefiereReducirMovimiento() ? capturar(panel) : null;
+
   if (tab === "ejecutivo") {
     renderEjecutivo(document.getElementById("tab-ejecutivo"), filtradas, {
       ...opcionesVentana,
@@ -475,13 +492,17 @@ function renderizarTab(tab) {
     });
   }
 
-  // El valor previo del donut sale del estado, no del DOM: con render lazy el nodo de la
-  // pestaña anterior puede no existir al momento de animar.
-  const donut = document.querySelector(`#tab-${tab} .donut-texto`);
-  if (donut && donut.textContent !== "—") {
-    const valorNuevo = Number(donut.textContent.replace("%", ""));
+  if (previo) animarCambio(panel, previo);
+
+  // El % principal (la dona del Resumen, la cifra del Ejecutivo) cuenta desde el valor anterior,
+  // que sale del estado y no del DOM: con render lazy el nodo de la pestaña anterior puede no existir.
+  const cifra = panel.querySelector(".donut-texto, .hero-numero");
+  if (cifra && cifra.textContent !== "—") {
+    const signo = cifra.textContent.endsWith("%") ? "%" : "";
+    const valorNuevo = Number(cifra.textContent.replace("%", ""));
     animarNumero({
-      elemento: donut, desde: state.ultimoPorcentajeDonut, hasta: valorNuevo,
+      elemento: cifra, desde: state.ultimoPorcentajeDonut, hasta: valorNuevo, duracionMs: DURACION_MS,
+      formatear: (n) => `${Math.round(n)}${signo}`,
       reducirMovimiento: prefiereReducirMovimiento(),
     });
     state.ultimoPorcentajeDonut = valorNuevo;
@@ -525,7 +546,13 @@ function rerender() {
 function activarTab(tab, { nuevaEntrada = true } = {}) {
   state.tab = tab;
   if (pestanasSucias.has(tab)) renderizarTab(tab);
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("tab-active", b.dataset.tab === tab));
+  document.querySelectorAll("#tabs button").forEach((b) => {
+    const activa = b.dataset.tab === tab;
+    b.classList.toggle("tab-active", activa);
+    if (activa) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    if (activa) document.getElementById("titulo-seccion").textContent = b.textContent.trim();
+  });
+  pintarTituloPeriodo();
   posicionarIndicadorTab();
   document.querySelectorAll(".tab-panel").forEach((p) => {
     const esNuevo = p.id === `tab-${tab}`;
@@ -990,6 +1017,17 @@ function wireFiltros() {
     const modoAnomaliasEl = e.target.closest("[data-anomalias-modo]");
     if (modoAnomaliasEl) {
       state.anomaliasModo = modoAnomaliasEl.dataset.anomaliasModo;
+      rerender();
+      return;
+    }
+
+    // Columna del gráfico principal del Ejecutivo: lleva todo el panel a ese período. Con la ventana
+    // Año las columnas son meses, así que además cambia la ventana a Mes.
+    const periodoEl = e.target.closest("[data-ir-ancla]");
+    if (periodoEl) {
+      state.fecha = periodoEl.dataset.irAncla;
+      state.ventana = periodoEl.dataset.irVentana;
+      sincronizarControles();
       rerender();
       return;
     }

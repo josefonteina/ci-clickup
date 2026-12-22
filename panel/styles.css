@@ -1,27 +1,30 @@
 :root {
   color-scheme: light dark;
 
-  --color-bg: #f6f8fb;
+  --color-bg: #e9eef0;
   --color-bg-card: #ffffff;
-  --color-texto: #0d1b2e;
-  --color-texto-secundario: #56657a;
-  --color-borde: #e3e8ef;
-  --color-acento: #4b45c6;
-  --color-acento-hover: #6a63e0;
+  --color-texto: #10212a;
+  --color-texto-secundario: #4f626b;
+  --color-borde: #d7dfe2;
+  --color-acento: #0b6380;
+  --color-acento-hover: #0e7a9d;
   --color-acento-texto: #ffffff;
-  --header-bg: #ffffff;
-  --header-texto: #0d1b2e;
+  --header-bg: #e9eef0;
+  --header-texto: #10212a;
+  --neutro-dato: #b3c0c6;
+  --neutro-dato-fuerte: #5b7079;
   --color-destaque: #b45309;
 
-  --color-alto: #15803d;
+  --color-alto: #1a7f4b;
   --color-medio: #a16207;
-  --color-bajo: #b91c1c;
-  --color-sin-datos: #64748b;
+  --relleno-medio: #c08510;
+  --color-bajo: #c0322b;
+  --color-sin-datos: #6b7c85;
 
   --sombra-reposo: 0 1px 1px rgba(13, 27, 46, 0.04);
   --sombra-hover: 0 2px 5px rgba(50, 50, 93, 0.1), 0 1px 1.5px rgba(0, 0, 0, 0.07);
   --sombra-flotante: 0 13px 27px -5px rgba(50, 50, 93, 0.25), 0 8px 16px -8px rgba(0, 0, 0, 0.3);
-  --radio-card: 8px;
+  --radio-card: 10px;
   --espaciado: 8px;
 
   /* Escala tipografica: consolida los 9 tamaños sueltos que habia repartidos por el archivo.
@@ -69,12 +72,12 @@
      --chat-fondo/-borde/-cabecera: el panel abierto del chat. Con --color-bg-card se confundia
      con las tarjetas del panel que tiene detras (2026-09-25); un tinte azul y la cabecera en el
      azul del encabezado lo despegan del resto. */
-  --chat-brillo: #eeedff;
-  --chat-plasma: #4b45c6;
-  --chat-glow: rgba(75, 69, 198, 0.34);
-  --chat-fondo: #f3f2fd;
-  --chat-borde: #d2cff4;
-  --chat-cabecera: #142a5c;
+  --chat-brillo: #e6f6fb;
+  --chat-plasma: #0b6380;
+  --chat-glow: rgba(11, 99, 128, 0.34);
+  --chat-fondo: #eff6f8;
+  --chat-borde: #c4dbe2;
+  --chat-cabecera: #0e2a35;
   --chat-cabecera-texto: #ffffff;
 
   /* Paleta categórica del gráfico "Cantidad de tareas por mes" (Evolución). A proposito SIN
@@ -87,40 +90,49 @@
   --serie-1: #257de0; --serie-2: #00a383; --serie-3: #4338ca; --serie-4: #d6336c;
   --serie-5: #6a4ce2; --serie-otras: #94a3b8;
 
-  --fuente-base: 'Geist', system-ui, sans-serif;
-  --fuente-mono: 'Geist Mono', ui-monospace, monospace;
+  --fuente-base: 'Archivo', system-ui, sans-serif;
+
+  /* Riel de navegación: igual en los dos temas, por eso va solo acá. */
+  --riel-ancho: 216px;
+  --riel-bg: #0e2a35;
+  --riel-activo: #1b4352;
+  --riel-marca: #1f5062;
+  --riel-texto: #b4c8d0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #0a0e17;
-    --color-bg-card: #121826;
-    --color-texto: #e6ebf5;
-    --color-texto-secundario: #97a3b8;
-    --color-borde: #232c3d;
-    --color-acento: #8b85ff;
-    --color-acento-hover: #a9a4ff;
-    --color-acento-texto: #0a0e17;
-    --header-bg: #121826;
-    --header-texto: #e6ebf5;
-    --color-destaque: #f0a94e;
+    --color-bg: #0c1316;
+    --color-bg-card: #151f24;
+    --color-texto: #e6eef1;
+    --color-texto-secundario: #9aabb3;
+    --color-borde: #27353c;
+    --color-acento: #5cc3e0;
+    --color-acento-hover: #86d5ec;
+    --color-acento-texto: #06171d;
+    --header-bg: #0c1316;
+    --header-texto: #e6eef1;
+    --neutro-dato: #45575f;
+    --neutro-dato-fuerte: #8ea1aa;
+    --color-destaque: #f0a05a;
 
-    --color-alto: #4ade80;
-    --color-medio: #facc15;
-    --color-bajo: #f87171;
-    --color-sin-datos: #94a3b8;
+    --color-alto: #45b97c;
+    --color-medio: #e0ae3f;
+    --relleno-medio: #e0ae3f;
+    --color-bajo: #f0776d;
+    --color-sin-datos: #8a9ba3;
 
     --sombra-reposo: none;
     --sombra-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
     --sombra-flotante: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
 
-    --chat-brillo: #f3f2ff;
-    --chat-plasma: #8b85ff;
-    --chat-glow: rgba(139, 133, 255, 0.5);
-    --chat-fondo: #151a31;
-    --chat-borde: #343a6b;
-    --chat-cabecera: #1e1d4a;
-    --chat-cabecera-texto: #e6ebf5;
+    --chat-brillo: #e6f6fb;
+    --chat-plasma: #5cc3e0;
+    --chat-glow: rgba(92, 195, 224, 0.45);
+    --chat-fondo: #132329;
+    --chat-borde: #2c4a55;
+    --chat-cabecera: #0f323e;
+    --chat-cabecera-texto: #e6eef1;
     --serie-1: #338ced; --serie-2: #00a888; --serie-3: #7b83eb; --serie-4: #e24d8b;
     --serie-5: #9887ef; --serie-otras: #475569;
   }
@@ -451,10 +463,10 @@ main { padding: 16px; }
 .barra-relleno {
   height: 100%; border-radius: 4px; transition: width var(--dur-media) var(--ease-entra);
   animation: barra-entrar var(--dur-media) var(--ease-entra) both;
-  animation-delay: calc(var(--i, 0) * 30ms);
+  animation-delay: calc(min(var(--i, 0), 12) * 20ms);
 }
-@keyframes barra-entrar { from { width: 0 !important; } }
-.barra-valor { font-size: var(--txt-sm); font-weight: 500; font-family: var(--fuente-mono); font-variant-numeric: tabular-nums; }
+@keyframes barra-entrar { from { width: 0; } }
+.barra-valor { font-size: var(--txt-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* Marca de objetivo, DENTRO de .barra-track y por encima del relleno, para que se vea tambien
    cuando la barra lo supera. .barra-track ya tiene position: relative (arriba); el marcador va
@@ -576,6 +588,7 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -847,25 +860,15 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .apilada-tramo { height: 100%; transition: width var(--dur-media) var(--ease-entra); }
 .apilada-cumplida_a_tiempo { background: var(--color-alto); }
 .apilada-cumplida_tarde { background: var(--color-medio); }
-.apilada-en_plazo { background: var(--color-acento-hover); }
+.apilada-en_plazo { background: var(--neutro-dato); }
 .apilada-vencida_abierta { background: var(--color-bajo); }
 .apilada-leyenda { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: var(--txt-sm); color: var(--color-texto-secundario); }
 .apilada-leyenda-item { display: inline-flex; align-items: center; gap: 4px; }
 .punto-estado.punto-cumplida_a_tiempo { background: var(--color-alto); }
 .punto-estado.punto-cumplida_tarde { background: var(--color-medio); }
-.punto-estado.punto-en_plazo { background: var(--color-acento-hover); }
+.punto-estado.punto-en_plazo { background: var(--neutro-dato); }
 .punto-estado.punto-vencida_abierta { background: var(--color-bajo); }
 
-.ejec-hero {
-  display: flex; align-items: center; justify-content: space-between; gap: 32px;
-  flex-wrap: wrap; margin-bottom: 16px;
-}
-.ejec-hero-kpi { display: flex; align-items: center; gap: 24px; }
-.ejec-hero-texto { display: flex; flex-direction: column; gap: 6px; }
-.ejec-hero-tendencia { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.ejec-hero-tendencia .sparkline { width: 200px; height: 48px; }
-.ejec-hero-tendencia-pie { font-size: var(--txt-xs); color: var(--color-texto-secundario); }
-.ejec-hero .donut { width: 150px; height: 150px; }
 
 /* auto-fit y no un numero fijo de columnas: Ejecutivo y Calidad tienen 5 tiles cada uno desde
    2026-09-04 y con `repeat(4, 1fr)` el quinto caia solo a una segunda fila. Con auto-fit, las
@@ -912,8 +915,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 
 @media (max-width: 640px) {
   .tiles { grid-template-columns: 1fr; }
-  .ejec-hero { flex-direction: column; align-items: stretch; }
-  .ejec-hero-tendencia { align-items: flex-start; }
   /* La columna de label de .barra-fila baja de 160px a 90px acá: el delta se alinea con ella. */
   .ejec-fila-delta:not(:empty) { padding-left: 98px; }
 }
@@ -937,43 +938,43 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .tabs-lista::-webkit-scrollbar { display: none; }
 #tabs button { flex-shrink: 0; white-space: nowrap; }
 
-/* El KPI de la vista Ejecutiva es el numero que gerencia mira primero: mas grande que el del
-   Resumen, que convive con mas elementos. */
-.ejec-hero .donut-texto { font-size: var(--txt-xl); }
 
 /* Eleccion explicita del usuario: gana sobre prefers-color-scheme en las DOS direcciones.
    El cuerpo repite el del @media de arriba a proposito -- una @media no se puede reusar como
    selector, y extraerlo a una clase compartida obligaria a tocar todos los selectores del
    archivo. Si se cambia un color de la paleta oscura, hay que cambiarlo en los dos lugares. */
 :root[data-theme="oscuro"] {
-  --color-bg: #0a0e17;
-  --color-bg-card: #121826;
-  --color-texto: #e6ebf5;
-  --color-texto-secundario: #97a3b8;
-  --color-borde: #232c3d;
-  --color-acento: #8b85ff;
-  --color-acento-hover: #a9a4ff;
-  --color-acento-texto: #0a0e17;
-  --header-bg: #121826;
-  --header-texto: #e6ebf5;
-  --color-destaque: #f0a94e;
+  --color-bg: #0c1316;
+  --color-bg-card: #151f24;
+  --color-texto: #e6eef1;
+  --color-texto-secundario: #9aabb3;
+  --color-borde: #27353c;
+  --color-acento: #5cc3e0;
+  --color-acento-hover: #86d5ec;
+  --color-acento-texto: #06171d;
+  --header-bg: #0c1316;
+  --header-texto: #e6eef1;
+  --neutro-dato: #45575f;
+  --neutro-dato-fuerte: #8ea1aa;
+  --color-destaque: #f0a05a;
 
-  --color-alto: #4ade80;
-  --color-medio: #facc15;
-  --color-bajo: #f87171;
-  --color-sin-datos: #94a3b8;
+  --color-alto: #45b97c;
+  --color-medio: #e0ae3f;
+  --relleno-medio: #e0ae3f;
+  --color-bajo: #f0776d;
+  --color-sin-datos: #8a9ba3;
 
   --sombra-reposo: none;
   --sombra-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
   --sombra-flotante: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
 
-  --chat-brillo: #f3f2ff;
-  --chat-plasma: #8b85ff;
-  --chat-glow: rgba(139, 133, 255, 0.5);
-  --chat-fondo: #151a31;
-  --chat-borde: #343a6b;
-  --chat-cabecera: #1e1d4a;
-  --chat-cabecera-texto: #e6ebf5;
+  --chat-brillo: #e6f6fb;
+  --chat-plasma: #5cc3e0;
+  --chat-glow: rgba(92, 195, 224, 0.45);
+  --chat-fondo: #132329;
+  --chat-borde: #2c4a55;
+  --chat-cabecera: #0f323e;
+  --chat-cabecera-texto: #e6eef1;
 
   --serie-1: #338ced; --serie-2: #00a888; --serie-3: #7b83eb; --serie-4: #e24d8b;
   --serie-5: #9887ef; --serie-otras: #475569;
@@ -984,30 +985,33 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
    porque el @media de prefers-color-scheme ya piso los tokens del :root base. Sin este bloque,
    elegir "claro" en un sistema oscuro no hace nada visible. */
 :root[data-theme="claro"] {
-  --color-bg: #f6f8fb;
+  --color-bg: #e9eef0;
   --color-bg-card: #ffffff;
-  --color-texto: #0d1b2e;
-  --color-texto-secundario: #56657a;
-  --color-borde: #e3e8ef;
-  --color-acento: #4b45c6;
-  --color-acento-hover: #6a63e0;
+  --color-texto: #10212a;
+  --color-texto-secundario: #4f626b;
+  --color-borde: #d7dfe2;
+  --color-acento: #0b6380;
+  --color-acento-hover: #0e7a9d;
   --color-acento-texto: #ffffff;
-  --header-bg: #ffffff;
-  --header-texto: #0d1b2e;
+  --header-bg: #e9eef0;
+  --header-texto: #10212a;
+  --neutro-dato: #b3c0c6;
+  --neutro-dato-fuerte: #5b7079;
   --color-destaque: #b45309;
-  --color-alto: #15803d;
+  --color-alto: #1a7f4b;
   --color-medio: #a16207;
-  --color-bajo: #b91c1c;
-  --color-sin-datos: #64748b;
+  --relleno-medio: #c08510;
+  --color-bajo: #c0322b;
+  --color-sin-datos: #6b7c85;
   --sombra-reposo: 0 1px 1px rgba(13, 27, 46, 0.04);
   --sombra-hover: 0 2px 5px rgba(50, 50, 93, 0.1), 0 1px 1.5px rgba(0, 0, 0, 0.07);
   --sombra-flotante: 0 13px 27px -5px rgba(50, 50, 93, 0.25), 0 8px 16px -8px rgba(0, 0, 0, 0.3);
-  --chat-brillo: #eeedff;
-  --chat-plasma: #4b45c6;
-  --chat-glow: rgba(75, 69, 198, 0.34);
-  --chat-fondo: #f3f2fd;
-  --chat-borde: #d2cff4;
-  --chat-cabecera: #142a5c;
+  --chat-brillo: #e6f6fb;
+  --chat-plasma: #0b6380;
+  --chat-glow: rgba(11, 99, 128, 0.34);
+  --chat-fondo: #eff6f8;
+  --chat-borde: #c4dbe2;
+  --chat-cabecera: #0e2a35;
   --chat-cabecera-texto: #ffffff;
   --serie-1: #257de0; --serie-2: #00a383; --serie-3: #4338ca; --serie-4: #d6336c;
   --serie-5: #6a4ce2; --serie-otras: #94a3b8;
@@ -1312,198 +1316,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .magnitud-excluidos:not([open]) > *:not(summary) { display: block; }
 }
 
-/* ===== Estilo 2026-12-10, segunda vuelta ("se sigue viendo igual") =====
-   Va al final y dentro de @media screen a proposito: pisa las reglas de arriba por orden (misma
-   especificidad) sin tocar la vista impresa, que tiene su propio bloque @media print.
-   Lenguaje: barra superior clara con marca, controles segmentados, cifras en tinta con el color
-   de estado en un punto, barras finas y planas, heatmap en tonos suaves. */
-@media screen {
-  #app-header { border-bottom: 1px solid var(--color-borde); }
-  #tabs { background: var(--header-bg); }
-  #tabs button { font-size: var(--txt-sm); font-weight: 500; }
-
-  /* Marca: cuadrado indigo con las iniciales "CI" (Control Interno), a la izquierda del titulo y
-     ocupando las dos lineas. El brillo radial arriba a la izquierda le da volumen sin otro color.
-     `content: "CI" / ""` deja el texto alternativo vacio: el lector de pantalla ya lee el titulo
-     completo, y sin eso diria "CI PANEL DE CONTROL". La primera declaracion es el respaldo para
-     navegadores que no entienden esa sintaxis. */
-  #app-header h1 {
-    display: grid; grid-template-columns: 32px auto; column-gap: 10px; align-items: center;
-    font-size: var(--txt-sm); letter-spacing: 0.01em;
-  }
-  #app-header h1::before {
-    content: "CI";
-    content: "CI" / "";
-    grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 8px;
-    display: grid; place-items: center;
-    font-size: 13px; font-weight: 700; letter-spacing: -0.04em; line-height: 1;
-    color: #ffffff; text-shadow: 0 1px 1px rgba(20, 16, 80, 0.45);
-    font-variant-numeric: normal; text-transform: none;
-    background:
-      radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 55%),
-      linear-gradient(135deg, #7a73ea 0%, #4b45c6 55%, #2b2a78 100%);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 1px 2px rgba(50, 50, 93, 0.25);
-  }
-  .header-subtitulo { color: var(--color-texto-secundario); opacity: 1; }
-  #ultima-actualizacion, .periodo-etiqueta { color: var(--color-texto-secundario); opacity: 1; }
-
-  /* Botones: primario indigo, secundarios blancos con borde. Sobre la barra clara ya no hacen
-     falta los velos blancos. */
-  .btn-icono, .btn-descarga--secundario {
-    background: var(--color-bg-card); border: 1px solid var(--color-borde); color: var(--color-texto);
-    box-shadow: 0 1px 1px rgba(13, 27, 46, 0.05);
-  }
-  .btn-icono:hover, .btn-descarga--secundario:hover:not(:disabled) { background: var(--color-bg); }
-  .btn-descarga:not(.btn-descarga--secundario) {
-    background: var(--color-acento); border-color: transparent; color: var(--color-acento-texto);
-    font-weight: 500; box-shadow: 0 1px 2px rgba(50, 50, 93, 0.25);
-  }
-  .btn-descarga:not(.btn-descarga--secundario):hover:not(:disabled) { background: var(--color-acento-hover); }
-  .btn-descarga.btn-descarga--listo { background: var(--color-alto); }
-  #filtros-mobile summary:hover { background: var(--color-bg); }
-  #chips-globales .chip-filtro-activo {
-    background: color-mix(in srgb, var(--color-acento) 10%, var(--color-bg-card));
-    border-color: color-mix(in srgb, var(--color-acento) 28%, transparent); color: var(--color-acento);
-  }
-  #chips-globales .chip-filtro-activo button { color: var(--color-acento); }
-  .periodo-nav:hover { background: var(--color-bg); color: var(--color-texto); }
-
-  /* Control segmentado: la opcion activa es una "tarjeta" blanca, no un relleno de color.
-     2 de borde + 4 de padding + 26 del boton = --alto-control (32), igual que el resto. */
-  .toggle { background: var(--color-bg); border-radius: 8px; padding: 2px; gap: 2px; }
-  .toggle-btn {
-    height: calc(var(--alto-control) - 6px); border-radius: 6px; background: transparent;
-    color: var(--color-texto-secundario); font-weight: 500;
-    transition: color var(--dur-rapida) var(--ease-entra), background-color var(--dur-rapida) var(--ease-entra);
-  }
-  .toggle-btn:hover { color: var(--color-texto); }
-  .toggle-btn.toggle-activo {
-    background: var(--color-bg-card); color: var(--color-acento); font-weight: 600;
-    box-shadow: 0 1px 2px rgba(13, 27, 46, 0.14), 0 0 0 1px var(--color-borde);
-  }
-
-  main h2 { font-size: var(--txt-lg); }
-
-  /* Tiles: la cifra en tinta; el estado lo dice un punto de color junto a la etiqueta. */
-  .tile-valor, .tile-bajo .tile-valor, .tile-medio .tile-valor, .tile-destaque .tile-valor {
-    color: var(--color-texto); font-weight: 500; font-size: var(--txt-3xl); line-height: 1.1;
-  }
-  .tile-bajo .tile-etiqueta::before, .tile-medio .tile-etiqueta::before, .tile-destaque .tile-etiqueta::before {
-    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
-    margin-right: 6px; vertical-align: 1px;
-  }
-  .tile-bajo .tile-etiqueta::before { background: var(--color-bajo); }
-  .tile-medio .tile-etiqueta::before { background: var(--color-medio); }
-  .tile-destaque .tile-etiqueta::before { background: var(--color-destaque); }
-  .card { padding: 20px; }
-
-  /* Donut y barras: finos y planos. */
-  .donut-relleno { stroke-width: 7; }
-  .donut-fondo { stroke-width: 7; stroke: color-mix(in srgb, var(--color-texto) 8%, transparent); }
-  .donut-texto { font-weight: 500; }
-  .barra-track { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--color-texto) 7%, transparent); }
-  .barra-relleno { border-radius: 999px; }
-  .barra-alto { background: var(--color-alto); }
-  .barra-medio { background: var(--color-medio); }
-  .barra-bajo { background: var(--color-bajo); }
-  .barra-sin_datos { background: var(--color-sin-datos); }
-  .barra-accent { background: var(--color-acento); }
-  .apilada { height: 8px; }
-  .histo-barra { max-width: 56px; border-radius: 4px 4px 0 0; background: var(--color-acento); }
-  .histo-barra--medio { background: var(--color-medio); }
-  .histo-barra--bajo { background: var(--color-bajo); }
-
-  /* Heatmap: fondo suave del color de estado y la cifra en ese color, no bloques saturados. */
-  .celda-valor { border-radius: 6px; font-weight: 600; }
-  .celda-valor.celda-alto { background: color-mix(in srgb, var(--color-alto) 14%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-alto) 82%, var(--color-texto)); }
-  .celda-valor.celda-medio { background: color-mix(in srgb, var(--color-medio) 16%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-medio) 82%, var(--color-texto)); }
-  .celda-valor.celda-bajo { background: color-mix(in srgb, var(--color-bajo) 14%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-bajo) 82%, var(--color-texto)); }
-}
-
-/* ===== Estilo 2026-12-10, tercera vuelta ("lo mas lejos posible") =====
-   Pagina plana: el fondo es el de las tarjetas, las secciones dejan de ser recuadros y se separan
-   por aire y lineas finas, los KPIs forman una franja continua con divisores verticales, los
-   estados en tablas son pildoras suaves y los campos tienen anillo de foco indigo. Mismo criterio
-   que el bloque anterior: al final y solo en pantalla. */
-@media screen {
-  body { background: var(--color-bg-card); }
-  main { padding: 28px 24px 96px; }
-  main h2 { margin: 44px 0 14px; }
-  .ejec-ranking-encabezado h2 { margin: 0; }
-
-  /* Las secciones dejan de ser recuadros. Quedan con caja solo las tarjetas del kanban (son items
-     de una lista, no secciones) y el login. */
-  .card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
-  .card.kanban-tarjeta, .card.login-card {
-    background: var(--color-bg-card); border: 1px solid var(--color-borde); border-radius: var(--radio-card);
-    box-shadow: 0 1px 2px rgba(13, 27, 46, 0.05); padding: 12px 14px;
-  }
-  .card.login-card { padding: 28px; box-shadow: var(--sombra-flotante); }
-  #login-screen { background: var(--color-bg); }
-  .evolucion-volumen { border-top: 1px solid var(--color-borde); padding-top: 28px; margin-top: 36px; }
-
-  /* Hero: la cifra principal sin caja, como el saldo de una cuenta. */
-  .ejec-hero, .kpi-hero { padding: 0 0 8px; }
-  .kpi-detalle { font-size: var(--txt-base); color: var(--color-texto-secundario); }
-
-  /* Franja de KPIs: una sola banda con divisores, no cinco tarjetas sueltas. */
-  .tiles, .chips {
-    gap: 0; border-top: 1px solid var(--color-borde); border-bottom: 1px solid var(--color-borde);
-    margin: 20px 0 8px;
-  }
-  .tiles > .tile, .chips > .chip {
-    background: transparent; border: none; border-radius: 0; box-shadow: none;
-    border-left: 1px solid var(--color-borde); padding: 18px 20px;
-  }
-  .tiles > .tile:first-child, .chips > .chip:first-child { border-left: none; padding-left: 4px; }
-  .tile-clickeable:hover, .chip:hover {
-    background: color-mix(in srgb, var(--color-acento) 4%, var(--color-bg-card));
-    box-shadow: none; transform: none;
-  }
-  .tile-activo { box-shadow: inset 0 -2px 0 var(--color-acento); }
-  .chip-valor { font-size: var(--txt-2xl); font-weight: 500; letter-spacing: -0.02em; color: var(--color-texto); }
-  /* Chips de Resumen: mismo orden que los tiles (etiqueta arriba) y el estado en un punto. */
-  .badge-alto, .badge-cumplida, .badge-cumplida_a_tiempo { --punto: var(--color-alto); }
-  .badge-medio, .badge-en_plazo, .badge-cumplida_tarde { --punto: var(--color-medio); }
-  .badge-bajo, .badge-vencida, .badge-vencida_abierta { --punto: var(--color-bajo); }
-  .badge-sin_datos { --punto: var(--color-sin-datos); }
-  .chip-etiqueta { order: -1; margin-bottom: 4px; }
-  .chip .chip-etiqueta::before {
-    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
-    margin-right: 6px; vertical-align: 1px; background: var(--punto, var(--color-borde));
-  }
-
-  /* Estados dentro de tablas: pildora suave del color del estado. */
-  td span[class*="badge-"] {
-    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
-    font-size: var(--txt-xs); font-weight: 600; white-space: nowrap;
-    background: color-mix(in srgb, currentColor 12%, transparent);
-  }
-
-  /* Campos: blancos con borde y anillo de foco indigo en vez del contorno del navegador. */
-  #desglose-buscador, #anomalias-buscador, #evolucion-buscador,
-  #filtros-controles select, #filtros-controles input, .multiselect-btn, .periodo-nav {
-    background: var(--color-bg-card); border: 1px solid var(--color-borde);
-    box-shadow: 0 1px 1px rgba(13, 27, 46, 0.05);
-    transition: border-color var(--dur-rapida) var(--ease-entra), box-shadow var(--dur-rapida) var(--ease-entra);
-  }
-  input:focus-visible, select:focus-visible, .multiselect-btn:focus-visible {
-    outline: none; border-color: var(--color-acento);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-acento) 24%, transparent);
-  }
-
-  /* Tablas a todo el ancho, con una linea arriba en vez de caja. */
-  .tabla-scroll { border-top: 1px solid var(--color-borde); }
-  th, td { padding: 10px 12px; }
-}
-
-@media screen and (max-width: 640px) {
-  main { padding: 20px 16px 96px; }
-  .tiles > .tile, .chips > .chip { border-left: none; border-top: 1px solid var(--color-borde); padding-left: 4px; }
-  .tiles > .tile:first-child, .chips > .chip:first-child { border-top: none; }
-}
-
-
 /* ---------- Pestaña Mapa (mapa.js / mapaLeaflet.js) ---------- */
 .mapa-cabecera { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
 .mapa-cabecera p { margin: 4px 0 0; color: var(--color-texto-secundario); font-size: var(--txt-sm); max-width: 60ch; }
@@ -1544,81 +1356,367 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 #mapa-leaflet .leaflet-popup-content-wrapper, #mapa-leaflet .leaflet-popup-tip,
 #mapa-leaflet .leaflet-tooltip { background: var(--color-bg-card); color: var(--color-texto); }
 
-/* ===== Estilo 2026-12-12, "que no se vea genérico" =====
-   Las tres vueltas del 2026-12-10 dejaron el panel prolijo pero con la cara de cualquier SaaS
-   (índigo en todo, logo de plantilla). Esta vuelta lo acerca a lo que es, un informe de
-   auditoría. Reglas que deja:
-   - El índigo es SOLO de los controles (botones, pestaña activa, foco). Ningún dato va en
-     índigo: "En plazo" pasa a un gris neutro (todavía no venció, no es un estado bueno ni malo),
-     el histograma de cierre va en colores de estado y las sparklines en tinta.
-   - Lo urgente se ve urgente porque lo demás no grita: los tiles en cero van apagados y la
-     gravedad de un atraso es un punto junto al texto (1-7 d ámbar, 8+ rojo), no el texto en rojo.
-   - Las cifras de las tablas van alineadas a la derecha (td.num/th.num, regla de arriba).
-   - Los gráficos de barras tienen ancho máximo: a 1600px el nombre quedaba a 1100px de su valor.
-   Mismo criterio que los bloques anteriores: al final y solo en pantalla, la impresión no cambia.
-   No toca la paleta --serie-* ni los colores de semáforo. */
+/* ===== Diseño vigente: "sala de control" (2026-12-22) =====
+   Reemplaza a las cuatro vueltas de estilo del 2026-12-10 y 2026-12-12, que se pisaban entre sí.
+   Va al final y solo en pantalla: pisa las reglas base por orden, sin tocar la impresión.
+   - Riel petróleo a la izquierda con la navegación (desde 1240px); el encabezado queda para
+     decir dónde estás y qué estás filtrando.
+   - Fondo gris, superficies blancas sin borde: cada panel es una pregunta. Nunca un panel
+     dentro de otro.
+   - La línea del 80% es el hilo conductor: aparece en el gráfico principal y en cada barra.
+   - El petróleo es de los controles; verde, ámbar y rojo, del estado; lo demás, tinta. */
 @media screen {
-  /* Marca: un sello de dos filetes en tinta, en vez del cuadrado índigo con brillo. */
+  body { background: var(--color-bg); font-size: var(--txt-sm); }
+  h1, h2, h3, .ejec-titular, .hero-cifra, .tile-valor, .chip-valor { font-stretch: 112%; }
+
+  /* ---- Encabezado ---- */
+  #app-header { padding: 14px 0 12px; border-bottom: 1px solid var(--color-borde); }
+  #app-header.con-sombra { box-shadow: 0 6px 16px -12px rgba(8, 30, 38, 0.45); }
+  .header-interno { padding: 0 24px; gap: 10px; }
+  .header-seccion { margin: 0; font-size: var(--txt-xl); font-weight: 650; font-stretch: 112%; letter-spacing: -0.015em; line-height: 1.2; }
+  #app-header h1 {
+    display: grid; grid-template-columns: 34px auto; column-gap: 10px; align-items: center;
+    font-size: var(--txt-sm); font-weight: 650; letter-spacing: 0.01em;
+  }
+  /* Marca: las iniciales sobre una regla con la marca del 80%, la misma de todos los gráficos.
+     `content: "CI" / ""` deja vacío el texto alternativo: el lector ya lee el título. */
   #app-header h1::before {
-    color: var(--header-texto); text-shadow: none; background: transparent; border-radius: 6px;
-    font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-    box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 3.5px var(--header-bg), inset 0 0 0 4.5px currentColor;
+    content: "CI";
+    content: "CI" / "";
+    grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 7px; padding-bottom: 5px;
+    display: grid; place-items: center; font-size: 13px; font-weight: 750; line-height: 1;
+    color: #ffffff;
+    background:
+      linear-gradient(#ffffff, #ffffff) 25px 26px / 2px 5px no-repeat,
+      linear-gradient(#7fd0e6, #7fd0e6) 6px 27px / 18px 3px no-repeat,
+      var(--riel-marca);
   }
+  #titulo-periodo { margin-left: 8px; font-size: var(--txt-sm); font-weight: 450; font-stretch: 100%; letter-spacing: 0; color: var(--color-texto-secundario); }
+  .header-subtitulo { font-weight: 450; letter-spacing: 0.01em; text-transform: none; opacity: 0.75; }
+  #ultima-actualizacion { color: var(--color-texto-secundario); opacity: 1; margin-right: 6px; }
+  .periodo-etiqueta { color: var(--color-texto-secundario); margin-left: 6px; }
 
-  /* Datos fuera del índigo. */
-  .apilada-en_plazo, .punto-estado.punto-en_plazo {
-    background: color-mix(in srgb, var(--color-texto) 32%, var(--color-bg-card));
+  /* ---- Controles ---- */
+  .btn-icono, .btn-descarga--secundario, .periodo-nav, .multiselect-btn,
+  #filtros-controles select, #filtros-controles input, .mapa-filtro select,
+  #desglose-buscador, #anomalias-buscador, #evolucion-buscador, #calidad-buscador {
+    background: var(--color-bg-card); border: 1px solid var(--color-borde); border-radius: 7px; color: var(--color-texto);
+    transition: border-color var(--dur-rapida) var(--ease-entra), box-shadow var(--dur-rapida) var(--ease-entra);
   }
-  .sparkline-linea { stroke: var(--color-texto); stroke-width: 1.5; }
-  .sparkline-punto { fill: var(--color-texto); }
-  .sparkline-blanco:hover { fill: color-mix(in srgb, var(--color-texto) 15%, transparent); }
-  .histo-barra { background: color-mix(in srgb, var(--color-texto) 32%, var(--color-bg-card)); }
-  .histo-barra--alto { background: var(--color-alto); }
-
-  /* Hero: el titular abre la página como la primera línea de un informe. */
-  .ejec-hero { align-items: center; }
-  .ejec-hero-texto { max-width: 56ch; gap: 8px; }
-  .ejec-titular {
-    margin: 0; font-size: var(--txt-2xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15;
-    color: var(--color-texto); text-wrap: balance;
+  .btn-icono:hover, .btn-descarga--secundario:hover:not(:disabled), .periodo-nav:hover,
+  .multiselect-btn:hover, #filtros-controles select:hover {
+    background: var(--color-bg-card); color: var(--color-texto); border-color: var(--color-acento);
   }
-  .ejec-hero-texto .kpi-detalle { margin: 0; line-height: 1.45; }
-  .ejec-hero-tendencia { gap: 6px; }
-  .ejec-hero-tendencia .sparkline { width: 280px; height: 64px; }
+  .btn-descarga { border-radius: 7px; font-weight: 550; }
+  .btn-descarga:not(.btn-descarga--secundario) { background: var(--color-acento); border-color: transparent; color: var(--color-acento-texto); }
+  .btn-descarga:not(.btn-descarga--secundario):hover:not(:disabled) { background: var(--color-acento-hover); }
+  .btn-descarga.btn-descarga--listo { background: var(--color-alto); }
+  input:focus-visible, select:focus-visible, .multiselect-btn:focus-visible {
+    outline: none; border-color: var(--color-acento);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-acento) 26%, transparent);
+  }
+  #desglose-buscador, #anomalias-buscador, #evolucion-buscador, #calidad-buscador {
+    height: 36px; padding: 0 12px; width: 100%; max-width: 360px; margin: 0 0 12px; font-size: var(--txt-sm);
+  }
+  /* 1 de borde + 2 de padding + 26 del botón = --alto-control (32), igual que el resto. */
+  .toggle {
+    background: color-mix(in srgb, var(--color-texto) 7%, var(--color-bg)); border-color: transparent;
+    border-radius: 8px; padding: 2px; gap: 2px;
+  }
+  .toggle-btn {
+    height: calc(var(--alto-control) - 6px); border-radius: 6px; background: transparent;
+    color: var(--color-texto-secundario); font-weight: 550;
+    transition: color var(--dur-rapida) var(--ease-entra), background-color var(--dur-rapida) var(--ease-entra);
+  }
+  .toggle-btn:hover { color: var(--color-texto); }
+  .toggle-btn.toggle-activo { background: var(--color-acento); color: var(--color-acento-texto); }
+  .chip-filtro-activo, #chips-globales .chip-filtro-activo {
+    background: color-mix(in srgb, var(--color-acento) 12%, var(--color-bg-card));
+    border-color: transparent; color: var(--color-texto); font-weight: 550;
+  }
+  .chip-filtro-activo button, #chips-globales .chip-filtro-activo button { color: var(--color-acento); }
 
-  /* Tiles en cero: sin punto de color y la cifra en gris. */
+  /* ---- Navegación, base horizontal (menos de 1240px) ---- */
+  #tabs { background: var(--header-bg); }
+  #tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: var(--txt-sm); }
+  .tab-icono { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- Página y paneles ---- */
+  main { padding: 20px 24px 96px; }
+  main h2, main h3 { font-size: var(--txt-base); font-weight: 650; letter-spacing: -0.005em; margin: 0 0 4px; }
+  .panel, .tab-panel > .card, .rankings > div {
+    background: var(--color-bg-card); border: none; border-radius: var(--radio-card);
+    box-shadow: var(--sombra-reposo); padding: 20px; margin: 0 0 16px; min-width: 0;
+  }
+  .card.login-card { padding: 28px; border-radius: 12px; box-shadow: var(--sombra-flotante); }
+  #login-screen { background: var(--riel-bg); }
+  .login-card h1 { font-size: var(--txt-lg); letter-spacing: 0; line-height: 1.3; }
+  .login-card .header-subtitulo { display: block; font-size: var(--txt-sm); }
+  #login-form input, #login-submit { height: 40px; border-radius: 7px; }
+  #login-submit { font-weight: 600; }
+  .ejec-nota, .evolucion-alcance { font-size: 0.8125rem; line-height: 1.45; max-width: 110ch; margin: 0 0 14px; color: var(--color-texto-secundario); }
+  .panel-encabezado { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+  .panel-encabezado .ejec-nota { margin: 0; }
+  .panel-encabezado input[type="search"] { margin: 0; }
+  .barra-vista { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; }
+  .barra-vista .leyenda-clasificacion, .barra-vista .chip-filtro-activo { margin: 0; }
+
+  /* ---- Ejecutivo ---- */
+  .hero { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 8fr); gap: 20px 40px; padding: 24px; }
+  .hero-dato { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .ejec-titular { margin: 0; font-size: var(--txt-base); font-weight: 600; color: var(--color-texto-secundario); }
+  .hero-cifra {
+    margin: 0; font-size: clamp(4.5rem, 8vw, 7rem); font-weight: 700; line-height: 0.95; letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums; color: var(--color-texto);
+  }
+  .hero-cifra small { font-size: 0.45em; font-weight: 600; letter-spacing: 0; margin-left: 0.06em; color: var(--color-texto-secundario); }
+  .hero-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .nivel { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
+  .nivel::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--punto, var(--color-sin-datos)); }
+  .hero-dato .kpi-detalle { margin: 6px 0 0; font-size: var(--txt-sm); line-height: 1.5; max-width: 44ch; color: var(--color-texto-secundario); }
+
+  .ejec-cuerpo { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 5fr); gap: 16px; margin-bottom: 16px; }
+  .ejec-lateral { align-content: start; }
+  .ejec-cuerpo .panel { margin: 0; }
+  .ejec-lateral { display: grid; gap: 16px; }
+  .ejec-ranking-encabezado h2 { margin: 0; }
+  .ejec-ranking .ejec-nota { margin-top: 6px; }
+  .ejec-fila-empresa { grid-template-columns: minmax(0, 1fr) 84px; }
+  .ejec-fila-delta { text-align: right; }
+
+  /* ---- Indicadores: una banda, con filete de estado arriba de cada cifra ---- */
+  .tiles, .chips { gap: 1px; margin: 0 0 16px; background: var(--color-bg-card); border-radius: var(--radio-card); overflow: hidden; box-shadow: var(--sombra-reposo); }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  /* Montos en Gs: "1.234.567.890" no entra en 150px. */
+  .tiles--montos { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .tiles > .tile, .chips > .chip {
+    background: var(--color-bg-card); border: none; border-radius: 0; box-shadow: 0 0 0 1px var(--color-borde); padding: 16px 20px;
+    justify-content: flex-start; text-align: left; color: var(--color-texto);
+  }
+  .tile-clickeable:hover, .chip:hover { background: color-mix(in srgb, var(--color-acento) 7%, var(--color-bg-card)); box-shadow: 0 0 0 1px var(--color-borde); transform: none; }
+  .tile-clickeable:focus-visible, .chip:focus-visible { outline-offset: -3px; }
+  .tiles > .tile-activo { box-shadow: inset 0 -3px 0 var(--color-acento); }
+  .tile-valor, .tile-bajo .tile-valor, .tile-medio .tile-valor, .tile-destaque .tile-valor, .chip-valor {
+    color: var(--color-texto); font-size: 1.875rem; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15;
+  }
+  .tile-etiqueta, .chip-etiqueta { order: -1; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 550; text-transform: none; letter-spacing: 0; color: var(--color-texto-secundario); }
+  .tile-detalle { line-height: 1.35; }
+  .badge-alto, .badge-cumplida, .badge-cumplida_a_tiempo, .tile-alto { --punto: var(--color-alto); }
+  .badge-medio, .badge-cumplida_tarde, .tile-medio { --punto: var(--relleno-medio); }
+  .badge-bajo, .badge-vencida, .badge-vencida_abierta, .tile-bajo { --punto: var(--color-bajo); }
+  .tile-destaque { --punto: var(--color-destaque); }
+  .badge-sin_datos { --punto: var(--color-sin-datos); }
+  .badge-en_plazo { --punto: var(--neutro-dato); color: var(--color-texto-secundario); }
+  .tile[class*="tile-"] .tile-etiqueta::before, .chip .chip-etiqueta::before {
+    content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px;
+    background: var(--punto, transparent);
+  }
+  .tile:not(.tile-alto, .tile-medio, .tile-bajo, .tile-destaque) .tile-etiqueta::before { content: none; }
   .tile.tile-cero .tile-valor { color: var(--color-texto-secundario); }
   .tile.tile-cero .tile-etiqueta::before { background: var(--color-borde); }
 
-  /* Gravedad de un atraso: punto de color, texto en tinta. */
-  .gravedad { display: inline-flex; align-items: center; gap: 8px; color: var(--color-texto); white-space: nowrap; }
-  .gravedad::before { content: ""; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .gravedad-medio::before { background: var(--color-medio); }
+  /* ---- Barras y gráficos ---- */
+  .grafico-barras { gap: 5px; margin: 0; }
+  .barra-fila { grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 46px; gap: 12px; }
+  .barra-clickeable { padding: 5px 6px; margin: 0 -6px; }
+  .barra-label { text-align: left; font-weight: 500; }
+  .barra-valor { font-family: inherit; font-weight: 650; text-align: right; }
+  .barra-track { height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--color-texto) 8%, transparent); }
+  .barra-relleno { border-radius: 3px; }
+  .barra-alto { background: var(--color-alto); }
+  .barra-medio { background: var(--relleno-medio); }
+  .barra-bajo { background: var(--color-bajo); }
+  .barra-sin_datos { background: var(--color-sin-datos); }
+  .barra-accent { background: var(--neutro-dato-fuerte); }
+  .barra-objetivo { background: var(--color-texto); opacity: 0.6; box-shadow: 0 0 0 1px var(--color-bg-card); }
+  .apilada-cumplida_tarde, .punto-estado.punto-cumplida_tarde, .punto-estado.punto-medio { background: var(--relleno-medio); }
+  .punto-estado { width: 9px; height: 9px; border-radius: 3px; }
+  .donut-relleno.donut-medio { stroke: var(--relleno-medio); }
+  .donut-relleno { stroke-width: 10; stroke-linecap: butt; }
+  .donut-fondo { stroke: color-mix(in srgb, var(--color-texto) 9%, transparent); }
+  .donut-texto { font-weight: 700; font-size: 1.25rem; }
+  .apilada { height: 18px; border-radius: 4px; }
+  .apilada-leyenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 14px; font-size: 0.8125rem; }
+  .apilada-leyenda-item { gap: 6px; }
+  .apilada-leyenda-item strong { margin-left: auto; color: var(--color-texto); font-variant-numeric: tabular-nums; }
+  .apilada-leyenda .punto-estado { width: 9px; height: 9px; border-radius: 3px; margin: 0; }
+  .sparkline-linea { stroke: var(--color-texto); stroke-width: 1.5; }
+  .sparkline-punto { fill: var(--color-texto); }
+  .sparkline-blanco:hover { fill: color-mix(in srgb, var(--color-texto) 15%, transparent); }
+  .histo { height: 150px; margin: 0; }
+  .histo-barra { max-width: 52px; border-radius: 3px 3px 0 0; background: var(--neutro-dato); }
+  .histo-barra--alto { background: var(--color-alto); }
+  .histo-barra--medio { background: var(--relleno-medio); }
+  .histo-barra--bajo { background: var(--color-bajo); }
+  /* "El día del vencimiento" envuelve: las demás etiquetas reservan el mismo alto o las columnas
+     arrancan a distinta altura y no se comparan. */
+  .histo-etiqueta { min-height: 3.6em; }
+
+  /* ---- Resumen ---- */
+  .resumen-cabecera { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.4fr); gap: 16px; margin-bottom: 16px; }
+  .resumen-cabecera > * { margin: 0; }
+  .resumen-cabecera .chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-hero { gap: 20px; }
+  .kpi-detalle { font-size: var(--txt-base); }
+  .resumen-barras { display: block; columns: 2; column-gap: 40px; }
+  .resumen-barras .barra-fila { break-inside: avoid; }
+  .kanban-columna h3 { display: flex; align-items: center; gap: 8px; color: var(--color-texto); }
+  .kanban-columna h3::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--punto); }
+  .kanban-tarjeta { background: transparent; border: none; border-top: 1px solid var(--color-borde); border-radius: 0; box-shadow: none; padding: 10px 0; margin: 0; }
+  .kanban-nombre { font-size: 0.8125rem; }
+
+  /* ---- Rankings de Anomalías: nombre y valor arriba, barra abajo a todo el ancho ---- */
+  .rankings { gap: 16px; margin-bottom: 16px; }
+  .rankings > div { margin: 0; }
+  .rankings h3 { margin-bottom: 10px; }
+  .rankings .barra-fila { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .rankings .barra-track { grid-row: 2; grid-column: 1 / -1; height: 6px; }
+  .rankings .barra-valor { grid-row: 1; grid-column: 2; }
+
+  /* ---- Tablas ---- */
+  .panel > .tabla-scroll, .tab-panel > .card > .tabla-scroll { margin: 0 -20px -20px; border-radius: 0 0 var(--radio-card) var(--radio-card); }
+  thead th {
+    background: var(--color-bg-card); font-size: var(--txt-xs); font-weight: 600; text-transform: none; letter-spacing: 0;
+    box-shadow: inset 0 -1px 0 var(--color-borde); border-bottom: none; vertical-align: bottom;
+  }
+  th, td { padding: 9px 12px; }
+  th:first-child, td:first-child { padding-left: 20px; }
+  th:last-child, td:last-child { padding-right: 20px; }
+  tbody tr:last-child td, tbody tr:last-child th { border-bottom: none; }
+  tbody tr:hover, .fila-atencion:hover, .fila-codigo:hover { background: color-mix(in srgb, var(--color-acento) 6%, var(--color-bg-card)); }
+  td span[class*="badge-"] {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px;
+    font-size: var(--txt-xs); font-weight: 600; white-space: nowrap;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .gravedad { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .gravedad::before { content: ""; width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+  .gravedad-medio::before { background: var(--relleno-medio); }
   .gravedad-bajo::before { background: var(--color-bajo); }
 
-  /* Distribución y cierre lado a lado: el histograma de 6 columnas no necesita 1400px. */
-  .ejec-par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
-  .ejec-par .histo { height: 140px; }
-  /* A media pantalla "El día del vencimiento" envuelve en dos líneas: si las demás etiquetas no
-     reservan el mismo alto, esa columna arranca más arriba que el resto y no se comparan. */
-  .ejec-par .histo-etiqueta { min-height: 2.4em; }
+  .celda-nombre { min-width: 190px; }
 
-  /* Barras con ancho máximo: nombre y valor cerca, para leerlos juntos. */
-  .ejec-ranking, main .grafico-barras { max-width: 1040px; }
-  .ejec-ranking .grafico-barras { max-width: none; }
+  /* Heatmap: la celda entera es el dato, con 2px de aire entre meses. */
+  .panel > .tabla-scroll:has(.tabla-matriz) { margin: 0; border-radius: 0; }
+  .tabla-matriz { border-collapse: separate; border-spacing: 2px; }
+  .tabla-matriz th, .tabla-matriz td { border: none; box-shadow: none; padding: 0; }
+  .tabla-matriz thead th { padding: 6px 4px; }
+  .tabla-matriz .celda-entidad { padding: 0 14px 0 0; font-size: var(--txt-sm); font-weight: 550; }
+  .tabla-matriz tr:hover { background: transparent; }
+  .celda-valor { display: grid; place-items: center; min-width: 46px; height: 34px; padding: 0; border-radius: 4px; font-weight: 650; }
+  .celda-valor.celda-alto { background: color-mix(in srgb, var(--color-alto) 22%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-alto) 60%, var(--color-texto)); }
+  .celda-valor.celda-medio { background: color-mix(in srgb, var(--color-medio) 24%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-medio) 60%, var(--color-texto)); }
+  .celda-valor.celda-bajo { background: color-mix(in srgb, var(--color-bajo) 24%, var(--color-bg-card)); color: color-mix(in srgb, var(--color-bajo) 60%, var(--color-texto)); }
+
+  .evolucion-volumen { margin: 0 0 16px; }
+
+  /* Magnitud */
+  .magnitud-origen { border-top: none; margin-top: 0; }
+  #mapa-leaflet { border: none; border-radius: 6px; }
+  .mapa-filtro { text-transform: none; letter-spacing: 0; }
 }
-@media screen and (min-width: 901px) {
-  /* Delta compacto ("+35 pts"): la columna ya no necesita 240px. */
-  .ejec-fila-empresa { grid-template-columns: 1fr 96px; }
+
+/* Columnas de los últimos períodos (tendenciaColumnasHTML). Fuera del @media screen porque también
+   se imprimen. El alto de cada columna es su %, así que la línea de objetivo cae en su lugar. */
+.tendencia { display: flex; flex-direction: column; min-width: 0; }
+.tendencia-pie { margin: 0 0 22px; font-size: 0.8125rem; color: var(--color-texto-secundario); }
+.tendencia-area { position: relative; display: flex; gap: 6px; height: 170px; margin-right: 34px; border-bottom: 1px solid var(--color-borde); }
+.tendencia-objetivo { position: absolute; left: 0; right: 0; bottom: 80%; border-top: 1.5px dashed var(--color-texto); opacity: 0.55; pointer-events: none; }
+.tendencia-objetivo span { position: absolute; left: 100%; top: -0.7em; padding-left: 6px; font-size: var(--txt-xs); font-weight: 600; }
+.tendencia-col {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: none; background: none; color: inherit; font: inherit;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; border-radius: 4px 4px 0 0;
 }
-@media screen and (max-width: 1000px) {
-  .ejec-par { grid-template-columns: 1fr; }
+.tendencia-barra { flex-shrink: 0; width: 100%; max-width: 56px; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--neutro-dato); transition: background-color var(--dur-rapida) var(--ease-entra); }
+.tendencia-col:hover .tendencia-barra { background: var(--neutro-dato-fuerte); }
+.tendencia-col--actual .tendencia-barra { background: var(--punto, var(--color-sin-datos)); }
+.tendencia-col--actual:hover .tendencia-barra { background: var(--punto, var(--color-sin-datos)); }
+/* El fondo del número tapa la línea punteada: un 78% queda justo encima de ella. */
+.tendencia-valor { position: relative; z-index: 1; padding: 0 3px; margin-bottom: 2px; font-size: var(--txt-xs); font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--color-texto-secundario); background: var(--color-bg-card); }
+.tendencia-col--actual .tendencia-valor { color: var(--color-texto); font-weight: 750; }
+.tendencia-ejes { display: flex; gap: 6px; margin-right: 34px; padding-top: 6px; font-size: var(--txt-xs); color: var(--color-texto-secundario); }
+.tendencia-ejes span { flex: 1; min-width: 0; text-align: center; line-height: 1.2; }
+.tendencia-ejes .tendencia-eje--actual { color: var(--color-texto); font-weight: 650; }
+@media print {
+  .hero-cifra { margin: 0; font-size: 40pt; font-weight: 700; line-height: 1; }
+  .hero-dato { margin-bottom: 14pt; }
+  .hero-dato .kpi-detalle { font-size: 10pt; margin-top: 4pt; }
+  .hero-estado { display: flex; gap: 12pt; margin-top: 4pt; font-size: 10pt; font-weight: 600; }
+  .tendencia { margin-bottom: 14pt; break-inside: avoid; }
+  .solo-pantalla { display: none; }
+  .tendencia-col:not(.tendencia-col--actual) .tendencia-barra { background: #999 !important; }
+  .tendencia-barra { background: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Riel de navegación. #dashboard pasa a grilla de dos columnas; el <h1> vive en el encabezado (en
+   celular va ahí) y acá se fija arriba del riel, para no duplicarlo en el HTML. Ojo: un transform
+   o filter en #app-header rompería ese position: fixed. */
+@media screen and (min-width: 1240px) {
+  #dashboard:not([hidden]) { display: grid; grid-template-columns: var(--riel-ancho) minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
+  #app-header { grid-area: 1 / 2; }
+  main { grid-area: 2 / 2; min-width: 0; }
+  #tabs { grid-area: 1 / 1 / span 2; position: sticky; top: 0; z-index: 9; height: 100vh; background: var(--riel-bg); border: none; }
+  .tabs-lista { flex-direction: column; gap: 2px; padding: 84px 12px 16px; height: 100%; overflow-y: auto; }
+  #tabs button { gap: 11px; padding: 9px 12px; border-radius: 7px; color: var(--riel-texto); text-align: left; }
+  #tabs button:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+  #tabs button.tab-active { background: var(--riel-activo); color: #ffffff; box-shadow: inset 3px 0 0 #7fd0e6; }
+  #tabs button:focus-visible { outline-color: #7fd0e6; outline-offset: -2px; }
+  /* Tres grupos: cumplimiento, hallazgos, territorio. */
+  #tabs button[data-tab="anomalias"], #tabs button[data-tab="mapa"] { margin-top: 18px; }
+  #tabs-indicador { display: none; }
+  #app-header h1 { position: fixed; left: 18px; top: 20px; z-index: 13; color: #ffffff; font-size: 0.8125rem; font-stretch: 100%; }
+  .periodo-etiqueta { display: none; }
+  /* Dos filas exactas, siempre: el encabezado es fijo y cada fila de más se la saca a las tablas. */
+  .header-fila-titulo, .header-acciones { flex-wrap: nowrap; }
+  .header-acciones { flex-shrink: 0; }
+  .header-seccion { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media screen and (min-width: 1240px) and (max-width: 1400px) {
+  #filtros-controles { gap: 8px; }
+  #filtros-controles #filtro-mes { width: 168px; }
+  #toggle-ventana .toggle-btn { padding: 0 8px; }
+}
+@media screen and (max-width: 1239px) {
+  .header-seccion { display: none; }
+  /* Sin riel el encabezado envuelve en varias filas y fijo se comía un cuarto de la pantalla en
+     todo scroll: se va con la página y queda pegada solo la fila de pestañas. */
+  #app-header { position: static; border-bottom: none; padding-bottom: 6px; }
+  #tabs { top: 0; }
+}
+@media screen and (max-width: 1023px) {
+  .hero, .ejec-cuerpo, .resumen-cabecera { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 900px) {
+  .resumen-barras { columns: 1; }
+  .ejec-fila-delta:not(:empty) { padding-left: 0; text-align: left; }
+}
+@media screen and (min-width: 641px) and (max-width: 900px) {
+  .ejec-fila-empresa { grid-template-columns: minmax(0, 1fr) 84px; }
 }
 @media screen and (max-width: 640px) {
+  .header-interno { padding: 0 16px; }
+  #ultima-actualizacion { margin: 0; }
+  .header-acciones { margin-left: 0; }
+  main { padding: 14px 12px 96px; }
+  .panel, .tab-panel > .card, .rankings > div { padding: 16px; }
+  .panel > .tabla-scroll, .tab-panel > .card > .tabla-scroll { margin: 0 -16px -16px; }
+  .tiles, .chips, .resumen-cabecera .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles > .tile, .chips > .chip { padding: 12px 14px; }
+  .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .barra-fila { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .barra-label { font-size: var(--txt-sm); }
+  .barra-track { grid-row: 2; grid-column: 1 / -1; }
+  .barra-valor { grid-row: 1; grid-column: 2; }
+  .tendencia-area, .tendencia-ejes { gap: 3px; }
+  .tendencia-valor { font-size: 0.6875rem; padding: 0; }
+  /* 12 etiquetas no entran: se muestra una de por medio, contando desde la actual. */
+  .tendencia-ejes span:nth-last-child(even) { visibility: hidden; }
+  .kpi-hero { flex-direction: row; text-align: left; }
+
   /* Filtros plegados: el botón dice qué se está viendo, sin abrirlo. */
   #filtros-mobile summary {
-    display: flex; align-items: center; gap: 8px; min-width: 0;
-    border: 1px solid var(--color-borde); border-radius: 8px; padding: 8px 12px;
+    display: flex; align-items: center; gap: 8px; min-width: 0; background: var(--color-bg-card);
+    border: 1px solid var(--color-borde); border-radius: 8px; padding: 9px 12px;
   }
   #filtros-mobile summary::after { content: "▾"; margin-left: auto; color: var(--color-texto-secundario); }
   #filtros-mobile[open] summary::after { content: "▴"; }
@@ -1626,14 +1724,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-weight: 400; color: var(--color-texto-secundario); font-size: var(--txt-sm);
   }
-  /* Flechas y fecha en una sola línea (la regla de arriba ponía todo input al 100% y empujaba
-     las flechas a renglones propios); la etiqueta del período baja abajo. */
+  /* Flechas y fecha en una sola línea; la etiqueta del período baja abajo. */
   .periodo-control { display: flex; flex-wrap: wrap; width: 100%; }
   #filtros-controles .periodo-control input { width: auto; flex: 1 1 0; min-width: 0; }
-  .periodo-control .periodo-etiqueta { flex-basis: 100%; white-space: normal; }
+  .periodo-control .periodo-etiqueta { flex-basis: 100%; white-space: normal; margin-left: 0; }
   /* Las 6 ventanas se desplazan de costado en vez de partirse en dos filas. */
   #filtros-controles #toggle-ventana { margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #toggle-ventana .toggle-btn { flex: 0 0 auto; }
-  .ejec-titular { font-size: var(--txt-xl); }
-  .ejec-hero-tendencia .sparkline { width: 100%; }
 }

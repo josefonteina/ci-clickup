@@ -22,8 +22,9 @@ const cerrada = (over) => instanciaBase({
 test("renderEjecutivo: el KPI muestra el porcentaje del periodo y el detalle de instancias", () => {
   const container = {};
   renderEjecutivo(container, [cerrada({ cod: 1 }), instanciaBase({ cod: 2 })], { ...OPCIONES, todasLasInstancias: [] });
-  assert.match(container.innerHTML, /class="donut"/);
-  assert.match(container.innerHTML, /50%/);
+  assert.match(container.innerHTML, /class="hero-cifra"><span class="hero-numero">50<\/span><small>%<\/small>/);
+  // El nivel va escrito, no solo en el color.
+  assert.match(container.innerHTML, /class="nivel badge-medio">Medio</);
   // "1 de 2 instancias cumplidas" se leia como "2 instancias cumplidas": el 2 son las ESPERADAS
   // (lo que vencio o cerro), y esa ambiguedad hizo chocar el KPI con el denominador del tile de
   // anomalias, que cuenta otra cosa (solo lo ejecutado).
@@ -137,10 +138,11 @@ test("renderEjecutivo: el nombre de tarea con caracteres HTML se escapa", () => 
   assert.doesNotMatch(container.innerHTML, /<b>"raro"<\/b>/);
 });
 
-test("renderEjecutivo: incluye el sparkline de tendencia", () => {
+test("renderEjecutivo: incluye las columnas de tendencia, con el período en pantalla resaltado", () => {
   const container = {};
   renderEjecutivo(container, [cerrada({ cod: 1 })], { ...OPCIONES, todasLasInstancias: [] });
-  assert.match(container.innerHTML, /class="sparkline"/);
+  assert.equal((container.innerHTML.match(/tendencia-col--actual/g) || []).length, 1);
+  assert.match(container.innerHTML, /tendencia-objetivo/);
 });
 
 test("renderEjecutivo: muestra el delta contra el periodo anterior cuando hay datos en ambos", () => {
@@ -358,9 +360,9 @@ test("renderEjecutivo: dos criterios tildados en una misma ejecucion son 2 anoma
 const ACTUAL = { porcentaje: 90, cumplidas: 96, esperadas: 107 };
 const vencidasDe = (...empresas) => empresas.map((empresa) => ({ empresa }));
 
-test("titularEjecutivo: nombra el período y el % del donut", () => {
+test("titularEjecutivo: nombra el período (el % es la cifra grande de abajo)", () => {
   const { titulo } = titularEjecutivo({ periodo: "Diciembre 2026", actual: ACTUAL });
-  assert.equal(titulo, "Diciembre 2026: 90% cumplido");
+  assert.equal(titulo, "Cumplimiento de Diciembre 2026");
 });
 
 test("titularEjecutivo: sin nada resuelto no inventa un porcentaje", () => {
