@@ -216,9 +216,13 @@ nativo de Gemini y no hay persistencia.
   llamadas "una por sucursal".
 - Las tarjetas de resumen las arma el código (`construirTarjetaResumen`), no el modelo. El texto se
   muestra con `markdownLiteAHtml`, sin links, tablas ni código.
-- **Botón:** píldora flotante abajo a la derecha, por decisión del usuario; no moverla al encabezado sin
-  preguntar. Es el único acceso al chat, también en celular. La luz del borde solo gira en
-  hover/foco/abierto; `--chat-giro` y `--chat-luz` requieren `@property`.
+- **Ubicación** (decisión del usuario; no moverlo sin preguntar): desde 1240 px, el botón es la última
+  pieza del riel y la conversación, un cajón de alto completo que sale de él. Desde 1600 px el cajón corre
+  el contenido (`:has(.chat-panel--visible)`); entre 1240 y 1600 lo tapa, porque el encabezado no entraría
+  en dos filas. Debajo de 1240 px no hay riel: píldora flotante abajo a la derecha. Es el único acceso.
+- `#chat-contexto` muestra la vista sobre la que responde; lo pinta `pintarResumenFiltros`.
+- `Esc` dentro del chat lo cierra y no toca los filtros.
+- La luz del borde solo gira en hover/foco/abierto; `--chat-giro` y `--chat-luz` requieren `@property`.
 
 ## Diseño visual
 

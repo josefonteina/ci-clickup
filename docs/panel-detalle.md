@@ -363,3 +363,10 @@ animar entre filtros, que existía para no complicar los renders: siguen siendo 
 - El conteo del % se había perdido en el Ejecutivo al sacar la dona, porque buscaba `.donut-texto`.
 - Al probarlo: con el panel del navegador oculto no avanzan los cuadros y las animaciones parecen
   trabadas. Mostrarlo, o fijar `currentTime` de cada una.
+
+### El asistente pasa al riel (2026-12-22)
+
+A pedido del usuario, reemplaza su decisión anterior de la píldora flotante, que tapaba la esquina de
+los paneles. Se abre como cajón pegado al riel y no como ventana suelta: en pantallas anchas se puede
+preguntar mirando los números. Abajo de 1600px correr el contenido lo dejaba en ~860px y partía el
+encabezado en tres filas, así que ahí lo tapa. La píldora sigue en celular y tablet, donde no hay riel.

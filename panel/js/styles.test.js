@@ -108,7 +108,7 @@ test("el botón del chat dice que es un asistente IA, con texto visible", () => 
   // Con un icono solo (el globo de plasma, quitado el 2026-09-23) nadie que no conociera el
   // panel sabia que era un chat. El texto visible es tambien el nombre accesible.
   assert.match(BOTON, /<svg class="chat-burbuja-icono"[^>]*aria-hidden="true"/);
-  assert.match(BOTON, /<\/svg>Asistente IA</);
+  assert.match(BOTON, /<\/svg><span class="chat-burbuja-texto">Asistente IA</);
   assert.match(BOTON, /aria-expanded="false"/);
   assert.match(HTML, /class="chat-aviso">Respuestas generadas por IA/);
   // Ya no hay icono aparte ni etiqueta aparte: que no vuelvan a medias.
@@ -133,8 +133,10 @@ test("la luz del borde del botón del chat gira y se frena con movimiento reduci
 });
 
 test("la paleta de la luz vive en los 4 bloques de tema", () => {
+  // En el riel el botón redefine la suya, igual en los dos temas: ese bloque no cuenta.
+  const temas = CSS.slice(0, CSS.indexOf("Diseño vigente"));
   for (const token of ["--chat-brillo", "--chat-plasma", "--chat-glow"]) {
-    assert.equal((CSS.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
+    assert.equal((temas.match(new RegExp(`${token}:`, "g")) ?? []).length, 4, `${token} no está en los 4 bloques de tema`);
   }
   // El panel abierto del chat tiene colores propios para no confundirse con las tarjetas de atras.
   for (const token of ["--chat-fondo", "--chat-borde", "--chat-cabecera", "--chat-cabecera-texto"]) {
@@ -143,6 +145,14 @@ test("la paleta de la luz vive en los 4 bloques de tema", () => {
   assert.match(bloque(".chat-panel"), /background:\s*var\(--chat-fondo\)/);
   // Nombres de paletas anteriores que no deben volver.
   assert.doesNotMatch(CSS, /--chat-cian|--chat-violeta|--chat-profundo/);
+});
+
+test("en escritorio el chat vive en el riel y con ancho de sobra no tapa los datos", () => {
+  const riel = CSS.slice(CSS.indexOf("Asistente: última pieza del riel"));
+  assert.match(riel, /\.chat-panel\s*\{[^}]*left:\s*var\(--riel-ancho\)/);
+  assert.match(riel, /#dashboard:has\(\.chat-panel--visible\)[^{]*\{\s*margin-left:\s*var\(--chat-ancho\)/);
+  // Antes de <main>: con Tab se llega al asistente sin recorrer todos los datos.
+  assert.ok(HTML.indexOf('id="chat-burbuja"') < HTML.indexOf("<main"));
 });
 
 test("las pestañas se desplazan en su propia fila y no agrandan la página", () => {

@@ -975,21 +975,34 @@ async function enviarPregunta(textoUsuario) {
   }
 }
 
+// En pantallas anchas el cajón le hace lugar al costado en vez de tapar el panel (ver styles.css):
+// el mapa solo recalcula su tamaño si se entera de un resize.
+function avisarCambioDeAncho() {
+  requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+}
+
 function abrirPanel(panel, burbuja, input) {
   panel.hidden = false;
-  requestAnimationFrame(() => panel.classList.add("chat-panel--visible"));
+  // Leer el layout hace que la transición arranque desde el estado cerrado. Con
+  // requestAnimationFrame, cerrarlo antes del cuadro siguiente lo dejaba visible.
+  void panel.offsetWidth;
+  panel.classList.add("chat-panel--visible");
   burbuja.setAttribute("aria-expanded", "true");
   input.focus();
+  avisarCambioDeAncho();
 }
 
 function cerrarPanel(panel, burbuja) {
+  // Si no se devuelve el foco, queda en un campo oculto y el teclado arranca de cero.
+  if (panel.contains(document.activeElement)) burbuja.focus();
   panel.classList.remove("chat-panel--visible");
   burbuja.setAttribute("aria-expanded", "false");
-  const ocultar = () => { panel.hidden = true; };
-  panel.addEventListener("transitionend", ocultar, { once: true });
-  // Respaldo si prefers-reduced-motion desactiva la transicion (sin eso, "transitionend" nunca
-  // dispara y el panel quedaria invisible pero presente en el DOM en vez de display:none).
-  setTimeout(ocultar, 200);
+  avisarCambioDeAncho();
+  // Por tiempo y no por "transitionend", que no dispara con prefers-reduced-motion. El chequeo
+  // cubre a quien lo reabre antes de que termine de cerrarse.
+  setTimeout(() => {
+    if (burbuja.getAttribute("aria-expanded") === "false") panel.hidden = true;
+  }, 200);
 }
 
 export function initChat(obtenerInstances, obtenerVista = () => null, obtenerTablaUnidades = () => null) {
@@ -998,11 +1011,17 @@ export function initChat(obtenerInstances, obtenerVista = () => null, obtenerTab
   getTablaUnidades = obtenerTablaUnidades;
   const { burbuja, panel, cerrar, form, input } = widgetEls();
   burbuja.addEventListener("click", () => {
-    if (panel.hidden) abrirPanel(panel, burbuja, input);
-    else cerrarPanel(panel, burbuja);
+    if (burbuja.getAttribute("aria-expanded") === "true") cerrarPanel(panel, burbuja);
+    else abrirPanel(panel, burbuja, input);
   });
   renderBienvenida();
   cerrar.addEventListener("click", () => cerrarPanel(panel, burbuja));
+  // Sin frenar el evento, el atajo global de Esc borraría además los filtros.
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    cerrarPanel(panel, burbuja);
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const texto = input.value.trim();

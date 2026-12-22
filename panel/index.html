@@ -123,6 +123,24 @@
       </div>
     </nav>
 
+    <!-- Va después de la navegación, y no al final, para que con Tab se llegue sin recorrer los datos. -->
+    <button id="chat-burbuja" class="chat-burbuja" type="button" aria-expanded="false" aria-controls="chat-panel"><svg class="chat-burbuja-icono" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg><span class="chat-burbuja-texto">Asistente IA<span class="chat-burbuja-detalle">Preguntale a los datos</span></span></button>
+    <div id="chat-panel" class="chat-panel" role="dialog" aria-labelledby="chat-titulo" hidden>
+      <div class="chat-panel-header">
+        <div class="chat-panel-titulo">
+          <span id="chat-titulo">Asistente IA</span>
+          <span id="chat-contexto" class="chat-contexto"></span>
+        </div>
+        <button id="chat-cerrar" class="chat-cerrar" aria-label="Cerrar chat">✕</button>
+      </div>
+      <div id="chat-mensajes" class="chat-mensajes" role="log" aria-live="polite"></div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" aria-label="Pregunta para el asistente" placeholder="Preguntá algo sobre los datos…" autocomplete="off">
+        <button type="submit">Enviar</button>
+      </form>
+      <p class="chat-aviso">Respuestas generadas por IA: verificá los números en las pestañas.</p>
+    </div>
+
     <main>
       <div id="print-encabezado" aria-hidden="true"></div>
       <div class="contenedor">
@@ -167,19 +185,6 @@
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-    <button id="chat-burbuja" class="chat-burbuja" type="button" aria-expanded="false" aria-controls="chat-panel"><svg class="chat-burbuja-icono" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg>Asistente IA</button>
-    <div id="chat-panel" class="chat-panel" hidden>
-      <div class="chat-panel-header">
-        <span>Asistente IA del panel</span>
-        <button id="chat-cerrar" class="chat-cerrar" aria-label="Cerrar chat">✕</button>
-      </div>
-      <div id="chat-mensajes" class="chat-mensajes" role="log" aria-live="polite"></div>
-      <form id="chat-form" class="chat-form">
-        <input id="chat-input" type="text" placeholder="Preguntá algo sobre los datos…" autocomplete="off">
-        <button type="submit">Enviar</button>
-      </form>
-      <p class="chat-aviso">Respuestas generadas por IA: verificá los números en las pestañas.</p>
-    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>

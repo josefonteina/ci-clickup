@@ -94,6 +94,7 @@
 
   /* Riel de navegación: igual en los dos temas, por eso va solo acá. */
   --riel-ancho: 216px;
+  --chat-ancho: 360px;
   --riel-bg: #0e2a35;
   --riel-activo: #1b4352;
   --riel-marca: #1f5062;
@@ -707,6 +708,8 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   font-weight: 600;
   color: var(--chat-cabecera-texto);
 }
+.chat-panel-titulo { min-width: 0; }
+.chat-contexto { display: block; margin-top: 2px; font-size: var(--txt-xs); font-weight: 400; opacity: 0.8; }
 .chat-cerrar {
   background: none;
   border: none;
@@ -1670,6 +1673,37 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .header-fila-titulo, .header-acciones { flex-wrap: nowrap; }
   .header-acciones { flex-shrink: 0; }
   .header-seccion { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Asistente: última pieza del riel, y su conversación es un cajón que sale de él. El botón
+     conserva la luz del borde; solo cambia los colores que usa ese degradado. */
+  .tabs-lista { padding-bottom: 92px; }
+  .chat-burbuja {
+    --color-bg-card: #163a47; --color-borde: #2c5666; --chat-plasma: #7fd0e6; --chat-glow: rgba(127, 208, 230, 0.28);
+    left: 12px; right: auto; bottom: 16px; width: calc(var(--riel-ancho) - 24px); height: 60px;
+    padding: 0 12px; gap: 11px; border-radius: 10px; color: #ffffff; text-align: left; box-shadow: none;
+  }
+  .chat-burbuja:hover, .chat-burbuja:focus-visible, .chat-burbuja[aria-expanded="true"] { box-shadow: 0 0 16px var(--chat-glow); }
+  .chat-burbuja[aria-expanded="true"] { --color-bg-card: var(--riel-activo); }
+  .chat-burbuja:focus-visible { outline-color: #7fd0e6; }
+  .chat-burbuja-detalle { display: block; margin-top: 2px; font-size: var(--txt-xs); font-weight: 400; color: var(--riel-texto); }
+  .chat-panel {
+    left: var(--riel-ancho); right: auto; top: 0; bottom: 0; width: var(--chat-ancho); height: auto;
+    border-width: 0 1px 0 0; border-radius: 0; box-shadow: 12px 0 32px rgba(8, 24, 31, 0.18);
+    transform: translateX(-16px);
+  }
+  .chat-panel--visible { transform: none; }
+  /* Del color del riel: se lee como que el riel se abre, no como otra ventana. */
+  .chat-panel-header { background: var(--riel-bg); padding: 14px 8px 14px 18px; border-left: 1px solid var(--riel-activo); }
+  .chat-mensajes { padding: 16px 18px; }
+  /* Pegada abajo: las sugerencias quedan junto al campo y al botón que abrió el cajón. */
+  .chat-bienvenida { margin-top: auto; }
+  .chat-form { padding: 12px 18px; }
+  .chat-aviso { padding: 0 18px 16px; }
+}
+/* Con este ancho entran los dos: el cajón corre el contenido y no tapa ningún número. */
+@media screen and (min-width: 1600px) {
+  .chat-panel { box-shadow: none; }
+  #dashboard:has(.chat-panel--visible) :is(#app-header, main) { margin-left: var(--chat-ancho); }
 }
 @media screen and (min-width: 1240px) and (max-width: 1400px) {
   #filtros-controles { gap: 8px; }
@@ -1677,7 +1711,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   #toggle-ventana .toggle-btn { padding: 0 8px; }
 }
 @media screen and (max-width: 1239px) {
-  .header-seccion { display: none; }
+  .header-seccion, .chat-burbuja-detalle { display: none; }
   /* Sin riel el encabezado envuelve en varias filas y fijo se comía un cuarto de la pantalla en
      todo scroll: se va con la página y queda pegada solo la fila de pestañas. */
   #app-header { position: static; border-bottom: none; padding-bottom: 6px; }

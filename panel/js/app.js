@@ -89,6 +89,8 @@ function pintarResumenFiltros() {
     etiquetaPeriodo(state.ventana, state.fecha),
   ];
   destino.textContent = partes.join(" · ");
+  // El asistente responde sobre esta misma vista: que se vea cuál es.
+  document.getElementById("chat-contexto").textContent = destino.textContent;
 }
 
 function posicionarIndicadorTab() {
