@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa, conteoMensualPorEntidad, sucursalesAmbiguas, conSucursalClave, coincideSucursalClave, serieTendencia } from "./metrics.js";
+import { isResuelta, isCumplida, calcularCumplimiento, agruparYCalcular, clasificar, frecuenciasParaVentana, filtrarInstanciasParaVentana, filtrarInstanciasPorFecha, filtrarInstanciasPorDia, filtrarInstanciasPorRango, rangoSemana, rangoQuincena, estadoBajaFrecuencia, tareasBajaFrecuencia, anomaliasDe, rankingAnomalias, aplicarFiltros, toggleFiltro, diasAtraso, atrasoAgregado, atrasoAgregadoPorEstado, agruparYCalcularAtraso, desglosePorSucursal, tendenciaMensual, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, estadoPeriodo, periodosDeSucursal, sucursalesDeEmpresa, sectoresDeSucursal, resumenEstados, anioMesDe, rangoTrimestre, rangoDeVentana, filtrarPorVentana, filtrarPorVentanaSinFrecuencia, desplazarAncla, compararConPeriodoAnterior, serieDePeriodos, requiereAtencion, rankingEmpresasConDelta, rankingSucursalesConDelta, rangoCalendario, anclaAlCambiarVentana, bajaFrecuenciaVencida, claveNatural, agruparAnomalias, inconsistenciasDeCarga, resumenInconsistencias, histogramaCierre, ejecucionesPorGrupo, rankingAnomaliasConTasa, conteoMensualPorEntidad, sucursalesAmbiguas, conSucursalClave, coincideSucursalClave, serieTendencia, instanciasAlCorte, corteAnterior, proximosVencimientos, ritmoPeriodo, matrizSucursalArea } from "./metrics.js";
 
 const NOW = new Date("2026-07-16T00:00:00Z");
 
@@ -233,7 +233,7 @@ test("tareasBajaFrecuencia: ventana mes incluye Trimestral/Semestral/Anual, pero
   const result = tareasBajaFrecuencia(instances, "mes", NOW);
   const cods = result.map((r) => r.cod).sort();
   assert.deepEqual(cods, [3]);   // ni la Diaria (cod 12) ni el Ad-hoc S/necesidad (cod 7) son de baja frecuencia aqui
-  assert.deepEqual(result[0].sucursales, [{ sucursal: "MATRIZ", estado: "en_plazo", due_date: "2026-12-31T00:00:00Z" }]);
+  assert.deepEqual(result[0].sucursales, [{ empresa: undefined, sucursal: "MATRIZ", sector: undefined, estado: "en_plazo", due_date: "2026-12-31T00:00:00Z" }]);
 });
 
 test("tareasBajaFrecuencia: ventana anio no incluye ninguna frecuencia (Trimestral/Semestral/Anual ya entran al %, S/necesidad quedo fuera del panel)", () => {
@@ -496,8 +496,8 @@ test("desglosePorSucursal: agrupa las instancias de un código por sucursal y se
   ];
   const result = desglosePorSucursal(instances, 115, NOW);
   assert.deepEqual(result, [
-    { sucursal: "CDE", sector: "DEPOSITO", esperadas: 1, cumplidas: 0, porcentaje: 0, frecuencia: "Diario", atrasoPromedioDias: 6 },
-    { sucursal: "MATRIZ", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "Mensual", atrasoPromedioDias: null },
+    { empresa: undefined, sucursal: "CDE", sector: "DEPOSITO", esperadas: 1, cumplidas: 0, porcentaje: 0, frecuencia: "Diario", atrasoPromedioDias: 6 },
+    { empresa: undefined, sucursal: "MATRIZ", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "Mensual", atrasoPromedioDias: null },
   ]);
 });
 
@@ -521,8 +521,8 @@ test("desglosePorSucursal: mismo codigo y sucursal en 2 sectores distintos produ
   ];
   const result = desglosePorSucursal(instances, 96, NOW);
   assert.deepEqual(result, [
-    { sucursal: "LJ JACARANDA", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "S/necesidad", atrasoPromedioDias: null },
-    { sucursal: "LJ JACARANDA", sector: "MATRIZ", esperadas: 0, cumplidas: 0, porcentaje: null, frecuencia: "S/necesidad", atrasoPromedioDias: null },
+    { empresa: undefined, sucursal: "LJ JACARANDA", sector: "ADMINISTRACION", esperadas: 1, cumplidas: 1, porcentaje: 100, frecuencia: "S/necesidad", atrasoPromedioDias: null },
+    { empresa: undefined, sucursal: "LJ JACARANDA", sector: "MATRIZ", esperadas: 0, cumplidas: 0, porcentaje: null, frecuencia: "S/necesidad", atrasoPromedioDias: null },
   ]);
 });
 
@@ -598,7 +598,7 @@ test("periodosDeSucursal: filtra por cod, sucursal y sector, ordena por fecha de
     { cod: 999, sucursal: "BOX LUQUE", sector_lista: "ADMINISTRACION", periodo: "2026-07-21", start_date: "2026-07-21T00:00:00Z",
       status_type: "open", due_date: "2026-07-25T00:00:00Z", date_closed: null },
   ];
-  const result = periodosDeSucursal(instances, 115, "BOX LUQUE", "ADMINISTRACION", NOW);
+  const result = periodosDeSucursal(instances, 115, { sucursal: "BOX LUQUE", sector: "ADMINISTRACION" }, NOW);
   assert.deepEqual(result, [
     { periodo: "2026-07-21", estado: "cumplida_a_tiempo", diasAtraso: null },
     { periodo: "2026-07-20", estado: "cumplida_tarde", diasAtraso: 1 },
@@ -610,7 +610,7 @@ test("periodosDeSucursal: instancias sin start_date quedan al final del orden", 
     { cod: 1, sucursal: "CDE", sector_lista: "MATRIZ", periodo: "sin-fecha", status_type: "open", due_date: null, date_closed: null },
     { cod: 1, sucursal: "CDE", sector_lista: "MATRIZ", periodo: "2026-07-15", start_date: "2026-07-15T00:00:00Z", status_type: "open", due_date: null, date_closed: null },
   ];
-  const result = periodosDeSucursal(instances, 1, "CDE", "MATRIZ", NOW);
+  const result = periodosDeSucursal(instances, 1, { sucursal: "CDE", sector: "MATRIZ" }, NOW);
   assert.deepEqual(result.map((p) => p.periodo), ["2026-07-15", "sin-fecha"]);
 });
 
@@ -1952,4 +1952,106 @@ test("resumenInconsistencias: cuenta evidencia_atipica y la suma al total", () =
   })], { tabla: TABLA_UNIDADES });
   assert.equal(r.evidenciaAtipica, 1);
   assert.equal(r.total, 1);
+});
+
+// --- 2026-12-23: la misma sucursal en dos empresas (MATRIZ está en 14) ---------------------------
+const homonima = (empresa, extra = {}) => ({
+  empresa, sucursal: "MATRIZ", sector_lista: "ADM", cod: 3, nombre: "Revisión", frecuencia: "Anual", periodo: "Año 2026",
+  start_date: "2026-01-01T00:00:00Z", due_date: "2026-12-31T00:00:00Z", status_type: "open", date_closed: null, ...extra,
+});
+
+test("tareasBajaFrecuencia: dos empresas con la misma sucursal son dos entradas", () => {
+  const [t] = tareasBajaFrecuencia([homonima("A"), homonima("B", { status_type: "closed", date_closed: "2026-07-01T00:00:00Z" })], "mes", NOW);
+  assert.deepEqual(t.sucursales.map((s) => [s.empresa, s.estado]).sort(), [["A", "en_plazo"], ["B", "cumplida"]]);
+});
+
+test("desglosePorSucursal y periodosDeSucursal no mezclan empresas con la misma sucursal", () => {
+  const instances = [homonima("A"), homonima("B", { due_date: "2026-07-01T00:00:00Z" })];
+  const filas = desglosePorSucursal(instances, 3, NOW);
+  assert.deepEqual(filas.map((f) => [f.empresa, f.esperadas]), [["A", 0], ["B", 1]]);
+  assert.deepEqual(periodosDeSucursal(instances, 3, filas[1], NOW).map((p) => p.estado), ["vencida_abierta"]);
+});
+
+test("bajaFrecuenciaVencida: con limite Infinity devuelve todas, no solo diez", () => {
+  const muchas = Array.from({ length: 16 }, (_, i) => homonima(`E${i}`, { due_date: "2026-06-30T00:00:00Z" }));
+  assert.equal(bajaFrecuenciaVencida(muchas, { limite: Infinity }, NOW).length, 16);
+});
+
+// --- Comparación a la misma altura ---------------------------------------------------------------
+const diaria = (fecha, cerradaEl = null, extra = {}) => ({
+  empresa: "A", sucursal: "S", sector_lista: "ADM", cod: 1, nombre: "Diaria", frecuencia: "Diario", periodo: fecha, area: "OP",
+  start_date: `${fecha}T00:00:00Z`, due_date: `${fecha}T23:59:59Z`,
+  status_type: cerradaEl ? "closed" : "open", status: cerradaEl ? "ejecutado" : "pendiente",
+  date_closed: cerradaEl ? `${cerradaEl}T12:00:00Z` : null, ...extra,
+});
+const DIA_10 = new Date("2026-08-10T12:00:00Z");
+const MES_AGO = { ventana: "mes", fecha: "2026-08-10" };
+
+test("instanciasAlCorte: lo cerrado después del corte vuelve a estar abierto; lo de antes no cambia", () => {
+  const [a, b] = instanciasAlCorte([diaria("2026-07-01", "2026-07-02"), diaria("2026-07-01", "2026-07-20")], new Date("2026-07-10T00:00:00Z"));
+  assert.equal(isCumplida(a), true);
+  assert.equal(isCumplida(b), false);
+});
+
+test("corteAnterior: mismo punto del período anterior, y null si el período ya terminó", () => {
+  assert.equal(corteAnterior(MES_AGO, DIA_10).toISOString(), "2026-07-10T12:00:00.000Z");
+  assert.equal(corteAnterior({ ventana: "mes", fecha: "2026-06-10" }, DIA_10), null);
+});
+
+test("corteAnterior: el 31 contra un mes de 30 días no se pasa al mes siguiente", () => {
+  const corte = corteAnterior({ ventana: "mes", fecha: "2026-07-31" }, new Date("2026-07-31T20:00:00Z"));
+  assert.equal(corte.toISOString(), "2026-06-30T23:59:59.999Z");
+});
+
+test("compararConPeriodoAnterior: en curso compara a la misma altura, sin los cierres posteriores", () => {
+  const instances = [
+    diaria("2026-08-03", "2026-08-03"), diaria("2026-08-04", "2026-08-04"),
+    diaria("2026-07-03", "2026-07-03"), diaria("2026-07-04", "2026-07-25"),   // tarde: al 10/07 seguía abierta
+    diaria("2026-07-20", "2026-07-20"),                                       // al 10/07 no existía
+  ];
+  const r = compararConPeriodoAnterior(instances, MES_AGO, DIA_10);
+  assert.equal(r.corte, "2026-07-10");
+  assert.deepEqual([r.anterior.cumplidas, r.anterior.esperadas, r.deltaPuntos], [1, 2, 50]);
+  // Terminado agosto, mes completo contra mes completo.
+  const entero = compararConPeriodoAnterior(instances, MES_AGO, new Date("2026-09-15T00:00:00Z"));
+  assert.deepEqual([entero.corte, entero.anterior.esperadas], [null, 3]);
+});
+
+test("ritmoPeriodo: el último punto es ahora y coincide con el % del período", () => {
+  const instances = [diaria("2026-08-03", "2026-08-03"), diaria("2026-08-04"), diaria("2026-08-05", "2026-08-07"), diaria("2026-08-20")];
+  const puntos = ritmoPeriodo(instances, MES_AGO, DIA_10);
+  const actual = compararConPeriodoAnterior(instances, MES_AGO, DIA_10).actual;
+  assert.equal(puntos.length, 10);
+  assert.deepEqual([puntos.at(-1).cumplidas, puntos.at(-1).esperadas], [actual.cumplidas, actual.esperadas]);
+  // El 5 ya venció pero se cerró recién el 7.
+  assert.deepEqual([puntos[4].cumplidas, puntos[4].esperadas], [1, 3]);
+});
+
+test("ritmoPeriodo: un período terminado llega a su último día; un día solo no tiene ritmo; el año va por semana", () => {
+  assert.equal(ritmoPeriodo([], { ventana: "mes", fecha: "2026-07-01" }, DIA_10).at(-1).fecha, "2026-07-31");
+  assert.deepEqual(ritmoPeriodo([], { ventana: "dia", fecha: "2026-08-10" }, DIA_10), []);
+  const anual = ritmoPeriodo([], { ventana: "anio", fecha: "2025-01-01" }, DIA_10);
+  assert.equal(anual.at(-1).fecha, "2025-12-31");
+  assert.ok(anual.length <= 54);
+});
+
+test("proximosVencimientos: hoy a hoy+6, solo lo abierto, y los totales cierran", () => {
+  const p = proximosVencimientos([
+    diaria("2026-08-10", null, { responsable: "Ana" }), diaria("2026-08-16", null, { responsable: "Ana" }),
+    diaria("2026-08-12"), diaria("2026-08-17"), diaria("2026-08-11", "2026-08-10"), diaria("2026-08-09"),
+  ], {}, DIA_10);
+  assert.deepEqual([p.fechas[0], p.fechas[6]], ["2026-08-10", "2026-08-16"]);
+  assert.deepEqual(p.totales, [1, 0, 1, 0, 0, 0, 1]);
+  assert.deepEqual(p.filas.map((f) => [f.responsable, f.total]), [["Ana", 2], ["Sin responsable", 1]]);
+});
+
+test("matrizSucursalArea: homónimas separadas, de peor a mejor, y un área sin esperadas es null y no 0", () => {
+  const m = matrizSucursalArea([
+    diaria("2026-08-03", "2026-08-03", { empresa: "A", sucursal: "MATRIZ", area: "OP" }),
+    diaria("2026-08-03", null, { empresa: "B", sucursal: "MATRIZ", area: "FIN" }),
+  ], DIA_10);
+  assert.deepEqual(m.areas, ["FIN", "OP"]);
+  assert.deepEqual(m.filas.map((f) => f.porcentaje), [0, 100]);
+  assert.deepEqual(m.filas[0].celdas.map((c) => c.porcentaje), [0, null]);
+  assert.equal(m.general.porcentaje, 50);
 });

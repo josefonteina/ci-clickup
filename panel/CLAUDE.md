@@ -95,7 +95,11 @@ variables tienen que estar en Production, Preview **y** Development (`vercel env
     tools operativas del chat.
 - `diasAtraso` redondea para arriba. `histogramaCierre` usa `ceil` del lado tarde, igual que ella, y
   `round` del lado temprano. Los bins son fijos, para comparar períodos.
-- `deltaPuntos` es `null`, nunca 0, si un período no tiene resueltas. Sparkline con escala fija 0-100.
+- `deltaPuntos` es `null`, nunca 0, si un período no tiene resueltas. Tendencias con escala fija 0-100.
+- **Un período en curso se compara contra el anterior a la misma altura** (`corteAnterior`): 23 días
+  contra 23 días, y lo cerrado después del corte cuenta como abierto (`instanciasAlCorte`). Terminado el
+  período, entero contra entero. Las columnas de los 12 períodos muestran siempre el % final, así que
+  noviembre puede decir 69 en su columna y 58 en la comparación: es correcto.
 - **`etiquetaPeriodo("semana")` usa el año calendario del lunes, no el ISO**, como `period_label()` de
   `renovar_tareas.py`: el lunes 29/12/2025 es `Semana 1 2025`, igual que en ClickUp.
 - `rangoPeriodoTexto` delega en `rangoCalendario`, para que la etiqueta no se separe de los datos.
@@ -118,6 +122,12 @@ variables tienen que estar en Production, Preview **y** Development (`vercel env
 ### Ejecutivo (por defecto)
 
 - El ranking de empresas ignora los filtros de empresa y sucursal, para poder comparar.
+- Ranking: punto gris = período anterior, punto de color = actual (`filaCambioHTML`).
+- **"Ritmo del período"** (`ritmoPeriodo`): su último punto tiene que ser igual a la cifra grande. No
+  existe en la ventana Hoy; con más de 62 días va por semana.
+- **"Próximos vencimientos"** es siempre desde hoy, no desde el período en pantalla, y respeta empresa y
+  sucursal. Las Diarias futuras no figuran porque se crean recién en su fecha.
+- El tile de baja frecuencia cuenta todas; la tabla lista 10 y dice de cuántas.
 - `titularEjecutivo` usa solo números que ya están en pantalla.
 - **"Requiere atención"** se limita al período en pantalla. **"Arrastradas de baja frecuencia"**
   (`bajaFrecuenciaVencida`) lista las Trimestral a Anual vencidas de cualquier período del año, sin
@@ -126,6 +136,16 @@ variables tienen que estar en Production, Preview **y** Development (`vercel env
   `cod` + sucursal, con la instancia más reciente.
 - El tile de anomalías muestra cantidad de criterios y `93 de 612 ejecutadas · 15%`. Su denominador no
   coincide con el del % principal porque incluye `S/necesidad`; se explica en el `title`. No alinearlos.
+
+### Resumen
+
+- Matriz sucursal × área (`matrizSucursalArea`), de peor a mejor. El % general, los estados y el atraso
+  promedio están solo en el Ejecutivo: no repetirlos acá.
+
+### Desglose
+
+- La tendencia de cada fila (`miniColumnasHTML`) lleva el mismo filtro que la fila, salvo el de estado.
+- La clave de una fila expandida es `cod::empresa::sucursal::sector`, armada en `render.js` y `app.js`.
 
 ### Evolución
 
@@ -264,6 +284,8 @@ pidió varias veces que no se vea genérico. Tipografía Archivo, con títulos y
 - **Nada puede desbordar la página de costado:** en celular el botón del chat queda fuera de pantalla.
   Una fila que no entre necesita su propio scroll. Verificar `scrollWidth` contra `clientWidth` a 390 px.
 - En celular los filtros arrancan plegados.
+- **Tablas como tarjetas (≤ 640 px):** una tabla `tabla-tarjetas` marca en cada `<td>` `tarjeta-primero` (lo
+  que importa), `tarjeta-titulo` (la tarea) o `data-etiqueta`; un `<td>` sin marca sale sin rótulo.
 - **Animaciones:** solo las que muestran un cambio de dato, de menos de 500 ms y nulas con
   `prefers-reduced-motion`. Cada elemento se identifica por su dato (`claveDeElemento`), nunca por su
   posición. Nada de gráficos 3D: la perspectiva deforma la comparación contra el 80%.

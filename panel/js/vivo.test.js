@@ -69,3 +69,8 @@ test("urlSnapshot: con snapshot en memoria manda su generated_at escapado", () =
     "/api/snapshot?desde=2026-10-15T12%3A00%3A00%2B00%3A00"
   );
 });
+
+test("textoFrescura: desde dos días se cuenta en días, no en miles de horas", () => {
+  assert.equal(textoFrescura("2026-08-20T12:00:00Z", new Date("2026-08-22T11:00:00Z")).texto, "Última actualización: hace 47 h");
+  assert.equal(textoFrescura("2026-08-20T12:00:00Z", new Date("2026-12-23T12:00:00Z")).texto, "Última actualización: hace 125 días");
+});

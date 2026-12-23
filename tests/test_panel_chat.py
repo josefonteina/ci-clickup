@@ -365,7 +365,8 @@ def test_pestanas_panel_explica_las_dos_medidas_de_anomalias():
 
 def test_hay_una_tool_por_cada_seccion_del_panel():
     nombres = {t["name"] for grupo in chat.TOOLS for t in grupo["functionDeclarations"]}
-    for esperada in ("get_calidad", "get_comparacion", "get_requiere_atencion", "get_baja_frecuencia", "get_cierre"):
+    for esperada in ("get_calidad", "get_comparacion", "get_requiere_atencion", "get_baja_frecuencia", "get_cierre",
+                     "get_proximos_vencimientos", "get_matriz_sucursal_area"):
         assert esperada in nombres
 
 

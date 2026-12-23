@@ -378,3 +378,34 @@ Coincidió con la mudanza al riel, pero no tenía relación: los logs de Vercel 
 que alcanza con que falle una. Medido con las tools reales: `3.5-flash-lite` 3 de 3 bien (~7 s),
 `3.1-flash-lite` 1 de 3 (1,5 s) y `3.5-flash`/`3.8-flash` 0 de 3. El 3.1 acepta un historial con
 functionCalls del 3.5, por eso sirve de respaldo a mitad de conversación.
+
+## Revisión de números y novedades (2026-12-23)
+
+**Conteos corregidos**
+- `tareasBajaFrecuencia`, `desglosePorSucursal` y `periodosDeSucursal` agrupaban sin la empresa, y la misma
+  tarea en `MATRIZ` de dos empresas quedaba en una sola fila. Con el Excel de ese día: 7 pares cod+sucursal
+  compartidos, hasta 19 filas de baja frecuencia ocultas. En los datos de prueba, 28 entradas en vez de 40.
+- El tile "Baja frecuencia vencida" contaba la lista ya cortada en 10 (en los datos de prueba, 10 de 16).
+- La tendencia de Desglose ignoraba el filtro de la fila: 50% en la tabla y la última columna en verde.
+
+**Comparación a la misma altura.** Comparar un mes en curso contra el anterior completo mezcla 23 días con
+30 más los cierres tardíos. En los datos de prueba, diciembre (82%) daba +13 contra noviembre completo (69%)
+y da +24 contra noviembre al 23/11 (58%). Cambia también el delta de los rankings y de `get_comparacion`.
+
+**Gráficos**
+- Nuevos: "Ritmo del período", "Próximos vencimientos" y la matriz sucursal × área del Resumen, que
+  reemplazó a la dona, los chips de estado y las barras por sucursal (repetían el Ejecutivo). El atraso
+  promedio pasó al tile "Cumplidas con atraso".
+- Ranking del Ejecutivo: de barras a dos puntos unidos. Desglose: de sparkline a minicolumnas.
+- El valor de las 12 columnas pasó al pie: arriba se pisaba con la línea del 80%.
+- Se eliminaron `donutSVG` y `sparklineSVG`, que quedaron sin uso.
+
+**Lectura**
+- Anomalías agrupadas medía 1359 px en 1146: Sucursal/Empresa y Última/Primera comparten columna, y cada
+  una sigue ordenando por separado (`encabezadoDoble`).
+- En Magnitud un título quedaba sobre la última fila: el margen negativo de `.tabla-scroll` ahora rige solo
+  si la tabla es lo último del panel.
+- "Última actualización" cuenta en días desde las 48 h.
+
+**Chat:** `get_proximos_vencimientos` y `get_matriz_sucursal_area` son nuevas; `get_comparacion` suma
+`ritmo` y `periodo_anterior_medido_al`. No se probaron contra Gemini, solo con tests.

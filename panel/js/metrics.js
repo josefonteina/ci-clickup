@@ -285,18 +285,47 @@ function cumplimientoDeAncla(instances, ventana, ancla, now) {
   );
 }
 
+// Las instancias tal como estaban en `corte`: lo que se cerró después todavía estaba abierto.
+export function instanciasAlCorte(instances, corte) {
+  return instances.map((i) => (i.date_closed && new Date(i.date_closed) > corte
+    ? { ...i, date_closed: null, status_type: "open", status: "pendiente" }
+    : i));
+}
+
+// Momento del período anterior equivalente a `now` en el período de `fecha`, o null si `now` cae
+// fuera de él (un período terminado se compara entero contra entero). Nunca pasa del final del
+// período anterior: el 31 de un mes contra uno de 30 días es el mes completo.
+export function corteAnterior({ ventana, fecha }, now = new Date()) {
+  const actual = rangoDeVentana(ventana, fecha);
+  const hoy = isoDate(now);
+  if (!actual || hoy < actual.desde || hoy > actual.hasta) return null;
+  const anterior = rangoDeVentana(ventana, desplazarAncla(fecha, ventana, -1));
+  const transcurrido = now.getTime() - Date.parse(`${actual.desde}T00:00:00Z`);
+  return new Date(Math.min(
+    Date.parse(`${anterior.desde}T00:00:00Z`) + transcurrido,
+    Date.parse(`${anterior.hasta}T23:59:59.999Z`),
+  ));
+}
+
 // Compara el periodo de `fecha` contra el inmediatamente anterior de la misma ventana.
+//
+// Con el período en curso, el anterior se mide a la misma altura (corteAnterior): comparar 23 días
+// contra un mes completo, con sus cierres tardíos incluidos, no dice si se viene mejor o peor.
 //
 // deltaPuntos queda en null si CUALQUIERA de los dos periodos no tiene instancias resueltas: un
 // periodo sin datos no es una caida a 0, y mostrarlo como -100 seria mentir sobre el desempeño
 // (el caso real: los primeros meses de una empresa recien cargada).
 export function compararConPeriodoAnterior(instances, { ventana, fecha }, now = new Date()) {
   const actual = cumplimientoDeAncla(instances, ventana, fecha, now);
-  const anterior = cumplimientoDeAncla(instances, ventana, desplazarAncla(fecha, ventana, -1), now);
+  const corte = corteAnterior({ ventana, fecha }, now);
+  const anclaAnterior = desplazarAncla(fecha, ventana, -1);
+  const anterior = corte
+    ? cumplimientoDeAncla(instanciasAlCorte(instances, corte), ventana, anclaAnterior, corte)
+    : cumplimientoDeAncla(instances, ventana, anclaAnterior, now);
   const deltaPuntos = actual.porcentaje === null || anterior.porcentaje === null
     ? null
     : actual.porcentaje - anterior.porcentaje;
-  return { actual, anterior, deltaPuntos };
+  return { actual, anterior, deltaPuntos, anclaAnterior, corte: corte ? isoDate(corte) : null };
 }
 
 // Los ultimos `cantidad` periodos de la ventana, del mas viejo al mas nuevo (el ultimo es el de
@@ -343,7 +372,8 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
 
   const porCodSucursal = new Map();
   for (const inst of relevantes) {
-    const clave = `${inst.cod}::${inst.sucursal}`;
+    // Con empresa y sector: MATRIZ la comparten 14 empresas, y sin ellos una tapaba a las demás.
+    const clave = `${inst.empresa}::${inst.cod}::${inst.sucursal}::${inst.sector_lista}`;
     const actual = porCodSucursal.get(clave);
     if (!actual || new Date(inst.start_date) > new Date(actual.start_date)) {
       porCodSucursal.set(clave, inst);
@@ -354,7 +384,9 @@ export function tareasBajaFrecuencia(instances, ventana, now = new Date()) {
   for (const inst of porCodSucursal.values()) {
     if (!porCod.has(inst.cod)) porCod.set(inst.cod, { cod: inst.cod, nombre: inst.nombre, sucursales: [] });
     porCod.get(inst.cod).sucursales.push({
+      empresa: inst.empresa,
       sucursal: inst.sucursal,
+      sector: inst.sector_lista,
       estado: estadoBajaFrecuencia(inst, now),
       due_date: inst.due_date,
     });
@@ -562,19 +594,21 @@ export function desglosePorSucursal(instances, cod, now = new Date()) {
   const delCod = instances.filter((i) => i.cod === cod);
   const grupos = new Map();
   for (const inst of delCod) {
-    const clave = `${inst.sucursal}::${inst.sector_lista}`;
+    const clave = `${inst.empresa}::${inst.sucursal}::${inst.sector_lista}`;
     if (!grupos.has(clave)) grupos.set(clave, []);
     grupos.get(clave).push(inst);
   }
   return Array.from(grupos.values())
     .map((group) => ({
+      empresa: group[0].empresa,
       sucursal: group[0].sucursal,
       sector: group[0].sector_lista,
       frecuencia: group[0].frecuencia,
       ...calcularCumplimiento(group, now),
       atrasoPromedioDias: atrasoAgregado(group, now).promedioDias,
     }))
-    .sort((a, b) => a.sucursal.localeCompare(b.sucursal) || a.sector.localeCompare(b.sector));
+    .sort((a, b) => a.sucursal.localeCompare(b.sucursal)
+      || String(a.empresa).localeCompare(String(b.empresa)) || a.sector.localeCompare(b.sector));
 }
 
 export function tendenciaMensual(instances, now = new Date()) {
@@ -764,9 +798,81 @@ export function resumenEstados(instances, now = new Date()) {
   return { ...conteo, total: instances.length };
 }
 
-export function periodosDeSucursal(instances, cod, sucursal, sector, now = new Date()) {
+// Lo que vence en los próximos `dias` (hoy incluido) y sigue abierto, por responsable y por día. No
+// depende del período en pantalla: la pregunta es siempre desde hoy. `responsable` va sin separar
+// por persona, igual que en Desglose, así los totales por día suman.
+export function proximosVencimientos(instances, { dias = 7 } = {}, now = new Date()) {
+  const inicio = Date.parse(`${isoDate(now)}T00:00:00Z`);
+  const fechas = Array.from({ length: dias }, (_, k) => isoDate(new Date(inicio + k * 86400000)));
+  const porResponsable = new Map();
+  const totales = fechas.map(() => 0);
+  for (const i of instances) {
+    if (!i.due_date || estadoPeriodo(i, now) !== "en_plazo") continue;
+    const d = fechas.indexOf(isoDate(new Date(i.due_date)));
+    if (d === -1) continue;
+    const responsable = i.responsable || "Sin responsable";
+    if (!porResponsable.has(responsable)) {
+      porResponsable.set(responsable, { responsable, total: 0, dias: fechas.map(() => []) });
+    }
+    const fila = porResponsable.get(responsable);
+    fila.dias[d].push(i);
+    fila.total++;
+    totales[d]++;
+  }
+  const filas = [...porResponsable.values()]
+    .sort((a, b) => b.total - a.total || a.responsable.localeCompare(b.responsable));
+  return { fechas, totales, total: totales.reduce((a, b) => a + b, 0), filas };
+}
+
+// Acumulado día a día del período: esperadas y cumplidas tal como estaban al final de cada día, con
+// las mismas definiciones que el %. En un período en curso el último punto es `now`, así que
+// coincide con la cifra grande del Ejecutivo. Con más de 62 días va por semana. [] si es un solo día.
+export function ritmoPeriodo(instances, { ventana, fecha }, now = new Date()) {
+  const rango = rangoDeVentana(ventana, fecha);
+  if (!rango || rango.desde === rango.hasta) return [];
+  const base = filtrarPorVentana(instances, { ventana, fecha, ...anioMesDe(fecha) });
+  const inicio = Date.parse(`${rango.desde}T00:00:00Z`);
+  const total = Math.round((Date.parse(`${rango.hasta}T00:00:00Z`) - inicio) / 86400000) + 1;
+  const paso = total > 62 ? 7 : 1;
+  const puntos = [];
+  for (let dia = paso; ; dia = Math.min(dia + paso, total)) {
+    const finDelDia = new Date(inicio + dia * 86400000 - 1);
+    const corte = finDelDia > now ? now : finDelDia;
+    if (corte.getTime() < inicio) break;
+    // El punto de "ahora" usa las instancias tal cual, sin pasar por el corte: es la cifra grande.
+    const { esperadas, cumplidas } = calcularCumplimiento(corte === now ? base : instanciasAlCorte(base, corte), corte);
+    puntos.push({ dia, fecha: isoDate(corte), esperadas, cumplidas });
+    if (corte === now || dia === total) break;
+  }
+  return puntos;
+}
+
+// % de cumplimiento por sucursal (filas, de peor a mejor) y área de control (columnas).
+export function matrizSucursalArea(instances, now = new Date()) {
+  const filas = agruparYCalcular(conSucursalClave(instances), "sucursal_clave", now);
+  const areas = [...new Set(instances.map((i) => i.area))].sort((a, b) => String(a).localeCompare(String(b)));
+  const porClave = new Map();
+  for (const i of conSucursalClave(instances)) {
+    if (!porClave.has(i.sucursal_clave)) porClave.set(i.sucursal_clave, []);
+    porClave.get(i.sucursal_clave).push(i);
+  }
+  return {
+    areas,
+    filas: filas
+      .map((f) => {
+        const grupo = porClave.get(f.sucursal_clave);
+        return { ...f, celdas: areas.map((a) => calcularCumplimiento(grupo.filter((i) => i.area === a), now)) };
+      })
+      .sort((a, b) => (a.porcentaje ?? 101) - (b.porcentaje ?? 101)
+        || a.sucursal_clave.localeCompare(b.sucursal_clave)),
+    totales: areas.map((a) => calcularCumplimiento(instances.filter((i) => i.area === a), now)),
+    general: calcularCumplimiento(instances, now),
+  };
+}
+
+export function periodosDeSucursal(instances, cod, { empresa, sucursal, sector }, now = new Date()) {
   return instances
-    .filter((i) => i.cod === cod && i.sucursal === sucursal && i.sector_lista === sector)
+    .filter((i) => i.cod === cod && i.empresa === empresa && i.sucursal === sucursal && i.sector_lista === sector)
     .slice()
     .sort((a, b) => new Date(b.start_date ?? 0) - new Date(a.start_date ?? 0))
     .map((i) => ({
@@ -842,8 +948,8 @@ export function rankingSucursalesConDelta(instances, { ventana, fecha, empresa, 
   }
   const filas = Array.from(porSucursal.values())
     .map(({ empresa: emp, sucursal, grupo }) => {
-      const { actual, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
-      return { empresa: emp, sucursal, ...actual, deltaPuntos };
+      const { actual, anterior, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
+      return { empresa: emp, sucursal, ...actual, porcentajeAnterior: anterior.porcentaje, deltaPuntos };
     });
 
   // Seleccionar y mostrar son dos ordenes distintos, y confundirlos invierte el sentido de la
@@ -866,8 +972,8 @@ export function rankingEmpresasConDelta(instances, { ventana, fecha }, now = new
   }
   return Array.from(porEmpresa.entries())
     .map(([empresa, grupo]) => {
-      const { actual, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
-      return { empresa, ...actual, deltaPuntos };
+      const { actual, anterior, deltaPuntos } = compararConPeriodoAnterior(grupo, { ventana, fecha }, now);
+      return { empresa, ...actual, porcentajeAnterior: anterior.porcentaje, deltaPuntos };
     })
     .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 }

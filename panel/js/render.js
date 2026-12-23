@@ -1,12 +1,12 @@
 import {
-  filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, calcularCumplimiento, agruparYCalcular,
+  filtrarPorVentana, filtrarPorVentanaSinFrecuencia, rangoSemana, agruparYCalcular, matrizSucursalArea,
   clasificar, tareasBajaFrecuencia, anomaliasDe, agruparAnomalias, rankingAnomaliasConTasa, aplicarFiltros,
   isCumplida,
-  atrasoAgregadoPorEstado, tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad, conSucursalClave, coincideSucursalClave,
+  tendenciaMensualComparativa, tendenciaMensualComparativaTarea, conteoMensualPorEntidad, conSucursalClave, coincideSucursalClave,
   desglosePorSucursal, periodosDeSucursal, estadoPeriodo, rangoCalendario, serieTendencia,
 } from "./metrics.js";
 import { magnitudHTML } from "./vistaMagnitud.js";
-import { donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, sparklineSVG, textoCumplimiento, columnasApiladasHTML } from "./charts.js";
+import { barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, escapeHtml, formatEvidencia, tiraOcurrenciasSVG, miniColumnasHTML, textoCumplimiento, columnasApiladasHTML } from "./charts.js";
 
 const ICONO_CERRAR = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 1L11 11M11 1L1 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -104,7 +104,11 @@ function fechaMasUrgente(sucursales) {
 }
 
 function tarjetaBajaFrecuenciaHTML(t, estadoColumna, expandido) {
-  const relevantes = t.sucursales.filter((s) => s.estado === estadoColumna);
+  // sucursal_clave agrega la empresa si el nombre se repite; el sector, solo si la misma sucursal
+  // aparece más de una vez.
+  const todas = conSucursalClave(t.sucursales);
+  const repetidas = (clave) => todas.filter((s) => s.sucursal_clave === clave).length > 1;
+  const relevantes = todas.filter((s) => s.estado === estadoColumna);
   const fecha = fechaMasUrgente(relevantes);
   return `
     <div class="card kanban-tarjeta">
@@ -120,69 +124,57 @@ function tarjetaBajaFrecuenciaHTML(t, estadoColumna, expandido) {
         <div class="kanban-detalle">
           ${relevantes.map((s) => `
             <div class="kanban-sucursal-item badge-${s.estado}">
-              <span>${escapeHtml(s.sucursal)}</span>
+              <span>${escapeHtml(s.sucursal_clave)}${repetidas(s.sucursal_clave) ? ` (${escapeHtml(s.sector)})` : ""}</span>
               <span>${ETIQUETAS_ESTADO_BAJA[s.estado]}${s.due_date ? ` · ${formatFechaVencimiento(s.due_date)}` : ""}</span>
             </div>`).join("")}
         </div>` : ""}
     </div>`;
 }
 
+// Matriz sucursal × área: el mismo heatmap de Evolución, con las áreas de control como columnas.
+function matrizAreasHTML(matriz) {
+  const celda = (m) => celdaMatrizHTML({
+    porcentaje: m.porcentaje, color: clasificar(m.porcentaje),
+    tooltip: m.porcentaje === null ? null : textoCumplimiento(m),
+  });
+  return `<div class="tabla-scroll"><table class="tabla-matriz tabla-areas"><thead><tr>
+      <th scope="col" class="celda-entidad">Sucursal</th>
+      ${matriz.areas.map((a) => `<th scope="col">${escapeHtml(a)}</th>`).join("")}
+      <th scope="col">Total</th>
+    </tr></thead><tbody>
+      ${matriz.filas.map((f) => `<tr id="${escapeHtml(`resumen-sucursal-${f.sucursal_clave}`)}">
+        <th class="celda-entidad" scope="row" role="button" tabindex="0" data-filtro-campo="sucursal_clave" data-filtro-valor="${escapeHtml(f.sucursal_clave)}" data-filtro-tab="desglose">${escapeHtml(f.sucursal_clave)}</th>
+        ${f.celdas.map(celda).join("")}${celda(f)}
+      </tr>`).join("")}
+      <tr class="matriz-pie"><th class="celda-entidad" scope="row">Total</th>${matriz.totales.map(celda).join("")}${celda(matriz.general)}</tr>
+    </tbody></table></div>`;
+}
+
 export function renderResumen(container, instances, { ventana, anio, mes, fecha, bajaFrecuenciaExpandido = new Set() }) {
   const filtradas = filtrarPorVentana(instances, { ventana, anio, mes, fecha });
-  const general = calcularCumplimiento(filtradas);
-  const porCodigo = agruparYCalcular(filtradas, "cod");
   const clasificaciones = { alto: 0, medio: 0, bajo: 0 };
-  for (const c of porCodigo) {
+  for (const c of agruparYCalcular(filtradas, "cod")) {
     const clase = clasificar(c.porcentaje);
     if (clase !== "sin_datos") clasificaciones[clase]++;
   }
   const bajaFrecuencia = tareasBajaFrecuencia(instances, ventana);
-  const clasificacionGeneral = clasificar(general.porcentaje);
-  // Por sucursal_clave y no por sucursal: con todas las empresas en pantalla, agrupar por nombre
-  // juntaba las 14 MATRIZ del Excel real en una sola barra (ver conSucursalClave).
-  const porSucursal = agruparYCalcular(conSucursalClave(filtradas), "sucursal_clave")
-    .sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
-  const atraso = atrasoAgregadoPorEstado(filtradas);
+  const matriz = matrizSucursalArea(filtradas);
 
   const columnas = [
     { estado: "vencida", titulo: "Vencidas" },
     { estado: "en_plazo", titulo: "En plazo" },
     { estado: "cumplida", titulo: "Cumplidas" },
   ];
+  const chipNivel = (nivel, rango) => `<button class="chip badge-${nivel}" data-filtro-campo="clasificacion" data-filtro-valor="${nivel}" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones[nivel]}</span><span class="chip-etiqueta">Tareas en nivel ${nivel} (${rango})</span></button>`;
 
   container.innerHTML = `
-    <div class="resumen-cabecera">
-    <div class="panel kpi-hero">
-      ${donutSVG({ porcentaje: general.porcentaje, clasificacion: clasificacionGeneral })}
-      <p class="kpi-detalle">${general.porcentaje === null ? "Sin datos aún" : textoCumplimiento(general)}</p>
-    </div>
     <div class="chips">
-      <button class="chip badge-alto" data-filtro-campo="clasificacion" data-filtro-valor="alto" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.alto}</span><span class="chip-etiqueta">Tareas en nivel alto</span></button>
-      <button class="chip badge-medio" data-filtro-campo="clasificacion" data-filtro-valor="medio" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.medio}</span><span class="chip-etiqueta">Tareas en nivel medio</span></button>
-      <button class="chip badge-bajo" data-filtro-campo="clasificacion" data-filtro-valor="bajo" data-filtro-tab="desglose"><span class="chip-valor">${clasificaciones.bajo}</span><span class="chip-etiqueta">Tareas en nivel bajo</span></button>
-      <button class="chip badge-vencida_abierta" data-filtro-campo="estadoPeriodo" data-filtro-valor="vencida_abierta" data-filtro-tab="desglose"><span class="chip-valor">${atraso.vencidas.cantidad}</span><span class="chip-etiqueta">Vencidas sin cerrar</span></button>
-      <button class="chip badge-cumplida_tarde" data-filtro-campo="estadoPeriodo" data-filtro-valor="cumplida_tarde" data-filtro-tab="desglose"><span class="chip-valor">${atraso.cumplidasTarde.cantidad}</span><span class="chip-etiqueta">Cumplidas con atraso${atraso.cumplidasTarde.promedioDias !== null ? ` · ${atraso.cumplidasTarde.promedioDias} d prom.` : ""}</span></button>
-      <button class="chip badge-cumplida_a_tiempo" data-filtro-campo="estadoPeriodo" data-filtro-valor="cumplida_a_tiempo" data-filtro-tab="desglose"><span class="chip-valor">${atraso.cumplidasATiempo.cantidad}</span><span class="chip-etiqueta">Cumplidas a tiempo</span></button>
-    </div>
+      ${chipNivel("alto", "80% o más")}${chipNivel("medio", "50 a 79%")}${chipNivel("bajo", "menos de 50%")}
     </div>
     <section class="panel">
-    <h2>Cumplimiento por sucursal</h2>
-    <p class="ejec-nota">De mejor a peor. La marca de cada barra es el objetivo del 80%.</p>
-    <div class="grafico-barras resumen-barras">
-      ${porSucursal.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` :
-        porSucursal.map((s, idx) => barraHorizontalHTML({
-          id: `resumen-sucursal-${s.sucursal_clave}`,
-          label: s.sucursal_clave,
-          porcentaje: s.porcentaje,
-          color: clasificar(s.porcentaje),
-          filtroCampo: "sucursal_clave",
-          filtroValor: s.sucursal_clave,
-          filtroTab: "desglose",
-          tooltip: s.porcentaje === null ? "Sin datos aún" : textoCumplimiento(s),
-          indice: idx,
-          conObjetivo: true,
-        })).join("")}
-    </div>
+    <h2>Cumplimiento por sucursal y área de control</h2>
+    <p class="ejec-nota">De peor a mejor. Clic en una sucursal para ver sus tareas en Desglose. Un guion es un área sin tareas esperadas en el período.</p>
+    ${matriz.filas.length === 0 ? `<p class="estado-vacio">No hay datos para esta selección.</p>` : matrizAreasHTML(matriz)}
     </section>
     <section class="panel">
     <h2>Tareas de baja frecuencia</h2>
@@ -206,6 +198,15 @@ export function renderResumen(container, instances, { ventana, anio, mes, fecha,
 function encabezadoOrdenable(campo, texto, orden, clase = "") {
   const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
   return `<th scope="col"${clase ? ` class="${clase}"` : ""} data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</th>`;
+}
+
+// Dos campos en una columna (el segundo va debajo, en gris): los dos siguen siendo ordenables.
+function encabezadoDoble(primero, segundo, orden) {
+  const boton = ([campo, texto]) => {
+    const indicador = orden && orden.campo === campo ? (orden.dir === "asc" ? " ▲" : " ▼") : "";
+    return `<span data-orden="${campo}" role="button" tabindex="0">${texto}${indicador}</span>`;
+  };
+  return `<th scope="col" class="encabezado-doble">${boton(primero)}${boton(segundo)}</th>`;
 }
 
 // Comparador generico de las tablas ordenables. Un campo ausente en la fila (pasa al alternar
@@ -264,22 +265,23 @@ function filaDetalleSucursalHTML(s, cod, nombre, periodosExpandido, instanciasPa
   const atraso = s.atrasoPromedioDias === null ? "" : ` · ${s.atrasoPromedioDias} d de atraso`;
   const sectorEsRedundante = s.sector === `Tarea ${cod}: ${nombre}`;
   const sectorSufijo = sectorEsRedundante ? "" : ` (${escapeHtml(s.sector)})`;
-  const clave = `${cod}::${s.sucursal}::${s.sector}`;
+  const clave = `${cod}::${s.empresa}::${s.sucursal}::${s.sector}`;
   const expandida = periodosExpandido.has(clave);
   const filaSucursal = `
-    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-sucursal="${escapeHtml(s.sucursal)}" data-sector="${escapeHtml(s.sector)}" role="button" tabindex="0" aria-expanded="${expandida}">
+    <tr class="fila-detalle-sucursal fila-${clasificar(s.porcentaje)}" data-toggle-expandir-periodo data-cod="${cod}" data-empresa="${escapeHtml(s.empresa)}" data-sucursal="${escapeHtml(s.sucursal)}" data-sector="${escapeHtml(s.sector)}" role="button" tabindex="0" aria-expanded="${expandida}">
       <td class="celda-expandir">${expandida ? "▼" : "▸"}</td>
-      <td colspan="3">↳ ${escapeHtml(s.sucursal)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
+      <td colspan="3">↳ ${escapeHtml(s.sucursal_clave)}${sectorSufijo} · ${escapeHtml(s.frecuencia)}${atraso}</td>
       <td class="num">${s.esperadas}</td><td class="num">${s.cumplidas}</td>
       <td class="num">${s.porcentaje === null ? "Sin datos aún" : s.porcentaje + "%"}</td>
       <td></td>
     </tr>`;
   if (!expandida) return filaSucursal;
-  const periodos = periodosDeSucursal(instanciasParaTabla, cod, s.sucursal, s.sector);
+  const periodos = periodosDeSucursal(instanciasParaTabla, cod, s);
   return filaSucursal + filaPeriodosHTML(periodos);
 }
 
 function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpandido, serieDe) {
+  const serie = serieDe(c.cod);
   const expandida = desgloseExpandido.has(c.cod);
   const filaPrincipal = `
     <tr class="fila-${clasificar(c.porcentaje)} fila-codigo" data-toggle-expandir data-cod="${c.cod}" role="button" tabindex="0" aria-expanded="${expandida}">
@@ -287,10 +289,10 @@ function filaCodigoHTML(c, instanciasParaTabla, desgloseExpandido, periodosExpan
       <td>${c.cod}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.area)}</td>
       <td class="num">${c.esperadas}</td><td class="num">${c.cumplidas}</td>
       <td class="num">${c.porcentaje === null ? "Sin datos aún" : c.porcentaje + "%"}</td>
-      <td class="celda-tendencia">${sparklineSVG({ serie: serieDe(c.cod), ancho: 80, alto: 20, conObjetivo: true, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}</td>
+      <td class="celda-tendencia">${miniColumnasHTML({ serie, claseActual: `badge-${clasificar(serie.at(-1).porcentaje)}`, etiquetaPunto: (p) => etiquetaPeriodo(p.ventana, p.ancla) })}</td>
     </tr>`;
   if (!expandida) return filaPrincipal;
-  const sucursales = desglosePorSucursal(instanciasParaTabla, c.cod);
+  const sucursales = conSucursalClave(desglosePorSucursal(instanciasParaTabla, c.cod));
   return filaPrincipal + sucursales.map((s) => filaDetalleSucursalHTML(s, c.cod, c.nombre, periodosExpandido, instanciasParaTabla)).join("");
 }
 
@@ -305,14 +307,14 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
 
   const filtroEsClasificacion = filtro && filtro.tab === "desglose" && filtro.campo === "clasificacion";
   const filtroEsEstadoPeriodo = filtro && filtro.tab === "desglose" && filtro.campo === "estadoPeriodo";
-  const instanciasParaTabla = (filtro && filtro.tab === "desglose" && !filtroEsClasificacion)
-    ? filtradas.filter((i) => {
-        if (filtroEsEstadoPeriodo) return estadoPeriodo(i) === filtro.valor;
-        if (filtro.campo === "sucursal_clave") return coincideSucursalClave(i, String(filtro.valor));
-        const valor = filtro.campo === "responsable" ? (i.responsable || "Sin responsable") : i[filtro.campo];
-        return String(valor) === String(filtro.valor);
-      })
-    : filtradas;
+  const hayFiltro = filtro && filtro.tab === "desglose" && !filtroEsClasificacion;
+  const pasaFiltro = (i) => {
+    if (filtroEsEstadoPeriodo) return estadoPeriodo(i) === filtro.valor;
+    if (filtro.campo === "sucursal_clave") return coincideSucursalClave(i, String(filtro.valor));
+    const valor = filtro.campo === "responsable" ? (i.responsable || "Sin responsable") : i[filtro.campo];
+    return String(valor) === String(filtro.valor);
+  };
+  const instanciasParaTabla = hayFiltro ? filtradas.filter(pasaFiltro) : filtradas;
   const filtroValorLabel = filtroEsEstadoPeriodo ? ETIQUETAS_ESTADO_PERIODO[filtro.valor] : filtro?.valor;
 
   // Si el filtro activo agrupa por el mismo campo que "agruparPor", se mantienen todos los
@@ -356,7 +358,13 @@ export function renderDesglose(container, instances, { ventana, anio, mes, fecha
   //
   // Se calcula sobre `instances` (sin recortar por periodo) y NO sobre `filtradas`: la serie son
   // los ULTIMOS 12 periodos, que por definicion caen fuera de la ventana en pantalla.
-  const serieDe = (cod) => serieTendencia(instances.filter((i) => i.cod === cod), { ventana, fecha });
+  //
+  // Con el mismo filtro que la fila, para que la última columna sea su %. Salvo el de estado: una
+  // serie de solo vencidas o solo cumplidas daría siempre 0% o 100%.
+  const instanciasParaSerie = hayFiltro && !filtroEsEstadoPeriodo
+    ? conSucursalClave(instances).filter(pasaFiltro)
+    : instances;
+  const serieDe = (cod) => serieTendencia(instanciasParaSerie.filter((i) => i.cod === cod), { ventana, fecha });
 
   container.innerHTML = `
     <div class="barra-vista">
@@ -447,17 +455,15 @@ function filaIssueHTML(iss) {
     ? `<span class="badge-bajo issue-racha">${iss.racha} seguidas</span>`
     : "";
   return `<tr>
-    <td>${escapeHtml(iss.empresa)}</td>
-    <td>${escapeHtml(iss.sucursal)}</td>
-    <td class="celda-nombre">Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
-    <td>${escapeHtml(iss.criterio)}</td>
-    <td class="celda-tira">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
-    <td class="num"><strong>${iss.ocurrencias}</strong> ${racha}</td>
-    <td class="num" title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${escapeHtml(iss.sucursal)}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
-    <td>${formatFechaVencimiento(iss.primera)}</td>
-    <td>${formatFechaVencimiento(iss.ultima)}</td>
-    <td class="num">${formatEvidencia(iss.ultimaEvidencia)}</td>
-    <td>${escapeHtml(iss.responsable)}</td>
+    <td data-etiqueta="Sucursal">${escapeHtml(iss.sucursal)}<span class="celda-segunda">${escapeHtml(iss.empresa)}</span></td>
+    <td class="celda-nombre tarjeta-titulo">Tarea ${iss.cod}: ${escapeHtml(iss.nombre)}</td>
+    <td class="tarjeta-primero">${escapeHtml(iss.criterio)}</td>
+    <td class="celda-tira" data-etiqueta="Últimas ejecuciones">${tiraOcurrenciasSVG({ tira: iss.tira })}</td>
+    <td class="num" data-etiqueta="Ocurrencias"><strong>${iss.ocurrencias}</strong> ${racha}</td>
+    <td class="num" data-etiqueta="Tasa" title="${iss.ejecucionesConAnomalia} de ${iss.ejecuciones} ejecuciones de la Tarea ${iss.cod} en ${escapeHtml(iss.sucursal)}">${iss.tasa == null ? "—" : `${iss.tasa}%`}</td>
+    <td class="celda-fechas" data-etiqueta="Última (primera)">${formatFechaVencimiento(iss.ultima)}<span class="celda-segunda">${formatFechaVencimiento(iss.primera)}</span></td>
+    <td class="num" data-etiqueta="Últ. evidencia">${formatEvidencia(iss.ultimaEvidencia)}</td>
+    <td data-etiqueta="Responsable">${escapeHtml(iss.responsable)}</td>
     <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(iss.ultimoComentario)}</td>
   </tr>`;
 }
@@ -561,22 +567,20 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
     </div>
     ${modo === "agrupadas"
       ? (issues.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
-        <div class="tabla-scroll"><table><thead><tr>
-          ${encabezadoOrdenable("empresa", "Empresa", orden)}
-          ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
+        <div class="tabla-scroll"><table class="tabla-tarjetas"><thead><tr>
+          ${encabezadoDoble(["sucursal", "Sucursal"], ["empresa", "Empresa"], orden)}
           ${encabezadoOrdenable("cod", "Tarea", orden)}
           ${encabezadoOrdenable("criterio", "Criterio", orden)}
           <th scope="col">Últimas ejecuciones</th>
           ${encabezadoOrdenable("ocurrencias", "Ocurrencias", orden, "num")}
           ${encabezadoOrdenable("tasa", "Tasa", orden, "num")}
-          ${encabezadoOrdenable("primera", "Primera", orden)}
-          ${encabezadoOrdenable("ultima", "Última", orden)}
+          ${encabezadoDoble(["ultima", "Última"], ["primera", "Primera"], orden)}
           ${encabezadoOrdenable("ultimaEvidencia", "Últ. evidencia", orden, "num")}
           ${encabezadoOrdenable("responsable", "Responsable", orden)}
           <th scope="col">Comentario</th>
         </tr></thead><tbody>${issues.map(filaIssueHTML).join("")}</tbody></table></div>`)
       : (anomalias.length === 0 ? `<p class="estado-vacio">No hay anomalías para esta selección.</p>` : `
-      <div class="tabla-scroll"><table><thead><tr>
+      <div class="tabla-scroll"><table class="tabla-tarjetas"><thead><tr>
         ${encabezadoOrdenable("empresa", "Empresa", orden)}
         ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
         ${encabezadoOrdenable("sector_lista", "Sector", orden)}
@@ -590,9 +594,9 @@ export function renderAnomalias(container, instances, { ventana, anio, mes, fech
       </tr></thead><tbody>
         ${anomalias.map((a) => `
           <tr>
-            <td>${escapeHtml(a.empresa)}</td><td>${escapeHtml(a.sucursal)}</td><td>${escapeHtml(a.sector_lista ?? "")}</td><td>${a.cod}</td><td>${escapeHtml(a.nombre)}</td>
-            <td>${escapeHtml(a.responsable ?? "")}</td>
-            <td>${escapeHtml(a.periodo)}</td><td>${escapeHtml(a.criterio)}</td><td class="num">${formatEvidencia(a.evidencia)}</td>
+            <td data-etiqueta="Empresa">${escapeHtml(a.empresa)}</td><td data-etiqueta="Sucursal">${escapeHtml(a.sucursal)}</td><td data-etiqueta="Sector">${escapeHtml(a.sector_lista ?? "")}</td><td data-etiqueta="Código">${a.cod}</td><td class="tarjeta-titulo">${escapeHtml(a.nombre)}</td>
+            <td data-etiqueta="Responsable">${escapeHtml(a.responsable ?? "")}</td>
+            <td data-etiqueta="Período">${escapeHtml(a.periodo)}</td><td class="tarjeta-primero">${escapeHtml(a.criterio)}</td><td class="num" data-etiqueta="Evidencia">${formatEvidencia(a.evidencia)}</td>
             <td class="comentario-celda" data-toggle-comentario role="button" tabindex="0">${escapeHtml(a.comentario ?? "")}</td>
           </tr>`).join("")}
       </tbody></table></div>`)}

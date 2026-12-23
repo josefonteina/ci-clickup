@@ -1208,3 +1208,26 @@ test("ejecutarTool: get_magnitud_anomalias por responsable da una fila por perso
     "get_magnitud_anomalias", { ...NOVIEMBRE, campo: "responsable" }, { tabla: TABLA_MAGNITUD });
   assert.deepEqual(r.ranking.map((f) => f.responsable).sort(), ["Cesar Gamarra", "Maria Baez"]);
 });
+
+test("ejecutarTool: get_proximos_vencimientos cuenta desde hoy, sin mirar el período pedido", () => {
+  const manana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const inst = {
+    empresa: "A", sucursal: "S", sector_lista: "ADM", cod: 1, nombre: "Diaria", frecuencia: "Diario", periodo: manana, area: "OP",
+    start_date: `${manana}T00:00:00Z`, due_date: `${manana}T23:59:59Z`, status_type: "open", status: "pendiente", date_closed: null,
+    responsable: "Ana", criterios: [],
+  };
+  const r = ejecutarTool([inst], "get_proximos_vencimientos", { anio: 2020 });
+  assert.equal(r.total, 1);
+  assert.equal(r.tareas[0].vence, manana);
+  assert.deepEqual(r.por_responsable, [{ responsable: "Ana", total: 1 }]);
+});
+
+test("ejecutarTool: get_matriz_sucursal_area devuelve cumplidas/esperadas y omite las áreas vacías", () => {
+  const inst = (area, cerrada) => ({
+    empresa: "A", sucursal: "S", sector_lista: "ADM", cod: 1, nombre: "M", frecuencia: "Mensual", periodo: "Marzo 2026", area,
+    start_date: "2026-03-01T00:00:00Z", due_date: "2026-03-31T00:00:00Z", status_type: cerrada ? "closed" : "open",
+    status: cerrada ? "ejecutado" : "pendiente", date_closed: cerrada ? "2026-03-20T00:00:00Z" : null, criterios: [],
+  });
+  const r = ejecutarTool([inst("OP", true), inst("FIN", false)], "get_matriz_sucursal_area", { ventana: "mes", anio: 2026, mes: 3 });
+  assert.deepEqual(r.sucursales, [{ sucursal: "S", total: "1/2 (50%)", por_area: { FIN: "0/1 (0%)", OP: "1/1 (100%)" } }]);
+});

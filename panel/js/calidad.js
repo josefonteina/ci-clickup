@@ -81,15 +81,15 @@ function encabezadoOrdenable(campo, texto, orden) {
 
 function filaHTML(f) {
   return `<tr>
-    <td>${escapeHtml(f.empresa)}</td>
-    <td>${escapeHtml(f.sucursal)}</td>
-    <td>${escapeHtml(f.sector_lista)}</td>
-    <td>Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
-    <td>${escapeHtml(f.periodo)}</td>
-    <td>${escapeHtml(ETIQUETA_PROBLEMA[f.problema] ?? f.problema)}</td>
-    <td>${escapeHtml(f.declarado || "—")}</td>
-    <td>${f.criteriosTildados.length === 0 ? "—" : escapeHtml(f.criteriosTildados.join(", "))}</td>
-    <td>${escapeHtml(f.responsable || "—")}</td>
+    <td data-etiqueta="Empresa">${escapeHtml(f.empresa)}</td>
+    <td data-etiqueta="Sucursal">${escapeHtml(f.sucursal)}</td>
+    <td data-etiqueta="Sector">${escapeHtml(f.sector_lista)}</td>
+    <td class="tarjeta-titulo">Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
+    <td data-etiqueta="Período">${escapeHtml(f.periodo)}</td>
+    <td class="tarjeta-primero">${escapeHtml(ETIQUETA_PROBLEMA[f.problema] ?? f.problema)}</td>
+    <td data-etiqueta="Declarado">${escapeHtml(f.declarado || "—")}</td>
+    <td data-etiqueta="Criterios tildados">${f.criteriosTildados.length === 0 ? "—" : escapeHtml(f.criteriosTildados.join(", "))}</td>
+    <td data-etiqueta="Responsable">${escapeHtml(f.responsable || "—")}</td>
   </tr>`;
 }
 
@@ -147,7 +147,7 @@ export function renderCalidad(container, instances, {
         </div>
         ${filtroProblema ? `<div class="chip-filtro-activo">Filtrado: ${escapeHtml(ETIQUETA_PROBLEMA[filtroProblema] ?? filtroProblema)} <button data-limpiar-filtro aria-label="Quitar filtro">✕</button></div>` : ""}
         ${filas.length === 0 ? `<p class="estado-vacio">No hay registros para esta selección.</p>` : `
-          <div class="tabla-scroll"><table><thead><tr>
+          <div class="tabla-scroll"><table class="tabla-tarjetas"><thead><tr>
             ${encabezadoOrdenable("empresa", "Empresa", orden)}
             ${encabezadoOrdenable("sucursal", "Sucursal", orden)}
             ${encabezadoOrdenable("sector_lista", "Sector", orden)}

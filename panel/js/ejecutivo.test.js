@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderEjecutivo, titularEjecutivo } from "./ejecutivo.js";
+import { renderEjecutivo, titularEjecutivo, referenciaAnterior } from "./ejecutivo.js";
 
 const AHORA = new Date("2026-09-20T00:00:00Z");
 const OPCIONES = { ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01", now: AHORA };
@@ -403,4 +403,17 @@ test("renderEjecutivo: el lado a tiempo del histograma va en verde, no en el col
   renderEjecutivo(container, [instanciaBase({ status_type: "closed", date_closed: "2026-08-10T00:00:00Z" })], OPCIONES);
   const barras = [...container.innerHTML.matchAll(/class="histo-barra([^"]*)"/g)].map((m) => m[1].trim());
   assert.deepEqual(barras, ["histo-barra--alto", "histo-barra--alto", "histo-barra--alto", "histo-barra--medio", "histo-barra--bajo", "histo-barra--bajo"]);
+});
+
+test("renderEjecutivo: el tile de baja frecuencia cuenta todas aunque la tabla liste diez", () => {
+  const container = {};
+  const muchas = Array.from({ length: 13 }, (_, i) => semestralVencida({ cod: 200 + i }));
+  renderEjecutivo(container, muchas, { ...OPCIONES, todasLasInstancias: [] });
+  assert.match(container.innerHTML, /<span class="tile-valor">13<\/span>[\s\S]*?Baja frecuencia vencida/);
+  assert.match(container.innerHTML, /Las 10 con más atraso, de 13/);
+});
+
+test("referenciaAnterior: con corte dice hasta qué día; sin corte, solo el período", () => {
+  assert.equal(referenciaAnterior({ ventana: "mes", anclaAnterior: "2026-11-01", corte: "2026-11-23" }), "Noviembre 2026 al 23/11");
+  assert.equal(referenciaAnterior({ ventana: "mes", anclaAnterior: "2026-11-01", corte: null }), "Noviembre 2026");
 });

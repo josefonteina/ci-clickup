@@ -62,7 +62,7 @@ test("renderDesglose: no incluye la vieja seccion 'Evolución mensual' ni grafic
   assert.doesNotMatch(container.innerHTML, /barra-vertical/);
 });
 
-test("renderDesglose: cada fila de codigo trae su sparkline de tendencia", () => {
+test("renderDesglose: cada fila de codigo trae sus minicolumnas de tendencia", () => {
   const container = {};
   const inst = (mes, cerrada) => ({
     empresa: "E1", sucursal: "S1", sector_lista: "SEC", cod: 7, nombre: "Arqueo",
@@ -75,7 +75,7 @@ test("renderDesglose: cada fila de codigo trae su sparkline de tendencia", () =>
     ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
     agruparPor: "area", filtro: null, orden: null, busqueda: "",
   });
-  assert.match(container.innerHTML, /class="sparkline"/);
+  assert.match(container.innerHTML, /class="mini"/);
 });
 
 test("renderDesglose: la tabla de codigos tiene 8 columnas", () => {
@@ -106,7 +106,7 @@ test("renderDesglose: los colspan de las filas expandidas suman 8 columnas", () 
   renderDesglose(container, [base], {
     ventana: "mes", anio: 2026, mes: 8, fecha: "2026-08-01",
     agruparPor: "area", filtro: null, orden: null, busqueda: "",
-    desgloseExpandido: new Set([7]), periodosExpandido: new Set(["7::S1::SEC"]),
+    desgloseExpandido: new Set([7]), periodosExpandido: new Set(["7::E1::S1::SEC"]),
   });
   // Ancho acumulado antes de cada celda: así se ve en qué columna cae, no solo que el total dé 8
   // (con colspan=4 daba 8 igual, pero "Esperadas" caía debajo de "Cumplidas").
@@ -386,8 +386,8 @@ test("renderAnomalias: un filtro real sigue acotando y dibuja su chip", () => {
     filtros: [{ campo: "sucursal", valor: "A" }], orden: null, busqueda: "", modo: "detalle",
   });
   assert.match(container.innerHTML, /chip-filtro-activo/);
-  assert.match(container.innerHTML, /<td>5<\/td>/, "la anomalia de la sucursal A debe estar");
-  assert.doesNotMatch(container.innerHTML, /<td>6<\/td>/, "la de la sucursal B no");
+  assert.match(container.innerHTML, /data-etiqueta="Código">5<\/td>/, "la anomalia de la sucursal A debe estar");
+  assert.doesNotMatch(container.innerHTML, /data-etiqueta="Código">6<\/td>/, "la de la sucursal B no");
 });
 
 test("chipsGlobalesHTML: muestra un chip por filtro global activo, con boton de quitar", () => {
@@ -727,4 +727,26 @@ test("etiquetaCortaPeriodo: nombre mínimo de cada ventana", () => {
   assert.equal(etiquetaCortaPeriodo("quincena", "2026-12-16"), "2ª Dic");
   assert.equal(etiquetaCortaPeriodo("mes", "2026-12-01"), "Dic");
   assert.equal(etiquetaCortaPeriodo("trimestre", "2026-10-01"), "T4 26");
+});
+
+test("renderResumen: la matriz filtra Desglose por sucursal_clave y no repite el KPI general", () => {
+  const container = {};
+  const base = (empresa) => instanciaBase({ empresa, sucursal: "MATRIZ", area: "OP <x>", due_date: "2026-07-02T00:00:00Z" });
+  renderResumen(container, [base("A"), base("B")], { ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-01" });
+  assert.equal((container.innerHTML.match(/data-filtro-campo="sucursal_clave"/g) || []).length, 2);
+  assert.match(container.innerHTML, /OP &lt;x&gt;/);
+  assert.doesNotMatch(container.innerHTML, /class="donut/);
+});
+
+test("renderDesglose: la tendencia respeta el filtro de la fila (su última columna es el % de la tabla)", () => {
+  const container = {};
+  const base = (sucursal, cerrada) => instanciaBase({
+    empresa: "A", sucursal, cod: 5, due_date: "2026-07-02T00:00:00Z",
+    status_type: cerrada ? "closed" : "open", date_closed: cerrada ? "2026-07-01T00:00:00Z" : null,
+  });
+  renderDesglose(container, [base("UNO", true), base("DOS", false)], {
+    ventana: "mes", anio: 2026, mes: 7, fecha: "2026-07-01", agruparPor: "area", orden: null, busqueda: "",
+    filtro: { tab: "desglose", campo: "sucursal_clave", valor: "UNO" },
+  });
+  assert.match(container.innerHTML, /mini-barra--actual badge-alto" style="height: 100%"/);
 });

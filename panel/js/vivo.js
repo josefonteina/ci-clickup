@@ -35,6 +35,7 @@ export function textoFrescura(generatedAt, ahora) {
   if (minutos < 60) return { texto: `Última actualización: hace ${minutos} min`, estado };
 
   const horas = Math.floor(minutos / 60);
+  if (horas >= 48) return { texto: `Última actualización: hace ${Math.floor(horas / 24)} días`, estado };
   const resto = minutos % 60;
   return {
     texto: `Última actualización: hace ${horas} h${resto > 0 ? ` ${resto} min` : ""}`,

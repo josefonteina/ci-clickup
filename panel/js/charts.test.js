@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  anchoBarraPct, donutDasharray, donutSVG, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML, DONUT_CIRCUNFERENCIA,
-  formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, sparklineSVG, barraApiladaHTML,
+  anchoBarraPct, barraHorizontalHTML, rankingBarrasHTML, celdaMatrizHTML,
+  formatEvidencia, animarNumero, estiloIndicadorTab, debounce, indicadorDeltaHTML, barraApiladaHTML,
   tiraOcurrenciasSVG, histogramaHTML, OBJETIVO_PCT, textoCumplimiento, escalaAgradable, columnasApiladasHTML, CLAVE_OTRAS,
-  formatCompacto, barrasDivergentesHTML, tendenciaColumnasHTML } from "./charts.js";
+  formatCompacto, barrasDivergentesHTML, tendenciaColumnasHTML, filaCambioHTML, miniColumnasHTML, ritmoHTML } from "./charts.js";
 
 test("formatEvidencia: entero se muestra con separador de miles (formato paraguayo)", () => {
   assert.equal(formatEvidencia(5400), "5.400");
@@ -39,27 +39,6 @@ test("anchoBarraPct: clamps a 0-100", () => {
   assert.equal(anchoBarraPct(-5), 0);
   assert.equal(anchoBarraPct(150), 100);
   assert.equal(anchoBarraPct(61), 61);
-});
-
-test("donutDasharray: 0% no rellena nada, 100% rellena toda la circunferencia", () => {
-  assert.equal(donutDasharray(0), `0.00 ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
-  assert.equal(donutDasharray(100), `${DONUT_CIRCUNFERENCIA.toFixed(2)} ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
-});
-
-test("donutDasharray: null se trata como 0%", () => {
-  assert.equal(donutDasharray(null), `0.00 ${DONUT_CIRCUNFERENCIA.toFixed(2)}`);
-});
-
-test("donutSVG: muestra el porcentaje y la clase de clasificacion", () => {
-  const svg = donutSVG({ porcentaje: 61, clasificacion: "medio" });
-  assert.match(svg, />61%</);
-  assert.match(svg, /donut-medio/);
-});
-
-test("donutSVG: sin datos muestra guion y aria-label explicito", () => {
-  const svg = donutSVG({ porcentaje: null, clasificacion: "sin_datos" });
-  assert.match(svg, />—</);
-  assert.match(svg, /aria-label="Sin datos aún"/);
 });
 
 test("barraHorizontalHTML: ancho proporcional al porcentaje y clase de color", () => {
@@ -305,30 +284,6 @@ test("indicadorDeltaHTML: sin delta no renderiza nada (no un cero enganoso)", ()
   assert.equal(indicadorDeltaHTML({ deltaPuntos: undefined }), "");
 });
 
-test("sparklineSVG: un punto por periodo con porcentaje, escala fija 0-100", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: 0 }, { porcentaje: 50 }, { porcentaje: 100 }], ancho: 100, alto: 20 });
-  assert.match(html, /<svg/);
-  assert.match(html, /viewBox="0 0 100 20"/);
-  assert.match(html, /points="0,20 50,10 100,0"/);
-});
-
-test("sparklineSVG: los periodos sin datos se saltean en vez de dibujarse como cero", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: 100 }, { porcentaje: null }, { porcentaje: 100 }], ancho: 100, alto: 20 });
-  assert.match(html, /points="0,0 100,0"/);
-});
-
-test("sparklineSVG: una serie sin ningun dato no dibuja polilinea", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: null }] });
-  assert.doesNotMatch(html, /<polyline/);
-  assert.match(html, /Sin datos para la tendencia/);
-});
-
-test("sparklineSVG: un solo punto con dato dibuja la marca pero no la linea", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: 75 }] });
-  assert.doesNotMatch(html, /<polyline/);
-  assert.match(html, /<circle/);
-});
-
 test("barraApiladaHTML: el ancho de cada segmento es su proporcion del total", () => {
   const html = barraApiladaHTML({ segmentos: [
     { clase: "cumplida_a_tiempo", valor: 30, etiqueta: "A tiempo" },
@@ -417,19 +372,6 @@ test("rankingBarrasHTML: nunca dibuja objetivo, porque sus barras son conteos", 
     campo: "sucursal", filtroCampo: "sucursal", idPrefijo: "rk" });
   assert.doesNotMatch(html, /barra-objetivo/);
 });
-
-test("sparklineSVG: con conObjetivo dibuja la linea al 80% de la escala fija", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }], alto: 50, conObjetivo: true });
-  assert.match(html, /class="sparkline-objetivo"/);
-  assert.match(html, /y1="10"/);
-});
-
-test("sparklineSVG: sin conObjetivo el SVG queda exactamente como antes", () => {
-  const html = sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 90 }] });
-  assert.doesNotMatch(html, /sparkline-objetivo/);
-});
-
-// --- Modo tasa de los rankings de Anomalias ---------------------------------------------------
 
 test("rankingBarrasHTML: en modo cantidad el largo es relativo al maximo y el texto es el conteo", () => {
   const ranking = [
@@ -562,20 +504,6 @@ test("columnasApiladasHTML: todas las series ocultas deja el gráfico en cero si
   assert.equal(CLAVE_OTRAS, "__otras__");
 });
 
-test("sparklineSVG: con etiquetaPunto cada punto con dato tiene su blanco de hover con período y valor", () => {
-  const svg = sparklineSVG({
-    serie: [{ porcentaje: 50, n: "Enero" }, { porcentaje: null, n: "Febrero" }, { porcentaje: 80, n: "Marzo" }],
-    etiquetaPunto: (p) => p.n,
-  });
-  assert.equal((svg.match(/class="sparkline-blanco"/g) || []).length, 2);
-  assert.match(svg, /<title>Enero: 50%<\/title>/);
-  assert.doesNotMatch(svg, /Febrero/, "un período sin datos no se dibuja ni se nombra");
-});
-
-test("sparklineSVG: sin etiquetaPunto no agrega blancos (los callers viejos no cambian)", () => {
-  assert.doesNotMatch(sparklineSVG({ serie: [{ porcentaje: 50 }, { porcentaje: 60 }] }), /sparkline-blanco/);
-});
-
 test("histogramaHTML: el tono de un bin se refleja en su columna; sin tono queda neutra", () => {
   const html = histogramaHTML({ bins: [{ etiqueta: "a", cantidad: 1 }, { etiqueta: "b", cantidad: 2, tono: "bajo" }] });
   assert.match(html, /class="histo-barra histo-barra--bajo"/);
@@ -701,4 +629,47 @@ test("tendenciaColumnasHTML: solo el período en pantalla lleva color de estado,
   assert.match(html, /tendencia-col--actual badge-alto" data-clave="mes:2026-12-01" data-ir-ancla="2026-12-01" data-ir-ventana="mes"/);
   // En la ventana Año ninguna es la actual.
   assert.doesNotMatch(tendenciaColumnasHTML({ ...TENDENCIA, anclaActual: null }), /--actual/);
+});
+
+test("indicadorDeltaHTML: nombra contra qué se compara, escapado", () => {
+  assert.match(indicadorDeltaHTML({ deltaPuntos: 5, referencia: "Noviembre 2026 al 23/11 (58%)" }), /\+5 pts vs\. Noviembre 2026 al 23\/11 \(58%\)/);
+  assert.match(indicadorDeltaHTML({ deltaPuntos: 5, compacto: true, referencia: "<b>" }), /title="\+5 pts vs\. &lt;b&gt;"/);
+});
+
+test("filaCambioHTML: punto anterior, punto actual y el tramo entre los dos", () => {
+  const html = filaCambioHTML({ id: "x", label: "A & B", porcentaje: 60, anterior: 85, color: "medio" });
+  assert.match(html, /cambio-tramo cambio-medio" style="left: 60%; width: 25%"/);
+  assert.match(html, /cambio-punto--antes" style="left: 85%"/);
+  assert.match(html, /aria-label="A &amp; B: 60%, antes 85%"/);
+});
+
+test("filaCambioHTML: sin período anterior queda solo el punto actual; sin datos, ninguno", () => {
+  assert.doesNotMatch(filaCambioHTML({ id: "x", label: "A", porcentaje: 60, color: "medio" }), /--antes|cambio-tramo/);
+  const vacia = filaCambioHTML({ id: "x", label: "A", porcentaje: null, anterior: 50, color: "sin_datos" });
+  assert.doesNotMatch(vacia, /cambio-punto/);
+  assert.match(vacia, /Sin datos aún/);
+});
+
+test("miniColumnasHTML: un período sin datos es un hueco y solo el último lleva color de estado", () => {
+  const html = miniColumnasHTML({
+    serie: [{ porcentaje: 40 }, { porcentaje: null }, { porcentaje: 90 }], claseActual: "badge-alto", etiquetaPunto: () => "P",
+  });
+  assert.equal((html.match(/class="mini-col"/g) || []).length, 3);
+  assert.equal((html.match(/class="mini-barra/g) || []).length, 2);
+  assert.match(html, /mini-barra--actual badge-alto" style="height: 90%"/);
+  assert.match(html, /P: sin datos/);
+  assert.match(miniColumnasHTML({ serie: [{ porcentaje: null }], etiquetaPunto: () => "P" }), /mini-vacio/);
+});
+
+test("ritmoHTML: la leyenda cita el último día y compara el mismo día del período anterior", () => {
+  const p = (dia, mes, esperadas, cumplidas) => ({ dia, fecha: `2026-${mes}-0${dia}`, esperadas, cumplidas });
+  const html = ritmoHTML({
+    actual: [p(1, "08", 2, 1), p(2, "08", 6, 4)],
+    anterior: [p(1, "07", 3, 3), p(2, "07", 5, 3), p(3, "07", 9, 8)],
+    nombreActual: "Agosto", nombreAnterior: "Julio",
+  });
+  assert.match(html, /Esperadas <strong>6</);
+  assert.match(html, /Cumplidas <strong>4</);
+  assert.match(html, /Cumplidas de Julio, el mismo día <strong>3</);
+  assert.match(ritmoHTML({ actual: [], nombreActual: "A", nombreAnterior: "B" }), /Sin datos/);
 });

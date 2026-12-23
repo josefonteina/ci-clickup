@@ -498,7 +498,7 @@ function renderizarTab(tab) {
 
   // El % principal (la dona del Resumen, la cifra del Ejecutivo) cuenta desde el valor anterior,
   // que sale del estado y no del DOM: con render lazy el nodo de la pestaña anterior puede no existir.
-  const cifra = panel.querySelector(".donut-texto, .hero-numero");
+  const cifra = panel.querySelector(".hero-numero");
   if (cifra && cifra.textContent !== "—") {
     const signo = cifra.textContent.endsWith("%") ? "%" : "";
     const valorNuevo = Number(cifra.textContent.replace("%", ""));
@@ -1188,7 +1188,8 @@ function wireFiltros() {
 
     const expandirPeriodoEl = e.target.closest("[data-toggle-expandir-periodo]");
     if (expandirPeriodoEl) {
-      const clave = `${expandirPeriodoEl.dataset.cod}::${expandirPeriodoEl.dataset.sucursal}::${expandirPeriodoEl.dataset.sector}`;
+      const { cod, empresa, sucursal, sector } = expandirPeriodoEl.dataset;
+      const clave = `${cod}::${empresa}::${sucursal}::${sector}`;
       if (state.periodosExpandido.has(clave)) state.periodosExpandido.delete(clave);
       else state.periodosExpandido.add(clave);
       rerender();

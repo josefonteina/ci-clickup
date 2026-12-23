@@ -184,25 +184,12 @@ td { font-variant-numeric: tabular-nums; font-size: var(--txt-sm); }
 .fila-bajo { border-left: 3px solid var(--color-bajo); }
 .fila-sin_datos { border-left: 3px solid var(--color-sin-datos); }
 
-.barra-alto, .donut-relleno.donut-alto { background: linear-gradient(180deg, color-mix(in srgb, var(--color-alto) 85%, white 15%), var(--color-alto)); stroke: var(--color-alto); }
-.barra-medio, .donut-relleno.donut-medio { background: linear-gradient(180deg, color-mix(in srgb, var(--color-medio) 85%, white 15%), var(--color-medio)); stroke: var(--color-medio); }
-.barra-bajo, .donut-relleno.donut-bajo { background: linear-gradient(180deg, color-mix(in srgb, var(--color-bajo) 85%, white 15%), var(--color-bajo)); stroke: var(--color-bajo); }
-.barra-sin_datos, .donut-relleno.donut-sin_datos { background: linear-gradient(180deg, color-mix(in srgb, var(--color-sin-datos) 85%, white 15%), var(--color-sin-datos)); stroke: var(--color-sin-datos); }
+.barra-alto { background: linear-gradient(180deg, color-mix(in srgb, var(--color-alto) 85%, white 15%), var(--color-alto)); stroke: var(--color-alto); }
+.barra-medio { background: linear-gradient(180deg, color-mix(in srgb, var(--color-medio) 85%, white 15%), var(--color-medio)); stroke: var(--color-medio); }
+.barra-bajo { background: linear-gradient(180deg, color-mix(in srgb, var(--color-bajo) 85%, white 15%), var(--color-bajo)); stroke: var(--color-bajo); }
+.barra-sin_datos { background: linear-gradient(180deg, color-mix(in srgb, var(--color-sin-datos) 85%, white 15%), var(--color-sin-datos)); stroke: var(--color-sin-datos); }
 .barra-accent { background: linear-gradient(180deg, color-mix(in srgb, var(--color-acento) 85%, white 15%), var(--color-acento)); }
 
-/* Entrada del donut: el arco se "dibuja" desde cero. Es CSS puro y no toca el render, a
-   diferencia de un morph de barras entre filtros, que exigiria DOM keyed en vez de innerHTML y
-   romperia la testeabilidad de los seis renders sin jsdom. El bloque global de
-   prefers-reduced-motion mas abajo ya la neutraliza. */
-@keyframes donut-dibujar { from { stroke-dashoffset: var(--donut-circunferencia); } }
-.donut-relleno {
-  fill: none; stroke-width: 11; stroke-linecap: round;
-  transition: stroke-dasharray var(--dur-media) var(--ease-entra);
-  --donut-circunferencia: 251.33;   /* 2*PI*40, igual que DONUT_CIRCUNFERENCIA en charts.js */
-  stroke-dashoffset: 0;
-  animation: donut-dibujar var(--dur-media) var(--ease-entra) both;
-}
-.donut-fondo { fill: none; stroke: var(--color-borde); stroke-width: 10; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #8884; text-align: left; }
 
@@ -416,9 +403,6 @@ main { padding: 16px; }
 }
 @keyframes skeleton-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-.kpi-hero { display: flex; align-items: center; gap: 24px; margin-bottom: 16px; }
-.donut { width: 120px; height: 120px; flex-shrink: 0; }
-.donut-texto { font-size: var(--txt-lg); font-weight: 600; letter-spacing: -0.02em; fill: var(--color-texto); font-variant-numeric: tabular-nums; }
 .kpi-detalle { font-size: var(--txt-lg); margin: 0; }
 
 /* Mismo criterio que .tiles (Ejecutivo): grid con auto-fit para que los chips se repartan todo el
@@ -451,7 +435,6 @@ main { padding: 16px; }
 
 @media (max-width: 640px) {
   .kanban { grid-template-columns: 1fr; }
-  .kpi-hero { flex-direction: column; text-align: center; }
 }
 
 .grafico-barras { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
@@ -477,7 +460,6 @@ main { padding: 16px; }
   position: absolute; top: 0; bottom: 0; width: 2px;
   background: var(--color-texto-secundario); opacity: 0.55; pointer-events: none;
 }
-.sparkline-objetivo { stroke: var(--color-texto-secundario); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
 
 /* El tooltip dispara en hover, en foco de teclado y con .tooltip-visible (que agrega el
    handler de pointerdown para touch, donde no existe hover). white-space normal + max-width:
@@ -851,11 +833,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
 .delta-baja { color: var(--color-bajo); }
 .delta-estable { color: var(--color-texto-secundario); }
 
-.sparkline { width: 120px; height: 32px; overflow: visible; }
-.sparkline-linea { fill: none; stroke: var(--color-acento); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.sparkline-punto { fill: var(--color-acento); }
-.sparkline-blanco { fill: transparent; cursor: default; }
-.sparkline-blanco:hover { fill: color-mix(in srgb, var(--color-acento) 25%, transparent); }
 
 /* gap de 2px entre tramos (y no un borde): con dos estados vecinos de tono parecido -- cumplida
    tarde en ámbar junto a vencida en rojo -- el límite se perdía. */
@@ -1102,7 +1079,6 @@ tr.fila-alto, tr.fila-medio, tr.fila-bajo, tr.fila-sin_datos { background: var(-
   .apiladas-muestra { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .apiladas-leyenda-item--oculta { display: none; }
   .barra-objetivo { background: #000 !important; opacity: 1 !important; }
-  .sparkline-objetivo { stroke: #000 !important; opacity: 1 !important; }
   @page { margin: 12mm; }
 }
 
@@ -1534,18 +1510,11 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .barra-objetivo { background: var(--color-texto); opacity: 0.6; box-shadow: 0 0 0 1px var(--color-bg-card); }
   .apilada-cumplida_tarde, .punto-estado.punto-cumplida_tarde, .punto-estado.punto-medio { background: var(--relleno-medio); }
   .punto-estado { width: 9px; height: 9px; border-radius: 3px; }
-  .donut-relleno.donut-medio { stroke: var(--relleno-medio); }
-  .donut-relleno { stroke-width: 10; stroke-linecap: butt; }
-  .donut-fondo { stroke: color-mix(in srgb, var(--color-texto) 9%, transparent); }
-  .donut-texto { font-weight: 700; font-size: 1.25rem; }
   .apilada { height: 18px; border-radius: 4px; }
   .apilada-leyenda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin-top: 14px; font-size: 0.8125rem; }
   .apilada-leyenda-item { gap: 6px; }
   .apilada-leyenda-item strong { margin-left: auto; color: var(--color-texto); font-variant-numeric: tabular-nums; }
   .apilada-leyenda .punto-estado { width: 9px; height: 9px; border-radius: 3px; margin: 0; }
-  .sparkline-linea { stroke: var(--color-texto); stroke-width: 1.5; }
-  .sparkline-punto { fill: var(--color-texto); }
-  .sparkline-blanco:hover { fill: color-mix(in srgb, var(--color-texto) 15%, transparent); }
   .histo { height: 150px; margin: 0; }
   .histo-barra { max-width: 52px; border-radius: 3px 3px 0 0; background: var(--neutro-dato); }
   .histo-barra--alto { background: var(--color-alto); }
@@ -1556,13 +1525,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .histo-etiqueta { min-height: 3.6em; }
 
   /* ---- Resumen ---- */
-  .resumen-cabecera { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.4fr); gap: 16px; margin-bottom: 16px; }
-  .resumen-cabecera > * { margin: 0; }
-  .resumen-cabecera .chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .kpi-hero { gap: 20px; }
-  .kpi-detalle { font-size: var(--txt-base); }
-  .resumen-barras { display: block; columns: 2; column-gap: 40px; }
-  .resumen-barras .barra-fila { break-inside: avoid; }
+  .tabla-areas thead th { min-width: 64px; max-width: 110px; line-height: 1.2; }
+  .tabla-areas .celda-entidad[role="button"] { cursor: pointer; }
+  .tabla-areas .celda-entidad[role="button"]:hover { color: var(--color-acento); }
+  .tabla-areas td:last-child { padding-left: 10px; }
+  .tabla-areas .matriz-pie td, .tabla-areas .matriz-pie th.celda-entidad { padding-top: 8px; }
+  /* En la última columna el tooltip se abre hacia la izquierda: centrado, lo corta el scroll. */
+  .tabla-matriz td:last-child[data-tooltip]::after { left: auto; right: 0; transform: translateY(-6px); }
   .kanban-columna h3 { display: flex; align-items: center; gap: 8px; color: var(--color-texto); }
   .kanban-columna h3::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--punto); }
   .kanban-tarjeta { background: transparent; border: none; border-top: 1px solid var(--color-borde); border-radius: 0; box-shadow: none; padding: 10px 0; margin: 0; }
@@ -1576,8 +1545,33 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .rankings .barra-track { grid-row: 2; grid-column: 1 / -1; height: 6px; }
   .rankings .barra-valor { grid-row: 1; grid-column: 2; }
 
+  /* ---- Ranking "de dónde venía → dónde está" ---- */
+  .cambio-pista { position: relative; height: 16px; margin: 0 6px; }
+  .cambio-pista::before { content: ""; position: absolute; inset: 7px -6px; border-radius: 1px; background: color-mix(in srgb, var(--color-texto) 10%, transparent); }
+  .cambio-pista .barra-objetivo { top: 0; bottom: 0; height: auto; }
+  .cambio-tramo { position: absolute; top: 6px; height: 4px; background: var(--punto-cambio); opacity: 0.45; }
+  .cambio-punto { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--punto-cambio); box-shadow: 0 0 0 2px var(--color-bg-card); }
+  .cambio-punto--antes { top: 3px; width: 10px; height: 10px; margin-left: -5px; background: var(--neutro-dato); }
+  .cambio-alto { --punto-cambio: var(--color-alto); }
+  .cambio-medio { --punto-cambio: var(--relleno-medio); }
+  .cambio-bajo { --punto-cambio: var(--color-bajo); }
+
+  /* ---- Ritmo del período y próximos vencimientos ---- */
+  .ejec-par { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .ejec-par > .panel { margin: 0; }
+  .prox th, .prox td { padding: 5px 3px; text-align: center; }
+  .prox thead th { padding-bottom: 8px; line-height: 1.25; }
+  .prox th:first-child { text-align: left; padding-left: 20px; font-weight: 500; font-size: var(--txt-sm); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prox thead th:first-child { font-size: var(--txt-xs); font-weight: 600; }
+  .prox th:last-child, .prox td:last-child { padding-right: 20px; }
+  .prox-celda span { display: grid; place-items: center; min-width: 30px; height: 26px; border-radius: 4px; font-weight: 600; background: color-mix(in srgb, var(--neutro-dato) calc(20% + var(--peso, 0%) * 0.7), var(--color-bg-card)); }
+  .prox-celda .prox-cero { background: none; font-weight: 400; color: var(--color-texto-secundario); }
+  .prox-total, .prox-pie > * { font-weight: 650; }
+
   /* ---- Tablas ---- */
   .panel > .tabla-scroll, .tab-panel > .card > .tabla-scroll { margin: 0 -20px -20px; border-radius: 0 0 var(--radio-card) var(--radio-card); }
+  /* El margen negativo pega la tabla al borde del panel: solo si es lo último que hay en él. */
+  .panel > .tabla-scroll:not(:last-child) { margin-bottom: 20px; border-radius: 0; }
   thead th {
     background: var(--color-bg-card); font-size: var(--txt-xs); font-weight: 600; text-transform: none; letter-spacing: 0;
     box-shadow: inset 0 -1px 0 var(--color-borde); border-bottom: none; vertical-align: bottom;
@@ -1597,7 +1591,19 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .gravedad-medio::before { background: var(--relleno-medio); }
   .gravedad-bajo::before { background: var(--color-bajo); }
 
-  .celda-nombre { min-width: 190px; }
+  .celda-nombre { min-width: 170px; }
+  .comentario-celda:not(.comentario-expandido) { max-width: 190px; }
+  .celda-segunda { display: block; margin-top: 1px; font-size: var(--txt-xs); color: var(--color-texto-secundario); }
+  .encabezado-doble span { display: block; cursor: pointer; }
+  .encabezado-doble span + span { font-weight: 500; color: var(--color-texto-secundario); }
+  .encabezado-doble span:hover { color: var(--color-acento); }
+
+  /* Tendencia en una fila (miniColumnasHTML) */
+  .mini { position: relative; display: flex; align-items: flex-end; gap: 2px; width: 118px; height: 28px; }
+  .mini-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+  .mini-barra { width: 100%; min-height: 1px; border-radius: 1.5px 1.5px 0 0; background: var(--neutro-dato); }
+  .mini-barra.mini-barra--actual { padding: 0; border-radius: 1.5px 1.5px 0 0; background: var(--punto, var(--color-sin-datos)); }
+  .mini-objetivo { position: absolute; left: 0; right: 0; bottom: 80%; border-top: 1px dashed var(--color-texto); opacity: 0.45; pointer-events: none; }
 
   /* Heatmap: la celda entera es el dato, con 2px de aire entre meses. */
   .panel > .tabla-scroll:has(.tabla-matriz) { margin: 0; border-radius: 0; }
@@ -1619,6 +1625,44 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .mapa-filtro { text-transform: none; letter-spacing: 0; }
 }
 
+/* Acumulado del período (ritmoHTML). También se imprime. */
+.ritmo { position: relative; height: 190px; margin: 6px 10px 26px 34px; }
+.ritmo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ritmo-marca { position: absolute; left: 0; right: 0; border-top: 1px solid var(--color-borde); }
+.ritmo-marca span { position: absolute; right: 100%; top: -0.7em; padding-right: 8px; font-size: var(--txt-xs); color: var(--color-texto-secundario); font-variant-numeric: tabular-nums; }
+.ritmo-linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ritmo-linea--esperadas { stroke: var(--neutro-dato-fuerte); stroke-dasharray: 5 4; }
+.ritmo-linea--cumplidas { stroke: var(--color-alto); stroke-width: 2.5; }
+.ritmo-linea--anterior { stroke: var(--neutro-dato); }
+.ritmo-brecha { fill: var(--color-bajo); opacity: 0.13; }
+.ritmo-punto { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--color-bg-card); }
+.ritmo-punto--esperadas { background: var(--neutro-dato-fuerte); }
+.ritmo-punto--cumplidas { background: var(--color-alto); }
+.ritmo .ritmo-zona { position: absolute; top: 0; bottom: 0; }
+.ritmo-zona:hover, .ritmo-zona.tooltip-visible { background: linear-gradient(var(--neutro-dato-fuerte), var(--neutro-dato-fuerte)) center / 1px 100% no-repeat; }
+.ritmo-zona[data-tooltip]:hover::after, .ritmo-zona[data-tooltip].tooltip-visible::after { bottom: auto; top: 0; }
+.ritmo-zona--inicio[data-tooltip]:hover::after, .ritmo-zona--inicio[data-tooltip].tooltip-visible::after { left: 50%; transform: translate(8px, 0); }
+.ritmo-zona--fin[data-tooltip]:hover::after, .ritmo-zona--fin[data-tooltip].tooltip-visible::after { left: auto; right: 50%; transform: translate(-8px, 0); }
+.ritmo-ejes span { position: absolute; top: calc(100% + 6px); transform: translateX(-50%); font-size: var(--txt-xs); color: var(--color-texto-secundario); white-space: nowrap; }
+.ritmo-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8125rem; color: var(--color-texto-secundario); }
+.ritmo-leyenda strong { color: var(--color-texto); font-variant-numeric: tabular-nums; }
+.ritmo-muestra { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2.5px solid var(--neutro-dato); }
+.ritmo-muestra--esperadas { border-top: 2px dashed var(--neutro-dato-fuerte); }
+.ritmo-muestra--cumplidas { border-color: var(--color-alto); }
+@media print {
+  .ritmo { break-inside: avoid; }
+  .ritmo-linea--cumplidas { stroke: #000; }
+  .cambio-pista { position: relative; height: 14px; }
+  .cambio-punto, .cambio-tramo { position: absolute; top: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cambio-punto { width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #000; }
+  .cambio-punto--antes { background: #fff; border: 1pt solid #666; }
+  .cambio-tramo { top: 6px; height: 2px; background: #999; }
+  .mini { display: flex; align-items: flex-end; gap: 1px; width: 90px; height: 20px; }
+  .mini-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+  .mini-barra { width: 100%; background: #999; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mini-barra--actual { background: #000; }
+}
+
 /* Columnas de los últimos períodos (tendenciaColumnasHTML). Fuera del @media screen porque también
    se imprimen. El alto de cada columna es su %, así que la línea de objetivo cae en su lugar. */
 .tendencia { display: flex; flex-direction: column; min-width: 0; }
@@ -1634,9 +1678,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .tendencia-col:hover .tendencia-barra { background: var(--neutro-dato-fuerte); }
 .tendencia-col--actual .tendencia-barra { background: var(--punto, var(--color-sin-datos)); }
 .tendencia-col--actual:hover .tendencia-barra { background: var(--punto, var(--color-sin-datos)); }
-/* El fondo del número tapa la línea punteada: un 78% queda justo encima de ella. */
-.tendencia-valor { position: relative; z-index: 1; padding: 0 3px; margin-bottom: 2px; font-size: var(--txt-xs); font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--color-texto-secundario); background: var(--color-bg-card); }
-.tendencia-col--actual .tendencia-valor { color: var(--color-texto); font-weight: 750; }
+/* El valor va al pie de la columna: arriba chocaba con la línea del 80%. */
+.tendencia-col { position: relative; }
+.tendencia-valor { position: absolute; bottom: 5px; left: 0; right: 0; text-align: center; font-size: var(--txt-xs); font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--color-texto); }
+.tendencia-valor--fuera { bottom: calc(12% + 4px); }
+.tendencia-col:hover:not(.tendencia-col--actual) .tendencia-valor:not(.tendencia-valor--fuera) { color: var(--color-bg-card); }
+.tendencia-col--actual .tendencia-valor:not(.tendencia-valor--fuera) { color: var(--color-bg-card); font-weight: 750; }
+/* Sobre el ámbar el blanco no llega a contraste: tinta oscura en los dos temas. */
+.tendencia-col--actual.badge-medio .tendencia-valor:not(.tendencia-valor--fuera) { color: #10212a; }
 .tendencia-ejes { display: flex; gap: 6px; margin-right: 34px; padding-top: 6px; font-size: var(--txt-xs); color: var(--color-texto-secundario); }
 .tendencia-ejes span { flex: 1; min-width: 0; text-align: center; line-height: 1.2; }
 .tendencia-ejes .tendencia-eje--actual { color: var(--color-texto); font-weight: 650; }
@@ -1648,6 +1697,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .tendencia { margin-bottom: 14pt; break-inside: avoid; }
   .solo-pantalla { display: none; }
   .tendencia-col:not(.tendencia-col--actual) .tendencia-barra { background: #999 !important; }
+  .tendencia-col--actual .tendencia-valor:not(.tendencia-valor--fuera) { color: #fff !important; }
   .tendencia-barra { background: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -1718,10 +1768,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   #tabs { top: 0; }
 }
 @media screen and (max-width: 1023px) {
-  .hero, .ejec-cuerpo, .resumen-cabecera { grid-template-columns: minmax(0, 1fr); }
+  .hero, .ejec-cuerpo { grid-template-columns: minmax(0, 1fr); }
 }
 @media screen and (max-width: 900px) {
-  .resumen-barras { columns: 1; }
   .ejec-fila-delta:not(:empty) { padding-left: 0; text-align: left; }
 }
 @media screen and (min-width: 641px) and (max-width: 900px) {
@@ -1734,7 +1783,36 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   main { padding: 14px 12px 96px; }
   .panel, .tab-panel > .card, .rankings > div { padding: 16px; }
   .panel > .tabla-scroll, .tab-panel > .card > .tabla-scroll { margin: 0 -16px -16px; }
-  .tiles, .chips, .resumen-cabecera .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chips > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .prox th:first-child { padding-left: 16px; max-width: 104px; }
+  .prox-celda span { min-width: 0; }
+
+  /* Tablas como tarjetas: lo que importa (.tarjeta-primero) arriba, después la tarea, y el resto
+     como "Etiqueta valor". El encabezado queda solo si ordena, como una tira que se desplaza. */
+  .tabla-tarjetas, .tabla-tarjetas tbody { display: block; }
+  .tabla-tarjetas thead { display: none; }
+  .tabla-tarjetas thead:has([data-orden]) { display: block; border-bottom: 1px solid var(--color-borde); }
+  .tabla-tarjetas thead tr { display: flex; gap: 16px; overflow-x: auto; padding: 4px 16px 10px; scrollbar-width: none; }
+  .tabla-tarjetas thead tr::before { content: "Ordenar:"; font-size: var(--txt-xs); color: var(--color-texto-secundario); }
+  .tabla-tarjetas thead th { position: static; flex: 0 0 auto; padding: 0; box-shadow: none; white-space: nowrap; }
+  .tabla-tarjetas thead th:not([data-orden], .encabezado-doble) { display: none; }
+  .tabla-tarjetas thead .encabezado-doble { display: flex; gap: 16px; }
+  .tabla-tarjetas tbody tr { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 12px 16px; border-bottom: 1px solid var(--color-borde); }
+  .tabla-tarjetas tbody tr:last-child { border-bottom: none; }
+  .tabla-tarjetas tbody td { display: block; padding: 0; border: none; text-align: left; font-size: 0.8125rem; min-width: 0; }
+  .tabla-tarjetas td.tarjeta-primero { order: -2; flex: 1 0 100%; font-weight: 600; }
+  .tabla-tarjetas td.tarjeta-titulo { order: -1; flex: 1 0 100%; font-size: var(--txt-sm); }
+  .tabla-tarjetas td[data-etiqueta]::before { content: attr(data-etiqueta) " "; color: var(--color-texto-secundario); }
+  .tabla-tarjetas td[data-etiqueta]:empty { display: none; }
+  .tabla-tarjetas .celda-segunda { display: inline; margin: 0; }
+  .tabla-tarjetas .celda-segunda::before { content: " · "; }
+  .tabla-tarjetas .celda-fechas .celda-segunda::before { content: " ("; }
+  .tabla-tarjetas .celda-fechas .celda-segunda::after { content: ")"; }
+  .tabla-tarjetas .comentario-celda:not(.comentario-expandido) { flex: 1 0 100%; max-width: 100%; }
+  .tabla-tarjetas .celda-tira > * { display: inline-block; vertical-align: middle; }
+  .tabla-tarjetas .celda-tira { white-space: nowrap; }
+  .tabla-scroll:has(.tabla-tarjetas):not(:has([data-orden])) { max-height: none; }
+  .tiles, .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tiles > .tile, .chips > .chip { padding: 12px 14px; }
   .tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .barra-fila { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
@@ -1745,7 +1823,6 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
   .tendencia-valor { font-size: 0.6875rem; padding: 0; }
   /* 12 etiquetas no entran: se muestra una de por medio, contando desde la actual. */
   .tendencia-ejes span:nth-last-child(even) { visibility: hidden; }
-  .kpi-hero { flex-direction: row; text-align: left; }
 
   /* Filtros plegados: el botón dice qué se está viendo, sin abrirlo. */
   #filtros-mobile summary {

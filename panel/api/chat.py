@@ -82,7 +82,8 @@ PESTANAS_PANEL = (
     "describas una inventando contenido, usa solo esto:\n"
     "- Ejecutivo (es la primera y la que se abre por defecto): KPI del % de "
     "cumplimiento del periodo activo, con su variacion en puntos contra el periodo "
-    "anterior y un sparkline de los ultimos 12 periodos; cuatro tiles clickeables "
+    "anterior (con el periodo en curso, los dos se miden a la misma altura: 23 dias contra 23 "
+    "dias, no contra el mes completo) y una columna por cada uno de los ultimos 12 periodos; cuatro tiles clickeables "
     "(cumplidas, en plazo, vencidas, anomalias); una barra apilada con la "
     "distribucion de estados; un ranking comparativo de empresas (ignora a "
     "proposito los filtros de empresa/sucursal, para poder compararlas entre si); y "
@@ -90,9 +91,11 @@ PESTANAS_PANEL = (
     "ordenadas por dias de atraso y despues las de peor % de cumplimiento.\n"
     "Ademas tiene los tiles 'Cumplidas con atraso', 'Baja frecuencia vencida' y "
     "'Registros mal cargados', y el grafico 'Cuando se cierra' (cierres antes, el dia "
-    "del vencimiento o tarde, en dias).\n"
-    "- Resumen: KPI general de % de cumplimiento, % por sucursal, clasificacion de las "
-    "tareas en Alto/Medio/Bajo, mas un kanban de tareas de baja "
+    "del vencimiento o tarde, en dias), 'Ritmo del periodo' (esperadas y cumplidas acumuladas dia "
+    "a dia, con las cumplidas del periodo anterior) y 'Proximos vencimientos' (lo abierto que vence "
+    "en los proximos 7 dias desde hoy, por responsable).\n"
+    "- Resumen: matriz del % de cumplimiento por sucursal y area de control, clasificacion de las "
+    "tareas en Alto/Medio/Bajo, y un kanban de tareas de baja "
     "frecuencia (Trimestral/Cuatrimestral/Semestral/Anual).\n"
     "- Desglose: % de cumplimiento agrupado por area de control, frecuencia, "
     "sucursal, responsable o tipo de tarea, con la tendencia de cada fila.\n"
@@ -171,6 +174,9 @@ GUIA_PREGUNTAS = (
     "el ranking con delta).\n"
     "- 'que hay que atender', 'que es lo mas urgente', 'prioridades' -> "
     "get_requiere_atencion.\n"
+    "- 'que vence esta semana', 'proximos vencimientos', 'que hay que hacer mañana', 'que se viene' "
+    "-> get_proximos_vencimientos (siempre desde hoy, 7 dias).\n"
+    "- 'en que area falla cada sucursal', 'sucursal por area', 'matriz' -> get_matriz_sucursal_area.\n"
     "- 'trimestrales', 'semestrales', 'anuales', 'baja frecuencia' -> get_baja_frecuencia.\n"
     "- 'cuando se cierran', 'cierran a tiempo o tarde', 'el dia del vencimiento' -> "
     "get_cierre.\n"
@@ -793,7 +799,8 @@ TOOLS = [
                     "sucursal+tarea, primero las que tienen vencidas sin cerrar (por dias de "
                     "atraso) y despues las de peor % de cumplimiento; "
                     "'baja_frecuencia_vencida_de_otros_periodos' = Trimestral/Cuatrimestral/"
-                    "Semestral/Anual vencidas sin cerrar de cualquier periodo del año."
+                    "Semestral/Anual vencidas sin cerrar de cualquier periodo del año (las 15 con mas "
+                    "atraso; 'baja_frecuencia_vencida_total' es la cantidad completa)."
                 ),
                 "parameters": {
                     "type": "object",
@@ -801,6 +808,44 @@ TOOLS = [
                         "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
                         "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
                         "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                        "ventana": _VENTANA_PROP,
+                        "anio": {"type": "integer"},
+                        "mes": _MES_PROP,
+                        "fecha": _FECHA_PROP,
+                    },
+                    "required": ["anio"],
+                },
+            },
+            {
+                "name": "get_proximos_vencimientos",
+                "description": (
+                    "Seccion 'Proximos vencimientos' del Ejecutivo: tareas todavia abiertas que vencen en "
+                    "los proximos 7 dias contados desde hoy (hoy incluido), sin importar el periodo en "
+                    "pantalla. Devuelve 'total', 'por_dia', 'por_responsable' y hasta 30 'tareas'."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
+                        "area": {"type": "string"},
+                        **_FILTROS_COMUNES,
+                    },
+                },
+            },
+            {
+                "name": "get_matriz_sucursal_area",
+                "description": (
+                    "Matriz del Resumen: % de cumplimiento de cada sucursal en cada area de control, de "
+                    "peor a mejor. Cada celda es 'cumplidas/esperadas (%)'; un area sin tareas esperadas "
+                    "no aparece."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "empresa": {"type": "string", "description": "Nombre de la empresa (admite nombre parcial)." + _HEREDA},
+                        "sucursal": {"type": "string", "description": "Nombre de la sucursal (admite nombre parcial)." + _HEREDA},
                         **_FILTROS_COMUNES,
                         "ventana": _VENTANA_PROP,
                         "anio": {"type": "integer"},

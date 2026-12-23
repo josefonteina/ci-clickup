@@ -23,6 +23,9 @@ import {
   rankingSucursalesConDelta,
   requiereAtencion,
   bajaFrecuenciaVencida,
+  proximosVencimientos,
+  ritmoPeriodo,
+  matrizSucursalArea,
   tareasBajaFrecuencia,
   histogramaCierre,
   atrasoAgregadoPorEstado,
@@ -595,28 +598,67 @@ const TOOL_DISPATCH = {
     const alcance = porEmpresaSucursalArea(instances, args);
     const periodo = etiquetaPeriodo(ventana, fecha);
     const periodoAnterior = etiquetaPeriodo(ventana, desplazarAncla(fecha, ventana, -1));
+    // Con el período en curso, el anterior va medido a la misma altura y no completo.
+    const medidoAl = compararConPeriodoAnterior([], { ventana, fecha }).corte;
+    const alcanceAnterior = medidoAl ? { periodo_anterior_medido_al: medidoAl } : {};
     if (args.campo === "empresa") {
-      return { periodo, periodo_anterior: periodoAnterior, ranking: rankingEmpresasConDelta(alcance, { ventana, fecha }) };
+      return { periodo, periodo_anterior: periodoAnterior, ...alcanceAnterior, ranking: rankingEmpresasConDelta(alcance, { ventana, fecha }) };
     }
     if (args.campo === "sucursal") {
-      return { periodo, periodo_anterior: periodoAnterior, ranking: rankingSucursalesConDelta(alcance, { ventana, fecha }) };
+      return { periodo, periodo_anterior: periodoAnterior, ...alcanceAnterior, ranking: rankingSucursalesConDelta(alcance, { ventana, fecha }) };
     }
-    const { actual, anterior, deltaPuntos } = compararConPeriodoAnterior(alcance, { ventana, fecha });
+    const { actual, anterior, deltaPuntos, anclaAnterior } = compararConPeriodoAnterior(alcance, { ventana, fecha });
+    // El último punto de "Ritmo del período" y el del anterior en el mismo día.
+    const ritmo = ritmoPeriodo(alcance, { ventana, fecha }).at(-1) ?? null;
+    const ritmoAnterior = ritmo && ritmoPeriodo(alcance, { ventana, fecha: anclaAnterior }).find((p) => p.dia === ritmo.dia);
     // Los periodos sin datos se omiten: son huecos, no ceros, y solo gastan tokens.
     const tendencia = serieTendencia(alcance, { ventana, fecha })
       .filter((p) => p.esperadas > 0)
       .map((p) => ({ periodo: etiquetaPeriodo(p.ventana, p.ancla), porcentaje: p.porcentaje, cumplidas: p.cumplidas, esperadas: p.esperadas }));
-    return { periodo, actual, periodo_anterior: periodoAnterior, anterior, deltaPuntos, tendencia };
+    return {
+      periodo, actual, periodo_anterior: periodoAnterior, ...alcanceAnterior, anterior, deltaPuntos, tendencia,
+      ritmo: ritmo && { ...ritmo, periodo_anterior_mismo_dia: ritmoAnterior ?? null },
+    };
   },
   get_requiere_atencion: (instances, args) => {
     // Seccion "Requiere atencion" del Ejecutivo, con sus dos bloques.
     const delPeriodo = instanciasFiltradas(instances, args, filtrarPorVentanaSinFrecuencia);
-    const alcance = porEmpresaSucursalArea(instances, args);
+    const arrastradas = bajaFrecuenciaVencida(porEmpresaSucursalArea(instances, args), {
+      limite: Infinity, excluir: new Set(delPeriodo.map(claveNatural)),
+    });
     return {
       del_periodo: requiereAtencion(delPeriodo, { limite: 15 }),
-      baja_frecuencia_vencida_de_otros_periodos: bajaFrecuenciaVencida(alcance, {
-        limite: 15, excluir: new Set(delPeriodo.map(claveNatural)),
-      }),
+      baja_frecuencia_vencida_total: arrastradas.length,
+      baja_frecuencia_vencida_de_otros_periodos: arrastradas.slice(0, 15),
+    };
+  },
+  get_proximos_vencimientos: (instances, args) => {
+    // "Próximos vencimientos" del Ejecutivo: siempre desde hoy, sin mirar el período en pantalla.
+    const { fechas, totales, total, filas } = proximosVencimientos(porEmpresaSucursalArea(instances, args));
+    return {
+      total,
+      por_dia: fechas.map((fecha, d) => ({ fecha, cantidad: totales[d] })),
+      por_responsable: filas.slice(0, 25).map((f) => ({ responsable: f.responsable, total: f.total })),
+      tareas: filas.flatMap((f) => f.dias.flat())
+        .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+        .slice(0, 30)
+        .map((i) => ({
+          vence: i.due_date.slice(0, 10), empresa: i.empresa, sucursal: i.sucursal, sector: i.sector_lista,
+          cod: i.cod, nombre: i.nombre, periodo: i.periodo, responsable: i.responsable || SIN_RESPONSABLE,
+        })),
+    };
+  },
+  get_matriz_sucursal_area: (instances, args) => {
+    // Matriz del Resumen. Cada celda es "cumplidas/esperadas (%)"; las vacías se omiten.
+    const { areas, filas, general } = matrizSucursalArea(instanciasFiltradas(instances, args));
+    const celda = (c) => `${c.cumplidas}/${c.esperadas} (${c.porcentaje}%)`;
+    return {
+      general,
+      sucursales: filas.map((f) => ({
+        sucursal: f.sucursal_clave, total: f.porcentaje === null ? null : celda(f),
+        por_area: Object.fromEntries(areas.map((a, i) => [a, f.celdas[i]])
+          .filter(([, c]) => c.porcentaje !== null).map(([a, c]) => [a, celda(c)])),
+      })),
     };
   },
   get_baja_frecuencia: (instances, args) => {

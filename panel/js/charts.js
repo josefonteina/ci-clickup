@@ -1,7 +1,4 @@
-const DONUT_RADIO = 40;
-export const DONUT_CIRCUNFERENCIA = 2 * Math.PI * DONUT_RADIO;
-
-// Umbral 'alto' de clasificar(). Se dibuja como objetivo en barras y sparklines de porcentaje.
+// Umbral 'alto' de clasificar(). Se dibuja como objetivo en los gráficos de porcentaje.
 // No se dibuja tambien el 50: dos lineas por barra es ruido.
 export const OBJETIVO_PCT = 80;
 
@@ -115,21 +112,6 @@ export function anchoBarraPct(porcentaje) {
   return Math.max(0, Math.min(100, porcentaje));
 }
 
-export function donutDasharray(porcentaje) {
-  const relleno = (anchoBarraPct(porcentaje) / 100) * DONUT_CIRCUNFERENCIA;
-  return `${relleno.toFixed(2)} ${DONUT_CIRCUNFERENCIA.toFixed(2)}`;
-}
-
-export function donutSVG({ porcentaje, clasificacion }) {
-  const texto = porcentaje === null ? "—" : `${porcentaje}%`;
-  const ariaLabel = porcentaje === null ? "Sin datos aún" : `${porcentaje} por ciento de cumplimiento`;
-  return `<svg class="donut" viewBox="0 0 100 100" role="img" aria-label="${ariaLabel}">
-    <circle class="donut-fondo" cx="50" cy="50" r="${DONUT_RADIO}"></circle>
-    <circle class="donut-relleno donut-${clasificacion}" cx="50" cy="50" r="${DONUT_RADIO}" stroke-dasharray="${donutDasharray(porcentaje)}" transform="rotate(-90 50 50)"></circle>
-    <text x="50" y="56" text-anchor="middle" class="donut-texto">${texto}</text>
-  </svg>`;
-}
-
 export function barraHorizontalHTML({ id, label, porcentaje, color, valorTexto, filtroCampo, filtroValor, filtroTab, activa = false, tooltip, indice, conObjetivo = false, claseExtra = "" }) {
   const ancho = anchoBarraPct(porcentaje);
   const texto = valorTexto ?? (porcentaje === null ? "Sin datos aún" : `${porcentaje}%`);
@@ -205,12 +187,12 @@ export function celdaMatrizHTML({ porcentaje, color, tooltip }) {
 // `compacto`: solo "+35 pts", para columnas de ranking donde el "vs. período anterior" se repetía
 // en cada fila. El caller tiene que decir la referencia una vez (encabezado o nota); el texto
 // completo queda igual en el `title` para quien pase el mouse o use un lector de pantalla.
-export function indicadorDeltaHTML({ deltaPuntos, compacto = false }) {
+export function indicadorDeltaHTML({ deltaPuntos, compacto = false, referencia = "período anterior" }) {
   if (deltaPuntos === null || deltaPuntos === undefined) return "";
   const clase = deltaPuntos > 0 ? "delta-sube" : deltaPuntos < 0 ? "delta-baja" : "delta-estable";
   const flecha = deltaPuntos > 0 ? "▲" : deltaPuntos < 0 ? "▼" : "=";
   const cifra = `${deltaPuntos > 0 ? "+" : ""}${deltaPuntos} pts`;
-  const completo = deltaPuntos === 0 ? "Sin cambio vs. período anterior" : `${cifra} vs. período anterior`;
+  const completo = escapeHtml(`${deltaPuntos === 0 ? "Sin cambio" : cifra} vs. ${referencia}`);
   if (compacto) {
     const corto = deltaPuntos === 0 ? "Sin cambio" : cifra;
     return `<span class="delta ${clase}" title="${completo}"><span aria-hidden="true">${flecha}</span> ${corto}</span>`;
@@ -218,42 +200,8 @@ export function indicadorDeltaHTML({ deltaPuntos, compacto = false }) {
   return `<span class="delta ${clase}"><span aria-hidden="true">${flecha}</span> ${completo}</span>`;
 }
 
-// Sparkline de porcentajes. Escala vertical FIJA 0-100 a proposito: una escala automatica
-// exageraria visualmente una variacion de 2 puntos y mentiria sobre la magnitud del cambio.
-// Los periodos sin datos (porcentaje null) se saltean -- dibujarlos como 0 inventaria una caida.
-//
-// `etiquetaPunto(p)`, si viene, nombra cada punto (ej. "Marzo 2026"): se agrega un blanco de hover
-// invisible por punto con su <title> ("Marzo 2026: 74%"). Sin eso la línea no tenía ningún valor
-// legible -- solo la forma. <title> y no data-tooltip porque el tooltip del panel es un ::after de
-// CSS, que no existe dentro de un <svg> (mismo criterio que tiraOcurrenciasSVG).
-export function sparklineSVG({ serie, ancho = 120, alto = 32, conObjetivo = false, etiquetaPunto = null }) {
-  const paso = serie.length > 1 ? ancho / (serie.length - 1) : 0;
-  const coords = serie.map((p, i) => (p.porcentaje === null || p.porcentaje === undefined
-    ? null
-    : [Math.round(i * paso), Math.round(alto - (anchoBarraPct(p.porcentaje) / 100) * alto), p]));
-  const puntos = coords.filter(Boolean).map(([x, y]) => `${x},${y}`);
-
-  const linea = puntos.length >= 2 ? `<polyline class="sparkline-linea" points="${puntos.join(" ")}" />` : "";
-  const ultimo = puntos.length > 0 ? puntos[puntos.length - 1].split(",") : null;
-  const marca = ultimo ? `<circle class="sparkline-punto" cx="${ultimo[0]}" cy="${ultimo[1]}" r="2.5" />` : "";
-  const etiqueta = puntos.length === 0
-    ? "Sin datos para la tendencia"
-    : `Tendencia de los últimos ${serie.length} períodos`;
-
-  const yObjetivo = Number((alto - (OBJETIVO_PCT / 100) * alto).toFixed(1));
-  const lineaObjetivo = conObjetivo
-    ? `<line class="sparkline-objetivo" x1="0" y1="${yObjetivo}" x2="${ancho}" y2="${yObjetivo}" />`
-    : "";
-
-  const blancos = etiquetaPunto
-    ? coords.filter(Boolean).map(([x, y, p]) => `<circle class="sparkline-blanco" cx="${x}" cy="${y}" r="${Math.max(4, Math.min(8, paso / 2 || 8)).toFixed(1)}"><title>${escapeHtml(`${etiquetaPunto(p)}: ${p.porcentaje}%`)}</title></circle>`).join("")
-    : "";
-
-  return `<svg class="sparkline" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${etiqueta}">${lineaObjetivo}${linea}${marca}${blancos}</svg>`;
-}
-
-// Gráfico principal del Ejecutivo: una columna por período, con su valor escrito arriba y la línea de
-// objetivo cruzándolas. Mismas reglas que la sparkline: escala fija 0-100, y un período sin datos
+// Gráfico principal del Ejecutivo: una columna por período, con su valor al pie (arriba chocaba con la línea del 80%) y la línea de
+// objetivo cruzándolas. Escala fija 0-100 (una automática exageraría 2 puntos), y un período sin datos
 // queda como hueco con "–", nunca como un 0. Solo la columna del período en pantalla lleva color de
 // estado: es la única de la que habla la cifra grande; las otras son el contexto.
 //
@@ -267,8 +215,8 @@ export function tendenciaColumnasHTML({ serie, anclaActual, claseActual = "", et
     const actual = p.ancla === anclaActual;
     const texto = escapeHtml(`${etiquetaPunto(p)}: ${p.porcentaje}%`);
     return `<button type="button" class="tendencia-col${actual ? ` tendencia-col--actual ${claseActual}` : ""}" data-clave="${escapeHtml(`${p.ventana}:${p.ancla}`)}" data-ir-ancla="${escapeHtml(p.ancla)}" data-ir-ventana="${escapeHtml(p.ventana)}" title="${texto}" aria-label="${texto}. Ver este período"${actual ? ' aria-current="true"' : ""}>
-        <span class="tendencia-valor">${p.porcentaje}</span>
         <span class="tendencia-barra" style="height: ${anchoBarraPct(p.porcentaje)}%"></span>
+        <span class="tendencia-valor${p.porcentaje < 12 ? " tendencia-valor--fuera" : ""}">${p.porcentaje}</span>
       </button>`;
   }).join("");
   const ejes = serie.map((p) => `<span data-clave="${escapeHtml(`${p.ventana}:${p.ancla}`)}"${p.ancla === anclaActual ? ' class="tendencia-eje--actual"' : ""}>${escapeHtml(etiquetaCorta(p))}</span>`).join("");
@@ -277,6 +225,104 @@ export function tendenciaColumnasHTML({ serie, anclaActual, claseActual = "", et
       <div class="tendencia-objetivo" aria-hidden="true"><span>${OBJETIVO_PCT}%</span></div>
     </div>
     <div class="tendencia-ejes" aria-hidden="true">${ejes}</div>`;
+}
+
+// Fila de ranking "de dónde venía → dónde está": punto gris en el % anterior, punto de color en el
+// actual y la línea que los une. Conserva .barra-fila (misma grilla y misma identidad para las
+// animaciones que las barras). Sin período anterior queda solo el punto de color.
+export function filaCambioHTML({ id, label, porcentaje, anterior = null, color, filtroCampo, filtroValor, filtroTab, tooltip }) {
+  const texto = porcentaje === null ? "Sin datos aún" : `${porcentaje}%`;
+  const attrs = filtroCampo != null
+    ? ` role="button" tabindex="0" data-filtro-campo="${escapeHtml(filtroCampo)}" data-filtro-valor="${escapeHtml(filtroValor)}"${filtroTab ? ` data-filtro-tab="${escapeHtml(filtroTab)}"` : ""}`
+    : "";
+  const ahora = anchoBarraPct(porcentaje), antes = anchoBarraPct(anterior);
+  const conAntes = porcentaje !== null && anterior !== null;
+  const nombre = escapeHtml(label);
+  return `<div class="barra-fila cambio-fila${filtroCampo != null ? " barra-clickeable" : ""}" id="${escapeHtml(id)}"${attrs}${tooltip ? ` data-tooltip="${escapeHtml(tooltip)}"` : ""} aria-label="${nombre}: ${texto}${conAntes ? `, antes ${anterior}%` : ""}">
+    <span class="barra-label" title="${nombre}">${nombre}</span>
+    <div class="cambio-pista"><span class="barra-objetivo" style="left: ${OBJETIVO_PCT}%" aria-hidden="true"></span>
+      ${conAntes ? `<span class="cambio-tramo cambio-${color}" style="left: ${Math.min(ahora, antes)}%; width: ${Math.abs(ahora - antes)}%"></span><span class="cambio-punto cambio-punto--antes" style="left: ${antes}%"></span>` : ""}
+      ${porcentaje === null ? "" : `<span class="cambio-punto cambio-${color}" style="left: ${ahora}%"></span>`}
+    </div>
+    <span class="barra-valor">${texto}</span>
+  </div>`;
+}
+
+// Tendencia dentro de una fila de tabla: una columna fina por período, en escala fija 0-100 y con la
+// línea del 80%. Mismas reglas que tendenciaColumnasHTML: el último período lleva color de estado y
+// uno sin datos es un hueco. `title` y no data-tooltip: el scroll de la tabla recortaría el tooltip.
+export function miniColumnasHTML({ serie, claseActual = "", etiquetaPunto }) {
+  const conDatos = serie.filter((p) => p.porcentaje !== null && p.porcentaje !== undefined);
+  if (conDatos.length === 0) return `<span class="mini-vacio">—</span>`;
+  const columnas = serie.map((p, i) => {
+    const sinDatos = p.porcentaje === null || p.porcentaje === undefined;
+    const actual = i === serie.length - 1 && !sinDatos;
+    return `<span class="mini-col" title="${escapeHtml(`${etiquetaPunto(p)}: ${sinDatos ? "sin datos" : `${p.porcentaje}%`}`)}">${sinDatos ? "" : `<span class="mini-barra${actual ? ` mini-barra--actual ${claseActual}` : ""}" style="height: ${anchoBarraPct(p.porcentaje)}%"></span>`}</span>`;
+  }).join("");
+  return `<div class="mini" role="img" aria-label="${escapeHtml(`Últimos ${serie.length} períodos: ${conDatos.map((p) => `${p.porcentaje}%`).join(", ")}`)}">${columnas}<span class="mini-objetivo"></span></div>`;
+}
+
+// Acumulado del período (ritmoPeriodo): esperadas y cumplidas de `actual`, y las cumplidas de
+// `anterior` como referencia. Un solo eje, en cantidad de tareas. El área entre esperadas y
+// cumplidas es lo vencido sin cerrar. Las líneas van en un SVG que se estira; textos, puntos y zonas
+// de hover son HTML, porque ahí el SVG los deformaría.
+export function ritmoHTML({ actual, anterior = [], nombreActual, nombreAnterior }) {
+  if (actual.length === 0) return `<p class="estado-vacio">Sin datos aún</p>`;
+  const primero = Math.min(actual[0].dia, anterior[0]?.dia ?? Infinity);
+  const { max, paso } = escalaAgradable(Math.max(...actual.map((p) => p.esperadas), ...anterior.map((p) => p.cumplidas)));
+  if (max === 0) return `<p class="estado-vacio">Todavía no hay tareas vencidas ni cerradas en este período.</p>`;
+  const ultimoDia = Math.max(actual.at(-1).dia, anterior.at(-1)?.dia ?? 0);
+  const x = (dia) => Number((ultimoDia > primero ? ((dia - primero) / (ultimoDia - primero)) * 100 : 0).toFixed(2));
+  const y = (v) => Number((100 - (v / max) * 100).toFixed(2));
+  const linea = (puntos, campo) => puntos.map((p) => `${x(p.dia)},${y(p[campo])}`).join(" ");
+  const area = `${linea(actual, "esperadas")} ${linea([...actual].reverse(), "cumplidas")}`;
+  const hoy = actual.at(-1);
+  const previo = anterior.find((p) => p.dia === hoy.dia) ?? null;
+
+  const dias = [...new Set([...actual, ...anterior].map((p) => p.dia))].sort((a, b) => a - b);
+  const anchoZona = 100 / dias.length;
+  const zonas = dias.map((dia, i) => {
+    const a = actual.find((p) => p.dia === dia), b = anterior.find((p) => p.dia === dia);
+    const texto = [
+      a ? `Al ${fechaCorta(a.fecha)}: ${a.cumplidas} cumplidas de ${a.esperadas} esperadas` : null,
+      b ? `${nombreAnterior}, al ${fechaCorta(b.fecha)}: ${b.cumplidas} de ${b.esperadas}` : null,
+    ].filter(Boolean).join(" · ");
+    const borde = i < dias.length / 3 ? " ritmo-zona--inicio" : i >= (dias.length * 2) / 3 ? " ritmo-zona--fin" : "";
+    return `<span class="ritmo-zona${borde}" style="left: ${(x(dia) - anchoZona / 2).toFixed(2)}%; width: ${anchoZona.toFixed(2)}%" data-tooltip="${escapeHtml(texto)}"></span>`;
+  }).join("");
+
+  const marcas = Array.from({ length: max / paso + 1 }, (_, k) => k * paso)
+    .map((v) => `<div class="ritmo-marca" style="top: ${y(v)}%"><span>${v.toLocaleString("es-PY")}</span></div>`).join("");
+  // Los días que todavía no llegaron también llevan su fecha, contada desde el primer punto.
+  const fechaDe = (dia) => actual.find((p) => p.dia === dia)?.fecha
+    ?? new Date(Date.parse(actual[0].fecha) + (dia - actual[0].dia) * 86400000).toISOString().slice(0, 10);
+  const pasoEje = Math.max(1, Math.round((dias.length - 1) / 4));
+  const ejes = dias.filter((_, i) => i % pasoEje === 0)
+    .map((dia) => `<span style="left: ${x(dia)}%">${fechaCorta(fechaDe(dia))}</span>`).join("");
+
+  return `<div class="ritmo" role="img" aria-label="${escapeHtml(`${nombreActual}: ${hoy.cumplidas} cumplidas de ${hoy.esperadas} esperadas${previo ? `. ${nombreAnterior}, el mismo día: ${previo.cumplidas} de ${previo.esperadas}` : ""}`)}">
+      ${marcas}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polygon class="ritmo-brecha" points="${area}" />
+        ${anterior.length > 1 ? `<polyline class="ritmo-linea ritmo-linea--anterior" points="${linea(anterior, "cumplidas")}" />` : ""}
+        <polyline class="ritmo-linea ritmo-linea--esperadas" points="${linea(actual, "esperadas")}" />
+        <polyline class="ritmo-linea ritmo-linea--cumplidas" points="${linea(actual, "cumplidas")}" />
+      </svg>
+      <span class="ritmo-punto ritmo-punto--esperadas" style="left: ${x(hoy.dia)}%; top: ${y(hoy.esperadas)}%"></span>
+      <span class="ritmo-punto ritmo-punto--cumplidas" style="left: ${x(hoy.dia)}%; top: ${y(hoy.cumplidas)}%"></span>
+      ${zonas}
+      <div class="ritmo-ejes" aria-hidden="true">${ejes}</div>
+    </div>
+    <div class="ritmo-leyenda">
+      <span><i class="ritmo-muestra ritmo-muestra--esperadas"></i>Esperadas <strong>${hoy.esperadas}</strong></span>
+      <span><i class="ritmo-muestra ritmo-muestra--cumplidas"></i>Cumplidas <strong>${hoy.cumplidas}</strong></span>
+      ${previo ? `<span><i class="ritmo-muestra ritmo-muestra--anterior"></i>Cumplidas de ${escapeHtml(nombreAnterior)}, el mismo día <strong>${previo.cumplidas}</strong></span>` : ""}
+    </div>`;
+}
+
+function fechaCorta(iso) {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d}/${m}`;
 }
 
 // Barra apilada de una sola fila. Reusa las clases de estado que ya existen en el panel.

@@ -10,9 +10,10 @@ import {
   isCumplida,
   resumenInconsistencias,
   bajaFrecuenciaVencida, claveNatural, clasificar, histogramaCierre, estadoPeriodo,
+  proximosVencimientos, ritmoPeriodo, rangoDeVentana, atrasoAgregadoPorEstado,
 } from "./metrics.js";
 import {
-  tendenciaColumnasHTML, indicadorDeltaHTML, barraApiladaHTML, barraHorizontalHTML, escapeHtml,
+  tendenciaColumnasHTML, indicadorDeltaHTML, barraApiladaHTML, filaCambioHTML, ritmoHTML, escapeHtml,
   textoCumplimiento,
   histogramaHTML,
 } from "./charts.js";
@@ -23,6 +24,17 @@ import { etiquetaPeriodo, etiquetaCortaPeriodo } from "./render.js";
 // Sin empresa perforada, "por sucursal" son las 51 sucursales del Excel real (27 de NEOMARKET SA
 // sola): se muestran solo las peores, que es lo que una vista ejecutiva necesita responder.
 const TOPE_SUCURSALES_SIN_EMPRESA = 10;
+const TOPE_FILAS = 10;
+
+// Contra qué se compara, en palabras: "Noviembre 2026 al 23/11" si el período está en curso (los
+// dos se miden a la misma altura, ver corteAnterior) o "Noviembre 2026" si ya terminó.
+export function referenciaAnterior({ ventana, anclaAnterior, corte }) {
+  const nombre = etiquetaPeriodo(ventana, anclaAnterior);
+  if (!corte) return nombre;
+  if (ventana === "dia") return `${nombre} a esta hora`;
+  const [, m, d] = corte.split("-").map(Number);
+  return `${nombre} al ${d}/${m}`;
+}
 
 // Las seis columnas del histograma "Cuándo se cierra" en los colores de estado de la barra
 // "Distribución de estados": a tiempo (antes o el día del vencimiento) en verde, hasta 7 días
@@ -82,24 +94,24 @@ export function titularEjecutivo({ periodo, actual, vencidas = [], empresaElegid
 // .ejec-fila-empresa, y sin el la barra de una fila sin delta se estira hasta el borde y se lee
 // como mejor rendimiento que una fila con mayor porcentaje que si tiene delta (bug real: TIENDA
 // 87% dibujaba una barra mas larga que VE 90%).
-function filaRankingHTML({ id, label, fila, drillEmpresa, indice }) {
+function filaRankingHTML({ id, label, fila, drillEmpresa, referencia }) {
   const atributoDrill = drillEmpresa ? ` data-ejecutivo-drill="${escapeHtml(drillEmpresa)}"` : "";
   return `<div class="ejec-fila-empresa"${atributoDrill}>
-    ${barraHorizontalHTML({
+    ${filaCambioHTML({
       id,
       label,
       porcentaje: fila.porcentaje,
+      anterior: fila.porcentajeAnterior,
       color: clasificar(fila.porcentaje),
       ...(drillEmpresa ? {} : { filtroCampo: "sucursal_clave", filtroValor: `${fila.sucursal} · ${fila.empresa}`, filtroTab: "desglose" }),
-      tooltip: fila.porcentaje === null ? "Sin datos aún" : textoCumplimiento(fila),
-      indice,
-      conObjetivo: true,
+      tooltip: fila.porcentaje === null ? "Sin datos aún"
+        : `${textoCumplimiento(fila)}${fila.porcentajeAnterior === null ? "" : ` · ${referencia}: ${fila.porcentajeAnterior}%`}`,
     })}
-    <div class="ejec-fila-delta">${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos, compacto: true })}</div>
+    <div class="ejec-fila-delta">${indicadorDeltaHTML({ deltaPuntos: fila.deltaPuntos, compacto: true, referencia })}</div>
   </div>`;
 }
 
-function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales }) {
+function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales, referencia }) {
   const porSucursal = modo === "sucursal";
   const filas = porSucursal ? rankingSucursales : ranking;
   const titulo = porSucursal
@@ -111,7 +123,7 @@ function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales }) {
       : `Las ${TOPE_SUCURSALES_SIN_EMPRESA} sucursales con menor cumplimiento de todas las empresas, de mejor a peor. Clickeá una empresa para ver todas las suyas.`)
     : "Compara todas las empresas entre sí: no aplica el filtro de empresa ni de sucursal.";
   // El delta de cada fila va compacto ("+35 pts"): la referencia se dice una sola vez acá.
-  const notaDelta = " A la derecha, la variación en puntos contra el período anterior.";
+  const notaDelta = ` El punto gris es ${escapeHtml(referencia)}; a la derecha, la variación en puntos.`;
 
   return `
     <div class="ejec-ranking-encabezado">
@@ -123,14 +135,14 @@ function seccionRankingHTML({ modo, empresa, ranking, rankingSucursales }) {
     </div>
     <p class="ejec-nota">${nota}${notaDelta}</p>
     <div class="grafico-barras">
-      ${filas.length === 0 ? `<p class="estado-vacio">Sin datos aún</p>` : filas.map((f, idx) => filaRankingHTML({
+      ${filas.length === 0 ? `<p class="estado-vacio">Sin datos aún</p>` : filas.map((f) => filaRankingHTML({
         id: porSucursal ? `ejec-sucursal-${f.empresa}-${f.sucursal}` : `ejec-empresa-${f.empresa}`,
         // La empresa va en la etiqueta cuando se mezclan varias: "MATRIZ" la comparten 14
         // empresas en el Excel real, asi que sin eso dos filas se leerian como la misma sucursal.
         label: porSucursal ? (empresa ? f.sucursal : `${f.empresa} · ${f.sucursal}`) : f.empresa,
         fila: f,
         drillEmpresa: porSucursal ? null : f.empresa,
-        indice: idx,
+        referencia,
       })).join("")}
     </div>`;
 }
@@ -166,10 +178,10 @@ function filaAtencionHTML(f) {
     ? `${f.porcentaje}% de cumplimiento`
     : `${f.vencidasAbiertas} vencida${f.vencidasAbiertas === 1 ? "" : "s"} · ${f.maxDiasAtraso} d de atraso`;
   return `<tr class="fila-atencion" role="button" tabindex="0" data-filtro-campo="cod" data-filtro-valor="${f.cod}" data-filtro-tab="desglose">
-    <td>${escapeHtml(f.empresa)}</td>
-    <td>${escapeHtml(f.sucursal)}</td>
-    <td>Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
-    <td><span class="${f.maxDiasAtraso === null ? "gravedad gravedad-medio" : claseGravedad(f.maxDiasAtraso)}">${escapeHtml(situacion)}</span></td>
+    <td data-etiqueta="Empresa">${escapeHtml(f.empresa)}</td>
+    <td data-etiqueta="Sucursal">${escapeHtml(f.sucursal)}</td>
+    <td class="tarjeta-titulo">Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
+    <td class="tarjeta-primero"><span class="${f.maxDiasAtraso === null ? "gravedad gravedad-medio" : claseGravedad(f.maxDiasAtraso)}">${escapeHtml(situacion)}</span></td>
   </tr>`;
 }
 
@@ -178,12 +190,38 @@ function filaAtencionHTML(f) {
 // filaAtencionHTML para que las dos tablas se lean igual.
 function filaArrastradaHTML(f) {
   return `<tr class="fila-atencion" role="button" tabindex="0" data-filtro-campo="cod" data-filtro-valor="${f.cod}" data-filtro-tab="desglose">
-    <td>${escapeHtml(f.empresa)}</td>
-    <td>${escapeHtml(f.sucursal)}</td>
-    <td>Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
-    <td>${escapeHtml(f.periodo)}</td>
-    <td class="num"><span class="${claseGravedad(f.diasAtraso)}">${f.diasAtraso} d de atraso</span></td>
+    <td data-etiqueta="Empresa">${escapeHtml(f.empresa)}</td>
+    <td data-etiqueta="Sucursal">${escapeHtml(f.sucursal)}</td>
+    <td class="tarjeta-titulo">Tarea ${f.cod}: ${escapeHtml(f.nombre)}</td>
+    <td data-etiqueta="Período">${escapeHtml(f.periodo)}</td>
+    <td class="num tarjeta-primero"><span class="${claseGravedad(f.diasAtraso)}">${f.diasAtraso} d de atraso</span></td>
   </tr>`;
+}
+
+const DIAS_SEMANA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+// Próximos vencimientos: quién (filas) y qué día (columnas). La intensidad del fondo es la cantidad,
+// en gris: que algo venza pronto no es bueno ni malo.
+function proximosHTML(proximos) {
+  if (proximos.total === 0) return `<p class="estado-vacio">Nada abierto vence en los próximos 7 días.</p>`;
+  const visibles = proximos.filas.slice(0, TOPE_FILAS);
+  const resto = proximos.filas.slice(TOPE_FILAS);
+  const max = Math.max(...proximos.filas.flatMap((f) => f.dias.map((d) => d.length)));
+  const celda = (tareas) => {
+    if (tareas.length === 0) return `<td class="prox-celda"><span class="prox-cero">·</span></td>`;
+    const lista = tareas.slice(0, 8).map((i) => `Tarea ${i.cod}: ${i.nombre} — ${i.sucursal}, ${i.empresa}`);
+    if (tareas.length > 8) lista.push(`y ${tareas.length - 8} más`);
+    return `<td class="prox-celda" title="${escapeHtml(lista.join("\n"))}"><span style="--peso: ${Math.round((tareas.length / max) * 100)}%">${tareas.length}</span></td>`;
+  };
+  return `<div class="tabla-scroll"><table class="prox"><thead><tr>
+      <th scope="col">Responsable</th>
+      ${proximos.fechas.map((f, i) => `<th scope="col">${i === 0 ? "Hoy" : DIAS_SEMANA[new Date(`${f}T00:00:00Z`).getUTCDay()]}<br>${Number(f.slice(8))}</th>`).join("")}
+      <th scope="col">Total</th>
+    </tr></thead><tbody>
+      ${visibles.map((f) => `<tr><th scope="row" title="${escapeHtml(f.responsable)}">${escapeHtml(f.responsable)}</th>${f.dias.map(celda).join("")}<td class="prox-total">${f.total}</td></tr>`).join("")}
+      ${resto.length === 0 ? "" : `<tr><th scope="row">Otros ${resto.length}</th>${proximos.fechas.map((_, d) => celda(resto.flatMap((f) => f.dias[d]))).join("")}<td class="prox-total">${resto.reduce((n, f) => n + f.total, 0)}</td></tr>`}
+      <tr class="prox-pie"><th scope="row">Total</th>${proximos.totales.map((n) => `<td>${n || "·"}</td>`).join("")}<td class="prox-total">${proximos.total}</td></tr>
+    </tbody></table></div>`;
 }
 
 export function renderEjecutivo(container, instances, {
@@ -192,7 +230,16 @@ export function renderEjecutivo(container, instances, {
 }) {
   const opcionesVentana = { ventana, anio, mes, fecha };
   const delPeriodo = filtrarPorVentana(instances, opcionesVentana);
-  const { actual, deltaPuntos } = compararConPeriodoAnterior(instances, { ventana, fecha }, now);
+  const { actual, anterior, deltaPuntos, anclaAnterior, corte } = compararConPeriodoAnterior(instances, { ventana, fecha }, now);
+  const referencia = referenciaAnterior({ ventana, anclaAnterior, corte });
+  const rango = rangoDeVentana(ventana, fecha);
+  const diasDelPeriodo = Math.round((Date.parse(rango.hasta) - Date.parse(rango.desde)) / 86400000) + 1;
+  const ritmo = ritmoPeriodo(instances, { ventana, fecha }, now);
+  const ritmoAnterior = ritmoPeriodo(instances, { ventana, fecha: anclaAnterior }, now)
+    // Enero tiene 31 días y febrero 28: lo que sobra del anterior no tiene con qué compararse.
+    .filter((p) => p.esperadas > 0 && p.dia <= diasDelPeriodo);
+  const proximos = proximosVencimientos(instances, {}, now);
+  const atrasoTarde = atrasoAgregadoPorEstado(delPeriodo, now).cumplidasTarde.promedioDias;
   const serie = serieTendencia(instances, { ventana, fecha }, now);
   const estados = resumenEstados(delPeriodo, now);
   // Sin filtrar por frecuencia: lo usan las dos secciones OPERATIVAS (que hay que hacer / que
@@ -246,7 +293,8 @@ export function renderEjecutivo(container, instances, {
   // Se excluye lo que ya entro al bloque del periodo (la ventana "anio" las incluye a todas), asi
   // que la duplicacion se resuelve sola, sin tratar esa ventana como caso especial.
   const arrastradas = bajaFrecuenciaVencida(instances, {
-    limite: 10,
+    // Sin tope: el tile cuenta todas. La tabla corta en TOPE_FILAS.
+    limite: Infinity,
     excluir: new Set(delPeriodoSinFrecuencia.map(claveNatural)),
   }, now);
   const ranking = rankingEmpresasConDelta(todasLasInstancias, { ventana, fecha }, now);
@@ -279,7 +327,7 @@ export function renderEjecutivo(container, instances, {
         <p class="hero-cifra">${actual.porcentaje === null ? "—" : `<span class="hero-numero">${actual.porcentaje}</span><small>%</small>`}</p>
         <div class="hero-estado">
           <span class="nivel badge-${nivel}">${ETIQUETAS_NIVEL[nivel]}</span>
-          ${indicadorDeltaHTML({ deltaPuntos })}
+          ${indicadorDeltaHTML({ deltaPuntos, referencia: `${referencia} (${anterior.porcentaje}%)` })}
         </div>
         ${bajada ? `<p class="kpi-detalle">${escapeHtml(bajada)}</p>` : ""}
       </div>
@@ -303,6 +351,7 @@ export function renderEjecutivo(container, instances, {
       })}
       ${tileHTML({
         valor: estados.cumplida_tarde, etiqueta: "Cumplidas con atraso", clase: "medio",
+        detalle: atrasoTarde === null ? null : `${atrasoTarde} d de atraso promedio`,
         filtroCampo: "estadoPeriodo", filtroValor: "cumplida_tarde", filtroTab: "desglose",
       })}
       ${tileHTML({
@@ -323,7 +372,7 @@ export function renderEjecutivo(container, instances, {
 
     <div class="ejec-cuerpo">
     <section class="panel ejec-ranking">
-    ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales })}
+    ${seccionRankingHTML({ modo: ejecutivoModo, empresa: ejecutivoEmpresa, ranking, rankingSucursales, referencia })}
     </section>
     <div class="ejec-lateral">
     <section class="panel">
@@ -344,11 +393,25 @@ export function renderEjecutivo(container, instances, {
     </div>
     </div>
 
+    <div class="ejec-par">
+    ${ritmo.length === 0 ? "" : `
+    <section class="panel">
+    <h2>Ritmo del período</h2>
+    <p class="ejec-nota">Tareas acumuladas día a día. La franja roja es lo vencido sin cerrar.${corte ? "" : " Lo que se cerró después de terminado el período no está en la línea."}</p>
+    ${ritmoHTML({ actual: ritmo, anterior: ritmoAnterior, nombreActual: etiquetaPeriodo(ventana, fecha), nombreAnterior: etiquetaPeriodo(ventana, anclaAnterior) })}
+    </section>`}
+    <section class="panel">
+    <h2>Próximos vencimientos</h2>
+    <p class="ejec-nota">Lo que sigue abierto y vence en los próximos 7 días, contados desde hoy y no desde el período en pantalla.</p>
+    ${proximosHTML(proximos)}
+    </section>
+    </div>
+
     <section class="panel">
     <h2>Requiere atención</h2>
     <p class="ejec-nota">Solo del período en pantalla: lo que todavía se puede ejecutar o reclamar.</p>
     ${atencion.length === 0 ? `<p class="estado-vacio">No hay tareas que requieran atención en esta selección.</p>` : `
-      <div class="tabla-scroll"><table><thead><tr>
+      <div class="tabla-scroll"><table class="tabla-tarjetas"><thead><tr>
         <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th><th scope="col">Situación</th>
       </tr></thead><tbody>
         ${atencion.map(filaAtencionHTML).join("")}
@@ -358,11 +421,11 @@ export function renderEjecutivo(container, instances, {
     ${arrastradas.length === 0 ? "" : `
       <section class="panel">
       <h2>Arrastradas de baja frecuencia</h2>
-      <p class="ejec-nota">Vencidas sin cerrar de períodos anteriores. Se listan igual porque, al revés de las Diario/Semanal/Quincenal/Mensual, todavía se pueden ejecutar.</p>
-      <div class="tabla-scroll"><table><thead><tr>
+      <p class="ejec-nota">Vencidas sin cerrar de períodos anteriores. Se listan igual porque, al revés de las Diario/Semanal/Quincenal/Mensual, todavía se pueden ejecutar.${arrastradas.length > TOPE_FILAS ? ` Las ${TOPE_FILAS} con más atraso, de ${arrastradas.length}.` : ""}</p>
+      <div class="tabla-scroll"><table class="tabla-tarjetas"><thead><tr>
         <th scope="col">Empresa</th><th scope="col">Sucursal</th><th scope="col">Tarea</th><th scope="col">Período</th><th scope="col" class="num">Atraso</th>
       </tr></thead><tbody>
-        ${arrastradas.map(filaArrastradaHTML).join("")}
+        ${arrastradas.slice(0, TOPE_FILAS).map(filaArrastradaHTML).join("")}
       </tbody></table></div>
       </section>`}
   `;
